@@ -12,8 +12,12 @@ import respx
 from api_helpers import BASE_URL, load_payload
 from google_fakes import MemoryKeychain
 from mcp_helpers import (
+    ATTACHMENTS,
+    CATALOG_ENTRIES,
+    COMMENT_TEXT,
     COMMUNITIES,
     CREATED_ISO,
+    EXPIRATION_ISO,
     GOOGLE_PROFILE,
     MODIFIED_ISO,
     PERSON,
@@ -21,19 +25,27 @@ from mcp_helpers import (
     PERSON_NAME,
     POSTS_DATA,
     SA_PROFILE,
+    TASK_TEXT,
+    TASK_TITLE,
+    TASKS,
     TENANT,
     TEXT,
     TITLE,
+    attachments_payload,
     body_of,
     call,
+    catalog_entries_payload,
+    comments_payload,
     connect,
     data_of,
+    history_payload,
     mock_google_session,
     mock_identity,
     mock_sa_token,
     person_payload,
     post_list_item,
     post_summary_expected,
+    task_payload,
     text_of,
 )
 
@@ -479,3 +491,236 @@ class TestStreamAndDetail:
         assert data["workflow_state"] is None
         assert data["modified_at"] is None
         assert data["author"] == {"id": 1042, "name": "Maria Rossi", "email": "m.rossi@example.it"}
+
+
+_CATALOG = 55
+_TASK_ID = 7001
+_HISTORY_URL = f"{POSTS_DATA}/history-list/{_POST_ID}"
+_COMMENTS_URL = f"{POSTS_DATA}/comments-list/{_POST_ID}"
+_ATTACHMENTS_URL = ATTACHMENTS.format(post_id=_POST_ID)
+_ENTRIES_URL = CATALOG_ENTRIES.format(catalog_id=_CATALOG)
+_OTHER_PERSON = {"id": 8, "name": PERSON_NAME, "email": PERSON_EMAIL}
+
+
+def _mock_page(url: str, payload: dict[str, Any]) -> respx.Route:
+    return respx.post(url).mock(return_value=httpx.Response(200, json=payload))
+
+
+@pytest.mark.usefixtures("tz_rome")
+class TestPostLists:
+    # criterio: 11-C20
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_list_post_history(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        route = _mock_page(_HISTORY_URL, history_payload())
+        async with connect(tmp_path) as client:
+            data = data_of(await call(client, "list_post_history", {"post_id": _POST_ID}))
+        assert body_of(route)["pageSize"] == _DEFAULT_PAGE
+        assert data == {
+            "items": [
+                {
+                    "id": 1,
+                    "type": "Modifica post",
+                    "type_id": 2,
+                    "date": CREATED_ISO,
+                    "author": PERSON,
+                    "target_user": None,
+                    "tasks": [],
+                },
+                {
+                    "id": 2,
+                    "type": "Task creati",
+                    "type_id": 30,
+                    "date": MODIFIED_ISO,
+                    "author": PERSON,
+                    "target_user": _OTHER_PERSON,
+                    "tasks": [
+                        {"id": _TASK_ID, "title": TASK_TITLE},
+                        {"id": 7002, "title": "Titolo-riservato-task-due"},
+                    ],
+                },
+            ],
+            "next_cursor": "cursor-2",
+        }
+
+    # criterio: 11-C21
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_list_post_comments(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        route = _mock_page(_COMMENTS_URL, comments_payload())
+        async with connect(tmp_path) as client:
+            result = await call(
+                client, "list_post_comments", {"post_id": _POST_ID, "cursor": "cursor-1"}
+            )
+        assert body_of(route) == {"pageToken": "cursor-1", "pageSize": _DEFAULT_PAGE}
+        assert data_of(result) == {
+            "items": [{"id": 91, "author": PERSON, "date": CREATED_ISO, "text": COMMENT_TEXT}],
+            "next_cursor": "cursor-2",
+        }
+        assert "secret-link" not in text_of(result)
+
+    # criterio: 11-C22
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_list_post_attachments_has_metadata_only(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_page(_ATTACHMENTS_URL, attachments_payload())
+        async with connect(tmp_path) as client:
+            result = await call(client, "list_post_attachments", {"post_id": _POST_ID})
+        data = data_of(result)
+        assert data == {
+            "items": [
+                {
+                    "id": 61,
+                    "name": "verbale.pdf",
+                    "mime_type": "application/pdf",
+                    "size": 2048,
+                    "date": CREATED_ISO,
+                    "author": PERSON,
+                    "task_id": _TASK_ID,
+                },
+                {
+                    "id": 62,
+                    "name": "foto.png",
+                    "mime_type": "image/png",
+                    "size": 10,
+                    "date": CREATED_ISO,
+                    "author": None,
+                    "task_id": None,
+                },
+            ],
+            "next_cursor": "cursor-2",
+        }
+        assert "secret-link" not in text_of(result)
+        assert not [key for item in data["items"] for key in item if "link" in key.lower()]
+
+    # criterio: 11-C23
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_list_catalog_entries(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        route = _mock_page(_ENTRIES_URL, catalog_entries_payload())
+        async with connect(tmp_path) as client:
+            data = data_of(
+                await call(client, "list_catalog_entries", {"catalog_id": _CATALOG, "label": "Uff"})
+            )
+        assert body_of(route) == {"pageSize": _DEFAULT_PAGE, "label": "Uff"}
+        assert data == {
+            "items": [
+                {"id": 89, "label": "Ufficio tecnico", "external_id": "UT"},
+                {"id": 90, "label": "Ufficio tributi", "external_id": None},
+            ],
+            "next_cursor": "cursor-2",
+        }
+
+    # criterio: 11-C24
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_get_task(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        respx.get(f"{TASKS}/data/task-detail-by-id/{_TASK_ID}").mock(
+            return_value=httpx.Response(200, json=task_payload(_TASK_ID, _POST_ID))
+        )
+        async with connect(tmp_path) as client:
+            data = data_of(await call(client, "get_task", {"task_id": _TASK_ID}))
+        assert data == {
+            "id": _TASK_ID,
+            "title": TASK_TITLE,
+            "description": TASK_TEXT,
+            "state": 1,
+            "expiration": EXPIRATION_ISO,
+            "priority": 2,
+            "assignee_user": PERSON,
+            "assignee_group": None,
+            "watchers": [_OTHER_PERSON],
+            "post_id": _POST_ID,
+            "post_web_url": f"{TENANT}/portal/post/{_POST_ID}",
+            "occ_token": 3,
+        }
+
+    # criterio: 11-C24
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_get_task_assigned_to_a_group(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        payload = task_payload(_TASK_ID, _POST_ID)
+        payload.update(
+            assigneeUser=None,
+            assigneeGroup={"id": 4, "name": "Ufficio tecnico", "email": "ut@example.org"},
+            expiration=None,
+            watcherUsers=None,
+        )
+        respx.get(f"{TASKS}/data/task-detail-by-id/{_TASK_ID}").mock(
+            return_value=httpx.Response(200, json=payload)
+        )
+        async with connect(tmp_path) as client:
+            data = data_of(await call(client, "get_task", {"task_id": _TASK_ID}))
+        assert data["assignee_user"] is None
+        assert data["assignee_group"] == {"id": 4, "name": "Ufficio tecnico"}
+        assert data["expiration"] is None
+        assert data["watchers"] == []
+
+    # criterio: 11-C26
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("tool", "arguments", "url", "payload"),
+        [
+            ("search_posts", {"community_id": _COMMUNITY_ID}, _LIST_URL, None),
+            ("list_post_history", {"post_id": _POST_ID}, _HISTORY_URL, history_payload()),
+            ("list_post_comments", {"post_id": _POST_ID}, _COMMENTS_URL, comments_payload()),
+            (
+                "list_post_attachments",
+                {"post_id": _POST_ID},
+                _ATTACHMENTS_URL,
+                attachments_payload(),
+            ),
+            (
+                "list_catalog_entries",
+                {"catalog_id": _CATALOG},
+                _ENTRIES_URL,
+                catalog_entries_payload(),
+            ),
+            ("list_global_stream", {}, f"{POSTS_DATA}/global-stream", None),
+        ],
+    )
+    @respx.mock
+    async def test_one_list_request_even_with_a_next_page(
+        self,
+        tmp_path: Path,
+        tool: str,
+        arguments: dict[str, Any],
+        url: str,
+        payload: dict[str, Any] | None,
+    ) -> None:
+        mock_sa_token()
+        page = payload or {"items": [post_list_item(_POST_ID)], "nextPageToken": "cursor-2"}
+        route = _mock_page(url, page)
+        async with connect(tmp_path) as client:
+            data = data_of(await call(client, tool, arguments))
+        assert route.call_count == 1
+        assert data["next_cursor"] == "cursor-2"
+
+    # criterio: 11-C17
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("tool", "arguments", "url"),
+        [
+            ("list_post_history", {"post_id": _POST_ID}, _HISTORY_URL),
+            ("list_post_comments", {"post_id": _POST_ID}, _COMMENTS_URL),
+            ("list_post_attachments", {"post_id": _POST_ID}, _ATTACHMENTS_URL),
+            ("list_catalog_entries", {"catalog_id": _CATALOG}, _ENTRIES_URL),
+        ],
+    )
+    @pytest.mark.parametrize("page_size", [0, 51])
+    @respx.mock
+    async def test_page_size_out_of_range(
+        self, tmp_path: Path, tool: str, arguments: dict[str, Any], url: str, page_size: int
+    ) -> None:
+        route = _mock_page(url, {"items": []})
+        async with connect(tmp_path) as client:
+            result = await call(client, tool, {**arguments, "page_size": page_size})
+        assert result.is_error is True
+        assert text_of(result).startswith("[validation] page_size")
+        assert route.call_count == 0

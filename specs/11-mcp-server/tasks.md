@@ -212,7 +212,7 @@ Regole comuni a ogni task con codice:
      terzi.
   4. Controlli bloccanti. Commit: `feat(mcp): ricerca, stream e dettaglio dei post (11-T09)`.
 
-### [ ] T10 – Storia, commenti, allegati, voci di catalogo e task
+### [x] T10 – Storia, commenti, allegati, voci di catalogo e task
 
 - Criteri: 11-C20, 11-C21, 11-C22, 11-C23, 11-C24, 11-C26
 - Dipende da: T09

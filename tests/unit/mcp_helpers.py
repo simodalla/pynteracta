@@ -197,3 +197,131 @@ def post_summary_expected(post_id: int = 501, community_id: int = 10) -> dict[st
         "attachments_count": 1,
         "web_url": f"{TENANT}/portal/post/{post_id}",
     }
+
+
+TASKS = f"{BASE_URL}/communication/tasks"
+CATALOG_ENTRIES = (
+    f"{BASE_URL}/communication/settings/post-definition/catalogs/{{catalog_id}}/entries"
+)
+ATTACHMENTS = f"{BASE_URL}/communication/attachments/data/posts/{{post_id}}/attachments-list"
+TASK_TITLE = "Titolo-riservato-task"
+TASK_TEXT = "Testo-riservato-task"
+COMMENT_TEXT = "Testo-riservato-commento"
+EXPIRATION_ISO = "2026-06-30T23:59:59+02:00"
+
+
+def task_payload(task_id: int = 7001, post_id: int = 501, occ_token: int = 3) -> dict[str, Any]:
+    """Il dettaglio di un task, con titolo, testo e persone riconoscibili."""
+    return {
+        "id": task_id,
+        "postId": post_id,
+        "title": TASK_TITLE,
+        "descriptionDelta": '{"ops":[{"insert":"' + TASK_TEXT + '"}]}',
+        "descriptionPlainText": TASK_TEXT,
+        "expiration": {
+            "zonedDatetime": EXPIRATION_ISO,
+            "localDatetime": "2026-06-30T23:59:59",
+            "timezone": "Europe/Rome",
+        },
+        "priority": 2,
+        "state": 1,
+        "assigneeUser": person_payload(7),
+        "assigneeGroup": None,
+        "subTasks": [{"id": 801, "description": "Testo-riservato-sottotask", "state": 1}],
+        "watcherUsers": [person_payload(8)],
+        "watcherGroups": [],
+        "occToken": occ_token,
+    }
+
+
+def history_payload(next_token: str | None = "cursor-2") -> dict[str, Any]:
+    """Una pagina di storia: un evento di modifica e uno che coinvolge due task."""
+    return {
+        "items": [
+            {
+                "id": 1,
+                "timestamp": CREATED_MS,
+                "typeId": 2,
+                "typeDescription": "Modifica post",
+                "postCurrentTitle": TITLE,
+                "authorUser": person_payload(7),
+                "targetUser": None,
+                "notes": TEXT,
+            },
+            {
+                "id": 2,
+                "timestamp": MODIFIED_MS,
+                "typeId": 30,
+                "typeDescription": "Task creati",
+                "authorUser": person_payload(7),
+                "targetUser": person_payload(8),
+                "tasks": [
+                    {"id": 7001, "title": TASK_TITLE, "description": TASK_TEXT, "state": 1},
+                    {"id": 7002, "title": "Titolo-riservato-task-due", "state": 2},
+                ],
+            },
+        ],
+        "nextPageToken": next_token,
+    }
+
+
+def comments_payload(next_token: str | None = "cursor-2") -> dict[str, Any]:
+    """Una pagina di commenti."""
+    return {
+        "items": [
+            {
+                "id": 91,
+                "commentPlainText": COMMENT_TEXT,
+                "commentDelta": '{"ops":[{"insert":"' + COMMENT_TEXT + '"}]}',
+                "creatorUser": person_payload(7),
+                "creationTimestamp": CREATED_MS,
+                "attachments": [{"temporaryContentViewLink": "https://cdn.example/secret-link"}],
+            }
+        ],
+        "nextPageToken": next_token,
+    }
+
+
+def attachments_payload(next_token: str | None = "cursor-2") -> dict[str, Any]:
+    """Una pagina di allegati, con i link temporanei che non devono uscire."""
+    links = {
+        f"temporaryContent{suffix}Link": "https://cdn.example/secret-link"
+        for suffix in ("View", "Download", "PreviewImage", "PreviewImageHiRes")
+    }
+    return {
+        "items": [
+            {
+                **links,
+                "contentRef": "storage/ref/secret-link",
+                "id": 61,
+                "name": "verbale.pdf",
+                "contentMimeType": "application/pdf",
+                "size": 2048,
+                "creatorUser": person_payload(7),
+                "creationTimestamp": CREATED_MS,
+                "attachmentEntityType": 2,
+                "taskId": 7001,
+                "drive": {"webViewLink": "https://drive.example/secret-link"},
+            },
+            {
+                "id": 62,
+                "name": "foto.png",
+                "contentMimeType": "image/png",
+                "size": 10,
+                "creationTimestamp": CREATED_MS,
+                "attachmentEntityType": 1,
+            },
+        ],
+        "nextPageToken": next_token,
+    }
+
+
+def catalog_entries_payload(next_token: str | None = "cursor-2") -> dict[str, Any]:
+    """Una pagina di voci di catalogo."""
+    return {
+        "items": [
+            {"id": 89, "catalogId": 55, "label": "Ufficio tecnico", "externalId": "UT"},
+            {"id": 90, "catalogId": 55, "label": "Ufficio tributi", "externalId": None},
+        ],
+        "nextPageToken": next_token,
+    }

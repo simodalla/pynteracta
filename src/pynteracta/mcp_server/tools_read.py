@@ -76,6 +76,29 @@ _GET_POST = (
     f"{THIRD_PARTY_NOTICE}"
 )
 
+_LIST_POST_HISTORY = (
+    "List the history events of a post: type, date, author, the user involved and, for task "
+    f"events, id and title of the tasks involved. {_PAGING} {THIRD_PARTY_NOTICE}"
+)
+_LIST_POST_COMMENTS = (
+    f"List the comments of a post: id, author, date and plain text. {_PAGING} {THIRD_PARTY_NOTICE}"
+)
+_LIST_POST_ATTACHMENTS = (
+    "List the attachments of a post, metadata only: id, name, MIME type, size, date, author "
+    "and, for an attachment of a task, the task id. No content and no download link is "
+    f"returned. {_PAGING}"
+)
+_LIST_CATALOG_ENTRIES = (
+    "List the entries of a catalog: id, label and external id. The catalog id comes from a "
+    "catalog field of `get_post_definition`; use the entry ids as parameters of "
+    f"`field_filters` in `search_posts`. {_PAGING}"
+)
+_GET_TASK = (
+    "Get one task: id, title, description, state, due date, priority, assignee (user or "
+    "group), watchers, the id and web link of its post, and `occ_token`, the concurrency "
+    f"token to pass to `edit_task`. {THIRD_PARTY_NOTICE}"
+)
+
 CommunityId = Annotated[int, Field(description="Id of the community.")]
 PostId = Annotated[int, Field(description="Id of the post.")]
 PageSize = Annotated[
@@ -261,3 +284,70 @@ def register_read_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
                 else None
             )
             return results.post_detail(post, definition, client.web_urls)
+
+    @mcp.tool(description=_LIST_POST_HISTORY, annotations=READ_ONLY)
+    def list_post_history(
+        post_id: PostId, page_size: PageSize = None, cursor: Cursor = None
+    ) -> dict[str, Any]:
+        with ctx.session() as client:
+            size = check_page_size(page_size)
+            events = client.posts.history(post_id, page_token=cursor, page_size=size)
+            return results.page(
+                [results.history_event(item) for item in events.items_typed],
+                events.next_page_token,
+            )
+
+    @mcp.tool(description=_LIST_POST_COMMENTS, annotations=READ_ONLY)
+    def list_post_comments(
+        post_id: PostId, page_size: PageSize = None, cursor: Cursor = None
+    ) -> dict[str, Any]:
+        with ctx.session() as client:
+            size = check_page_size(page_size)
+            comments = client.posts.comments(post_id, page_token=cursor, page_size=size)
+            return results.page(
+                [results.comment(item) for item in comments.items_typed],
+                comments.next_page_token,
+            )
+
+    @mcp.tool(description=_LIST_POST_ATTACHMENTS, annotations=READ_ONLY)
+    def list_post_attachments(
+        post_id: PostId, page_size: PageSize = None, cursor: Cursor = None
+    ) -> dict[str, Any]:
+        with ctx.session() as client:
+            size = check_page_size(page_size)
+            attachments = client.attachments.list_for_post(
+                post_id, page_token=cursor, page_size=size
+            )
+            return results.page(
+                [results.attachment(item) for item in attachments.items_typed],
+                attachments.next_page_token,
+            )
+
+    @mcp.tool(description=_LIST_CATALOG_ENTRIES, annotations=READ_ONLY)
+    def list_catalog_entries(
+        catalog_id: Annotated[
+            int,
+            Field(description="Id of the catalog, from a catalog field of `get_post_definition`."),
+        ],
+        label: Annotated[
+            str | None, Field(description="Only entries whose label contains this text.")
+        ] = None,
+        page_size: PageSize = None,
+        cursor: Cursor = None,
+    ) -> dict[str, Any]:
+        with ctx.session() as client:
+            size = check_page_size(page_size)
+            entries = client.catalogs.entries(
+                catalog_id, page_token=cursor, page_size=size, label=label
+            )
+            return results.page(
+                [results.catalog_entry(item) for item in entries.items_typed],
+                entries.next_page_token,
+            )
+
+    @mcp.tool(description=_GET_TASK, annotations=READ_ONLY)
+    def get_task(
+        task_id: Annotated[int, Field(description="Id of the task.")],
+    ) -> dict[str, Any]:
+        with ctx.session() as client:
+            return results.task(client.tasks.get(task_id), client.web_urls)

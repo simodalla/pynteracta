@@ -22,6 +22,7 @@ from pynteracta.models.facade.communities import (
     PostFieldDefinition,
 )
 from pynteracta.models.facade.posts import Post
+from pynteracta.models.facade.tasks import Task
 from pynteracta.urls import WebUrls
 
 
@@ -237,4 +238,87 @@ def post_detail(post: Post, definition: PostDefinition | None, web_urls: WebUrls
         "tasks_count": data.get("tasksCount"),
         "attachments_count": data.get("attachmentsCount"),
         "web_url": _post_url(post.id, web_urls),
+    }
+
+
+def _raw(item: Any) -> dict[str, Any]:
+    """I dati di una façade (il suo ``.raw``) o di un DTO, come ``dict``."""
+    return as_dict(getattr(item, "raw", item))
+
+
+def history_event(item: Any) -> dict[str, Any]:
+    """Un evento della storia di un post; per gli eventi sui task, id e titolo dei task."""
+    data = _raw(item)
+    return {
+        "id": data.get("id"),
+        "type": data.get("typeDescription"),
+        "type_id": data.get("typeId"),
+        "date": local_iso(data.get("timestamp")),
+        "author": person(data.get("authorUser")),
+        "target_user": person(data.get("targetUser")),
+        "tasks": [
+            {"id": task.get("id"), "title": task.get("title")}
+            for task in data.get("tasks") or []
+            if isinstance(task, dict)
+        ],
+    }
+
+
+def comment(item: Any) -> dict[str, Any]:
+    """Un commento: id, autore, data e testo semplice."""
+    data = _raw(item)
+    return {
+        "id": data.get("id"),
+        "author": person(data.get("creatorUser")),
+        "date": local_iso(data.get("creationTimestamp")),
+        "text": data.get("commentPlainText"),
+    }
+
+
+def attachment(item: Any) -> dict[str, Any]:
+    """Un allegato, solo metadati: nessun link di contenuto, di download o di anteprima."""
+    data = _raw(item)
+    return {
+        "id": data.get("id"),
+        "name": data.get("name"),
+        "mime_type": data.get("contentMimeType"),
+        "size": data.get("size"),
+        "date": local_iso(data.get("creationTimestamp")),
+        "author": person(data.get("creatorUser")),
+        "task_id": data.get("taskId"),
+    }
+
+
+def catalog_entry(item: Any) -> dict[str, Any]:
+    """Una voce di catalogo: id, etichetta e id esterno."""
+    data = _raw(item)
+    return {
+        "id": data.get("id"),
+        "label": data.get("label"),
+        "external_id": data.get("externalId"),
+    }
+
+
+def _group(value: Any) -> dict[str, Any] | None:
+    data = as_dict(value)
+    return {"id": data.get("id"), "name": data.get("name")} if data else None
+
+
+def task(item: Task, web_urls: WebUrls) -> dict[str, Any]:
+    """Il dettaglio di un task, con il link al suo post e il token di concorrenza."""
+    return {
+        "id": item.id,
+        "title": item.title,
+        "description": item.description_plain_text,
+        "state": item.state,
+        "expiration": local_iso(item.expiration),
+        "priority": item.priority,
+        "assignee_user": person(item.assignee_user),
+        "assignee_group": _group(item.assignee_group),
+        "watchers": [
+            user for user in (person(value) for value in item.watcher_users or []) if user
+        ],
+        "post_id": item.post_id,
+        "post_web_url": _post_url(item.post_id, web_urls),
+        "occ_token": item.occ_token,
     }
