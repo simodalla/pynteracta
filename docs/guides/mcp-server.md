@@ -119,7 +119,7 @@ refused to ordinary users); the hashtags of a post are part of `get_post`.
 |---|---|
 | `create_task` | Creates a task on a post. Title, due date (with a time zone offset) and one assignee, a user or a group, are required |
 | `edit_task` | Edits a task: it needs the concurrency token read with `get_task`, changes only the fields given and keeps the others |
-| `delete_task` | Deletes a task. It is declared destructive, so the client asks you for confirmation |
+| `delete_task` | Deletes a task. It is declared destructive; whether you are asked to confirm depends on the client (see below) |
 
 Without the flag the three tools do not exist: the client does not list them. The flag is the
 only way to enable them: there is no environment variable and no profile setting, so the choice
@@ -136,6 +136,37 @@ Nothing is retried automatically:
 - if a write times out, the network fails or Interacta answers with a server error, the tool
   answers `unknown_outcome`: the write may or may not have been applied, and it must not be
   repeated before checking the task.
+
+### Confirmation before a write
+
+The server does not ask for confirmation by itself: it declares `delete_task` destructive and
+tells the model to ask you before creating, editing or deleting a task. Whether a write is
+actually put in front of you before it runs is decided by the **client and its permission
+settings**, not by the server.
+
+!!! warning "Claude Code in `auto` permission mode does not prompt"
+    In `auto` mode Claude Code lets a classifier approve actions in your place, and the
+    destructive annotation does not force a prompt: a `delete_task` the model decides to call
+    can run without asking you. The same applies to any mode that skips permission prompts.
+
+To be asked every time, add an `ask` rule for the write tools to the Claude Code settings
+(`.claude/settings.json` of the project, or `~/.claude/settings.json`). An `ask` rule prompts
+in every permission mode, `auto` included:
+
+```json
+{
+  "permissions": {
+    "ask": [
+      "mcp__interacta__delete_task",
+      "mcp__interacta__create_task",
+      "mcp__interacta__edit_task"
+    ]
+  }
+}
+```
+
+`interacta` is the name you gave the server in `claude mcp add`; use your own if it differs.
+With other clients, check how they handle tool permissions before enabling task writes.
 
 ## What you should know before enabling it
 

@@ -358,7 +358,9 @@ Regole comuni a ogni task con codice:
      e poi con `--enable-task-writes`. Controllare che gli strumenti elencati siano 12 e poi 15.
   3. Caso d'uso guida su un post di prova: "leggi questo post e crea i task che ne derivano".
      Controllare i task creati sul tenant.
-  4. Chiedere di eliminare un task di prova. Il client deve chiedere conferma.
+  4. Aggiungere al client la regola `ask` della guida su `delete_task`, poi chiedere di eliminare
+     un task di prova. Il client deve chiedere conferma. (Passo riscritto il 2026-11-21: senza
+     la regola, in modalità `auto` Claude Code non la chiede.)
   5. Revocare la sessione (`pynteracta auth logout --revoke`) e chiamare uno strumento. Il client
      deve mostrare l'invito a `pynteracta auth login --google` e il server deve restare
      collegato.
@@ -367,9 +369,11 @@ Regole comuni a ogni task con codice:
   - Passo 2, riuscito: 12 strumenti senza flag, 15 con `--enable-task-writes`.
   - Passo 3, riuscito: il caso d'uso guida ha creato i task, controllati sul tenant.
   - Passo 4, **non riuscito**: Claude Code ha eseguito `delete_task` senza chiedere conferma.
-    Il server dichiara lo strumento distruttivo (`destructiveHint`, test di 11-C07): resta da
-    capire se la conferma dipende dalla modalità dei permessi o dalle regole di autorizzazione
-    del client, e se la spec può affidarsi al client per questa conferma.
+    Il server dichiara lo strumento distruttivo (`destructiveHint`, test di 11-C07). Causa: il
+    client era in modalità dei permessi `auto` (`~/.claude/settings.json`), dove un
+    classificatore approva le azioni al posto della persona, e la documentazione di Claude Code
+    non dà a `destructiveHint` alcun ruolo nei permessi. Spec e guida corrette di conseguenza;
+    il passo va ripetuto con la regola `ask`.
   - Passo 5, non eseguito: sessione revocata.
 
 ### [ ] T18 – Chiusura: `CLAUDE.md`, PRD e ADR

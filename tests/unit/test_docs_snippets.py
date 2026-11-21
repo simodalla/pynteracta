@@ -489,6 +489,10 @@ def test_mcp_server_pages() -> None:
         "FASTMCP_ENV_FILE",
         "unknown_outcome",
         "standard error",
+        # La conferma delle scritture dipende dal client: la guida dice come ottenerla.
+        '"ask"',
+        "mcp__interacta__delete_task",
+        "`auto` permission mode",
     ):
         assert needle in guide, f"'{needle}' missing from docs/guides/mcp-server.md"
     # Ogni strumento del server è nominato nella guida.

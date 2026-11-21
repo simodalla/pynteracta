@@ -135,8 +135,11 @@ funzione pubblica): nessuna variabile d'ambiente, nessun campo di profilo.
 | `edit_task` | Modifica un task come patch: richiede il token di concorrenza letto con `get_task`, cambia solo i campi indicati (gli stessi di `create_task`, con i watcher aggiunti e tolti in due liste distinte) e rimanda gli altri così come li rilegge, perché il server sostituisce il task intero (RF-022, RF-025b). La modifica usa il token passato dal modello, non quello della rilettura. Restituisce id, token successivo, titolo e link al post |
 | `delete_task` | Elimina un task per id, in una sola richiesta; restituisce l'id eliminato |
 
-- Le annotazioni MCP dichiarano `delete_task` distruttivo, perché sia il client a chiedere
-  conferma alla persona; `create_task` ed `edit_task` non sono di sola lettura né distruttivi.
+- Le annotazioni MCP dichiarano `delete_task` distruttivo; `create_task` ed `edit_task` non sono
+  di sola lettura né distruttivi. L'annotazione è un'indicazione per il client: se la persona
+  riceve una richiesta di conferma lo decidono il client e le sue impostazioni dei permessi, non
+  il server (Claude Code in modalità `auto` non la chiede: prova del 2026-11-21). La guida dice
+  come ottenerla con una regola `ask` nelle impostazioni del client.
 - La scadenza deve avere il fuso orario; senza, errore di validazione prima della richiesta
   (RNF-010).
 - Gli id degli assegnatari e dei watcher il modello li ricava da ciò che legge (autore del post,
@@ -326,6 +329,7 @@ Precisazioni del PRD con il task di chiusura:
 | `edit_task` come patch con rilettura e token del modello | Sostituzione con i soli campi passati; token della rilettura | Il server sostituisce il task (RF-022); il token del modello fa emergere il `409` se il task è cambiato dopo la sua lettura |
 | Watcher in modifica con liste da aggiungere e da togliere | Lista completa | Rispecchia le coppie add/remove che il server mantiene |
 | Scritture abilitate solo dal flag | Anche variabile d'ambiente | Resta visibile nella configurazione del client MCP (ADR 0002, decisione 4) |
+| Conferma delle scritture affidata al client e documentata nella guida (regola `ask`) | Conferma imposta dal server con `_meta["anthropic/requiresUserInteraction"]` | Scelta del maintainer del 2026-11-21, dopo la prova in Claude Code: in modalità `auto` il client non chiede conferma e `destructiveHint` non la impone. L'estensione del server vale solo per Claude Code; resta un'evoluzione possibile |
 | Date nei risultati in ISO 8601 con offset locale | UTC; epoch in millisecondi | Il server è locale: il modello riferisce l'ora giusta senza convertire |
 | Persone con id, nome ed email | Solo id e nome | Scelta del maintainer: l'email distingue gli omonimi. §6 lo dichiara |
 | Errori con categoria, cosa fare, stato e `request_id` | Solo categoria e messaggio | Il `request_id` serve al supporto e non è un segreto |
@@ -339,8 +343,8 @@ Precisazioni del PRD con il task di chiusura:
 - Configurazione del server in Claude Desktop e in Claude Code, su un tenant reale con un profilo
   `google_oauth2`: il client elenca gli strumenti, senza e con `--enable-task-writes`; il caso
   d'uso guida ("leggi questo post e crea i task che ne derivano") porta alla creazione dei task;
-  il client chiede conferma prima di `delete_task`. Non si automatizza: servono un client MCP
-  reale, un modello e il tenant.
+  con la regola `ask` della guida su `delete_task`, il client chiede conferma prima di
+  eseguirlo. Non si automatizza: servono un client MCP reale, un modello e il tenant.
 - Con la sessione Google revocata dalla persona, il client mostra l'invito a
   `pynteracta auth login --google` e il server resta collegato.
 
