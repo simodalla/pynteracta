@@ -428,6 +428,19 @@ class TestListInCommunityFilters:
         assert cpf["postFieldFilters"] == []
         assert cpf["screenFieldFilters"] == []
 
+    # caratterizzazione (spec 11, T01): il corpo predefinito non cambia con i nuovi filtri
+    @respx.mock
+    def test_default_body_has_no_manage_tasks_or_processes_filters(self) -> None:
+        from pynteracta.api.posts import _DEFAULT_COMMUNITY_POST_FILTERS  # noqa: PLC0415
+
+        route = respx.post(self._URL).mock(return_value=httpx.Response(200, json=self._PAYLOAD))
+        api = PostsAPI(make_transport())
+        api.list_in_community(self._COMMUNITY_ID)
+        cpf = json.loads(route.calls[0].request.content)["communityPostFilters"]
+        assert cpf == _DEFAULT_COMMUNITY_POST_FILTERS
+        assert "toManageStandardTasks" not in cpf
+        assert "toManageProcesses" not in cpf
+
     @respx.mock
     def test_saas_defaults_included_with_to_manage(self) -> None:
         """Complete communityPostFilters and communityAttachmentFilters always present."""

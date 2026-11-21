@@ -299,6 +299,25 @@ class TestSetupDefaultLoggingIdempotent:
         self._reset()
 
 
+class TestSetupDefaultLoggingStreams:
+    """Caratterizzazione (spec 11, T01): gli handler della libreria scrivono su stderr."""
+
+    def test_library_and_audit_console_lines_go_to_stderr(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        TestSetupDefaultLoggingIdempotent._reset()
+
+        setup_default_logging("DEBUG", json=True, audit=True)
+        structlog.get_logger("pynteracta.test_streams").debug("streams.library_probe")
+        structlog.get_logger(_AUDIT_LOGGER_NAME).info("streams.audit_probe")
+
+        captured = capsys.readouterr()
+        assert "streams.library_probe" in captured.err
+        assert "streams.audit_probe" in captured.err
+        assert captured.out == ""
+        TestSetupDefaultLoggingIdempotent._reset()
+
+
 class TestSensitiveKeyCoverage:
     """Fix 1b (v0.9.3): the key regex must cover the auth payloads, not just ``token``."""
 

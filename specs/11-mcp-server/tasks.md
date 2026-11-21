@@ -25,7 +25,7 @@ Regole comuni a ogni task con codice:
 
 ## Elenco
 
-### [ ] T01 – Test di caratterizzazione di filtri dei post e destinazione dei log
+### [x] T01 – Test di caratterizzazione di filtri dei post e destinazione dei log
 
 - Criteri: nessuno direttamente. Fissa il comportamento che 11-C35 e 11-C37 devono conservare.
 - Dipende da: nessuno

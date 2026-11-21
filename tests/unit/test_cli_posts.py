@@ -117,6 +117,19 @@ class TestPostsListFilters:
         "nextPageToken": None,
     }
 
+    # caratterizzazione (spec 11, T01): il corpo predefinito non cambia con i nuovi flag
+    @respx.mock
+    def test_default_body_has_no_manage_tasks_or_processes_filters(self, runner: CliRunner) -> None:
+        from pynteracta.api.posts import _DEFAULT_COMMUNITY_POST_FILTERS  # noqa: PLC0415
+
+        route = mock_json("POST", self._LIST_URL, self._PAYLOAD)
+        result = runner.invoke(app, ["posts", "list", "--community", "79"], env=BASE_ENV)
+        assert result.exit_code == 0, result.output
+        cpf = json.loads(route.calls[0].request.content)["communityPostFilters"]
+        assert cpf == _DEFAULT_COMMUNITY_POST_FILTERS
+        assert "toManageStandardTasks" not in cpf
+        assert "toManageProcesses" not in cpf
+
     @respx.mock
     def test_order_by_flag(self, runner: CliRunner) -> None:
         route = mock_json("POST", self._LIST_URL, self._PAYLOAD)
