@@ -62,7 +62,7 @@ Regole comuni a ogni task con codice:
   4. Controlli bloccanti. Commit: `feat(posts): filtri dei post con task standard e transizioni
      da gestire (11-T02)`.
 
-### [ ] T03 – Hashtag del post nella façade
+### [x] T03 – Hashtag del post nella façade
 
 - Criteri: 11-C36
 - Dipende da: nessuno
