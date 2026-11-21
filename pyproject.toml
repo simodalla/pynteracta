@@ -41,6 +41,10 @@ yaml = ["ruamel.yaml>=0.18"]
 parquet = ["pyarrow>=18"]
 export = ["ruamel.yaml>=0.18", "pyarrow>=18"]
 google = ["keyring>=25"]
+mcp = [
+    "fastmcp>=4.2.4,<4.3",
+    "keyring>=25",
+]
 
 [project.urls]
 Homepage = "https://github.com/simodalla/pynteracta"
@@ -65,6 +69,8 @@ dev = [
     "ruamel.yaml>=0.18",
     "pyarrow>=18",
     "keyring>=25",
+    "fastmcp>=4.2.4,<4.3",
+    "pytest-asyncio>=1.5.0",
 ]
 
 [tool.hatch.version]
@@ -120,6 +126,8 @@ fail_under = 85
 
 [tool.pytest.ini_options]
 pythonpath = ["tests/unit"]
+asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
 markers = [
     "contract: validates generated models against the pinned swagger snapshot",
     "integration: hits a real tenant read-only (opt-in)",

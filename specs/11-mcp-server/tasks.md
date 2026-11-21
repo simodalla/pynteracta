@@ -90,7 +90,7 @@ Regole comuni a ogni task con codice:
   3. Controlli bloccanti e copertura di `_task_patch.py` (≥ 85 %). Commit: `refactor: patch dei
      task in un modulo condiviso da CLI e server (11-T04)`.
 
-### [ ] T05 – Dipendenza fastmcp e test sulle ipotesi del piano
+### [x] T05 – Dipendenza fastmcp e test sulle ipotesi del piano
 
 - Criteri: nessuno direttamente. Verifica le ipotesi su cui poggiano 11-C03, 11-C04, 11-C07,
   11-C17, 11-C27 e 11-C34.
@@ -114,7 +114,23 @@ Regole comuni a ogni task con codice:
      qui sotto, nell'esito del task, e dirla al maintainer prima di T06.
   4. Se fastmcp non è tipato, aggiungere un override mypy. Poi controlli bloccanti. Commit:
      `build: dipendenza fastmcp nell'extra mcp e test sulle sue garanzie (11-T05)`.
-- Esito:
+- Esito: fastmcp 4.2.4. Tutte le ipotesi reggono, nessuna alternativa dei "Rischi" applicata.
+  - Il middleware (`on_call_tool`) riceve gli errori di validazione degli argomenti come
+    `fastmcp.exceptions.ValidationError` e può sostituirli con un `ToolError`. Il messaggio
+    originale contiene il valore passato (`input_value=…`): la traduzione non deve riportarlo.
+  - Lo strumento sconosciuto arriva al middleware come `NotFoundError`, che non è un
+    `ValidationError`: va lasciato passare e torna al client come errore `Unknown tool`.
+  - Le annotazioni tornano da `list_tools()` con nomi `snake_case` (`read_only_hint`,
+    `destructive_hint`); i nomi camelCase funzionano ma emettono un avviso di deprecazione.
+  - Gli strumenti sincroni girano in un thread di lavoro; `mask_error_details=True` nasconde il
+    messaggio delle eccezioni inattese.
+  - fastmcp è tipato (`py.typed`): nessun override mypy.
+  - Con `FASTMCP_LOG_ENABLED=false` i log di fastmcp non spariscono: senza handler propri
+    finiscono nel `lastResort` di Python, su stderr, compresa la traccia delle eccezioni
+    inattese. Lo stdout resta pulito; T06 toglie la traccia da quei record, perché il messaggio
+    di un'eccezione può contenere dati letti da Interacta.
+  - `pyproject.toml`: `asyncio_mode = "strict"` e `asyncio_default_fixture_loop_scope =
+    "function"` per `pytest-asyncio`.
 
 ### [ ] T06 – Scheletro di `pynteracta.mcp_server`: avvio, log, avvisi
 
