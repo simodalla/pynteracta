@@ -194,7 +194,7 @@ Regole comuni a ogni task con codice:
      (endpoint `view-post`), `get_community`, `get_post_definition`.
   4. Controlli bloccanti. Commit: `feat(mcp): strumenti dell'identità e delle community (11-T08)`.
 
-### [ ] T09 – Ricerca, stream e dettaglio dei post
+### [x] T09 – Ricerca, stream e dettaglio dei post
 
 - Criteri: 11-C16, 11-C17, 11-C18, 11-C19
 - Dipende da: T02, T03, T08

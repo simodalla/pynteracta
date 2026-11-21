@@ -21,6 +21,7 @@ from pynteracta.models.facade.communities import (
     PostDefinition,
     PostFieldDefinition,
 )
+from pynteracta.models.facade.posts import Post
 from pynteracta.urls import WebUrls
 
 
@@ -154,4 +155,86 @@ def post_definition(definition: PostDefinition) -> dict[str, Any]:
             for state in workflow.get("states") or []
             if isinstance(state, dict)
         ],
+    }
+
+
+def page(items: list[dict[str, Any]], next_page_token: str | None) -> dict[str, Any]:
+    """Una pagina di elenco: gli elementi e il cursore della pagina successiva, se c'è."""
+    return {"items": items, "next_cursor": next_page_token or None}
+
+
+def _post_url(post_id: Any, web_urls: WebUrls) -> str | None:
+    return web_urls.post(post_id) if isinstance(post_id, int) else None
+
+
+def _workflow_state(value: Any) -> dict[str, Any] | None:
+    state = as_dict(value)
+    return {"id": state.get("id"), "name": state.get("name")} if state else None
+
+
+def post_summary(item: Any, web_urls: WebUrls) -> dict[str, Any]:
+    """Un post in elenco (ricerca o stream): i campi per sceglierlo, senza il testo."""
+    data = as_dict(item)
+    return {
+        "id": data.get("id"),
+        "community_id": data.get("communityId"),
+        "title": data.get("title"),
+        "author": person(data.get("creatorUser")),
+        "created_at": local_iso(data.get("creationTimestamp")),
+        "modified_at": local_iso(data.get("lastModifyTimestamp")),
+        "workflow_state": _workflow_state(data.get("currentWorkflowState")),
+        "comments_count": data.get("commentsCount"),
+        "tasks_count": data.get("tasksCount"),
+        "attachments_count": data.get("attachmentsCount"),
+        "web_url": _post_url(data.get("id"), web_urls),
+    }
+
+
+def _custom_value(value: Any) -> Any:
+    """Il valore di un campo custom, ridotto: persone, voci con etichetta, niente link."""
+    if isinstance(value, list):
+        return [_custom_value(item) for item in value]
+    if isinstance(value, dict):
+        if "contactEmail" in value or "caption" in value:
+            return person(value)
+        if "label" in value:
+            return {"id": value.get("id"), "label": value.get("label")}
+        return {
+            key: _custom_value(item) for key, item in value.items() if "link" not in key.lower()
+        }
+    return value
+
+
+def custom_fields(custom_data: Any, definition: PostDefinition | None) -> list[dict[str, Any]]:
+    """I valori dei campi custom di un post, ciascuno con l'etichetta del campo."""
+    labels = {
+        field.id: field.label for field in (definition.field_definitions if definition else [])
+    }
+    fields: list[dict[str, Any]] = []
+    for key, value in as_dict(custom_data).items():
+        field_id: Any = int(key) if str(key).isdigit() else key
+        fields.append(
+            {"field_id": field_id, "label": labels.get(field_id), "value": _custom_value(value)}
+        )
+    return fields
+
+
+def post_detail(post: Post, definition: PostDefinition | None, web_urls: WebUrls) -> dict[str, Any]:
+    """Il dettaglio di un post, con i campi custom etichettati e gli hashtag."""
+    data = as_dict(post.raw)
+    return {
+        "id": post.id,
+        "title": post.title,
+        "description": post.description_plain_text,
+        "community_id": post.community_id,
+        "author": person(data.get("creatorUser")),
+        "created_at": local_iso(post.creation_timestamp),
+        "modified_at": local_iso(post.last_modify_timestamp),
+        "draft": post.draft,
+        "workflow_state": _workflow_state(data.get("currentWorkflowState")),
+        "custom_fields": custom_fields(data.get("customData"), definition),
+        "hashtags": [{"id": tag.id, "name": tag.name} for tag in post.hashtags],
+        "tasks_count": data.get("tasksCount"),
+        "attachments_count": data.get("attachmentsCount"),
+        "web_url": _post_url(post.id, web_urls),
     }

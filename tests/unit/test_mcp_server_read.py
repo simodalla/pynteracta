@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -11,17 +12,29 @@ import respx
 from api_helpers import BASE_URL, load_payload
 from google_fakes import MemoryKeychain
 from mcp_helpers import (
+    COMMUNITIES,
+    CREATED_ISO,
     GOOGLE_PROFILE,
+    MODIFIED_ISO,
+    PERSON,
     PERSON_EMAIL,
     PERSON_NAME,
+    POSTS_DATA,
     SA_PROFILE,
     TENANT,
+    TEXT,
+    TITLE,
+    body_of,
     call,
     connect,
     data_of,
     mock_google_session,
     mock_identity,
     mock_sa_token,
+    person_payload,
+    post_list_item,
+    post_summary_expected,
+    text_of,
 )
 
 from pynteracta.mcp_server.server import (
@@ -191,3 +204,278 @@ class TestCommunities:
                 await call(client, "get_post_definition", {"community_id": _COMMUNITY_ID})
             )
         assert data["workflow_states"] == []
+
+
+_LIST_URL = f"{POSTS_DATA}/list/community/{_COMMUNITY_ID}"
+_DEFINITION_URL = f"{COMMUNITIES}/{_COMMUNITY_ID}/post-definition"
+_POST_ID = 501
+_DEFAULT_PAGE = 20
+_CREATED_FROM_MS = 1735686000000  # 2025-01-01T00:00:00+01:00
+_CREATED_TO_MS = 1738364400000  # 2025-02-01T00:00:00+01:00
+
+
+def _mock_post_list(next_token: str | None = "cursor-2") -> respx.Route:
+    return respx.post(_LIST_URL).mock(
+        return_value=httpx.Response(
+            200, json={"items": [post_list_item(_POST_ID)], "nextPageToken": next_token}
+        )
+    )
+
+
+@pytest.mark.usefixtures("tz_rome")
+class TestSearchPosts:
+    # criterio: 11-C16
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_all_filters_in_one_request(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        route = _mock_post_list()
+        arguments = {
+            "community_id": _COMMUNITY_ID,
+            "text": "bilancio",
+            "title": "Report",
+            "created_by_user_ids": [7, 8],
+            "created_from": "2025-01-01T00:00:00+01:00",
+            "created_to": "2025-02-01T00:00:00+01:00",
+            "modified_from": "2025-01-01T00:00:00+01:00",
+            "modified_to": "2025-02-01T00:00:00+01:00",
+            "workflow_status_ids": [31],
+            "hashtag_ids": [11, 12],
+            "followed_by_me": True,
+            "mentioned": True,
+            "to_manage": True,
+            "to_manage_standard_tasks": True,
+            "to_manage_processes": True,
+            "order_by": "postTitle",
+            "order_desc": False,
+        }
+        async with connect(tmp_path) as client:
+            data = data_of(await call(client, "search_posts", arguments))
+
+        assert route.call_count == 1
+        body = body_of(route)
+        assert body["pageSize"] == _DEFAULT_PAGE
+        assert "pageToken" not in body
+        assert body["orderBy"] == "postTitle"
+        assert body["orderDesc"] is False
+        filters = body["communityPostFilters"]
+        assert filters["containsText"] == "bilancio"
+        assert filters["title"] == "Report"
+        assert filters["createdByUserIds"] == [7, 8]
+        assert filters["creationTimestampFrom"] == _CREATED_FROM_MS
+        assert filters["creationTimestampTo"] == _CREATED_TO_MS
+        assert filters["modifiedTimestampFrom"] == _CREATED_FROM_MS
+        assert filters["modifiedTimestampTo"] == _CREATED_TO_MS
+        assert filters["currentWorkflowStatusIds"] == [31]
+        assert filters["hashtagIds"] == [11, 12]
+        assert filters["followedByMe"] is True
+        assert filters["mentioned"] is True
+        assert filters["toManage"] is True
+        assert filters["toManageStandardTasks"] is True
+        assert filters["toManageProcesses"] is True
+        assert data == {"items": [post_summary_expected(_POST_ID)], "next_cursor": "cursor-2"}
+
+    # criterio: 11-C16
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_defaults_page_size_cursor_and_last_page(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        route = _mock_post_list(next_token=None)
+        async with connect(tmp_path) as client:
+            data = data_of(
+                await call(
+                    client,
+                    "search_posts",
+                    {"community_id": _COMMUNITY_ID, "page_size": 5, "cursor": "cursor-2"},
+                )
+            )
+        body = body_of(route)
+        assert body["pageSize"] == 5  # noqa: PLR2004
+        assert body["pageToken"] == "cursor-2"
+        filters = body["communityPostFilters"]
+        assert "toManageStandardTasks" not in filters
+        assert "toManageProcesses" not in filters
+        assert data["next_cursor"] is None
+
+    # criterio: 11-C16
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_field_filters_are_validated_then_sent(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        definition = respx.get(_DEFINITION_URL).mock(
+            return_value=httpx.Response(200, json=load_payload("post_definition.json"))
+        )
+        route = _mock_post_list()
+        async with connect(tmp_path) as client:
+            result = await call(
+                client,
+                "search_posts",
+                {
+                    "community_id": _COMMUNITY_ID,
+                    "field_filters": [{"field_id": 1460, "type_id": 4, "parameters": [226]}],
+                },
+            )
+        # Il campo 1460 è un ENUM senza valori nel fixture: l'id 226 non è tra i suoi valori.
+        assert result.is_error is True
+        assert text_of(result).startswith("[validation]")
+        assert definition.call_count == 1
+        assert route.call_count == 0
+
+    # criterio: 11-C17
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("arguments", "expected"),
+        [
+            ({"page_size": 51}, "page_size"),
+            ({"page_size": 0}, "page_size"),
+            ({"page_size": -3}, "page_size"),
+            ({"created_from": "2025-01-01T00:00:00"}, "created_from"),
+            ({"modified_to": "2025-01-01"}, "modified_to"),
+            ({"field_filters": [{"field_id": 9999, "type_id": 1, "parameters": [5]}]}, "9999"),
+            ({"field_filters": [{"type_id": 1}]}, "field_filters"),
+            ({"order_by": "notAField"}, "order_by"),
+        ],
+    )
+    @respx.mock
+    async def test_invalid_arguments_never_reach_the_search(
+        self, tmp_path: Path, arguments: dict[str, Any], expected: str
+    ) -> None:
+        mock_sa_token()
+        respx.get(_DEFINITION_URL).mock(
+            return_value=httpx.Response(200, json=load_payload("post_definition.json"))
+        )
+        route = _mock_post_list()
+        async with connect(tmp_path) as client:
+            result = await call(
+                client, "search_posts", {"community_id": _COMMUNITY_ID, **arguments}
+            )
+        assert result.is_error is True
+        assert text_of(result).startswith("[validation]")
+        assert expected in text_of(result)
+        assert route.call_count == 0
+
+    # criterio: 11-C17
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_wrong_argument_type_is_a_validation_error(self, tmp_path: Path) -> None:
+        route = _mock_post_list()
+        async with connect(tmp_path) as client:
+            result = await call(client, "search_posts", {"community_id": "Titolo-riservato"})
+        assert result.is_error is True
+        assert text_of(result).startswith("[validation] Invalid arguments: community_id")
+        assert "Titolo-riservato" not in text_of(result)
+        assert route.call_count == 0
+
+
+@pytest.mark.usefixtures("tz_rome")
+class TestStreamAndDetail:
+    # criterio: 11-C18
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_list_global_stream(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        route = respx.post(f"{POSTS_DATA}/global-stream").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "items": [post_list_item(_POST_ID)],
+                    "nextPageToken": "stream-2",
+                    "nextSyncToken": "sync-1",
+                },
+            )
+        )
+        async with connect(tmp_path) as client:
+            first = data_of(await call(client, "list_global_stream"))
+            await call(client, "list_global_stream", {"cursor": "stream-2"})
+        assert first == {"items": [post_summary_expected(_POST_ID)], "next_cursor": "stream-2"}
+        assert route.call_count == 2  # noqa: PLR2004  una richiesta per chiamata
+        assert "pageToken" not in route.calls[0].request.url.params
+        assert route.calls[1].request.url.params["pageToken"] == "stream-2"
+
+    # criterio: 11-C19
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_get_post(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        payload = {
+            **post_list_item(_POST_ID),
+            "draft": False,
+            "hashtags": [{"id": 11, "name": "bilancio", "deleted": False}, {"id": 12, "name": "x"}],
+            "customData": {
+                "1460": 226,
+                "1500": [
+                    {
+                        "id": 89,
+                        "catalogId": 55,
+                        "label": "Ufficio tecnico",
+                        "temporaryContentViewLink": "https://cdn.example/secret-link",
+                    }
+                ],
+                "1501": person_payload(8),
+                "9999": "senza definizione",
+            },
+            "watchers": [person_payload(9)],
+        }
+        respx.get(f"{POSTS_DATA}/post-detail-by-id/{_POST_ID}").mock(
+            return_value=httpx.Response(200, json=payload)
+        )
+        definition = load_payload("post_definition.json")
+        definition["fieldDefinitions"] += [
+            {"id": 1500, "label": "Ufficio", "type": 15},
+            {"id": 1501, "label": "Referente", "type": 15},
+        ]
+        respx.get(_DEFINITION_URL).mock(return_value=httpx.Response(200, json=definition))
+        async with connect(tmp_path) as client:
+            result = await call(client, "get_post", {"post_id": _POST_ID})
+        assert data_of(result) == {
+            "id": _POST_ID,
+            "title": TITLE,
+            "description": TEXT,
+            "community_id": _COMMUNITY_ID,
+            "author": PERSON,
+            "created_at": CREATED_ISO,
+            "modified_at": MODIFIED_ISO,
+            "draft": False,
+            "workflow_state": {"id": 31, "name": "Aperto"},
+            "custom_fields": [
+                {"field_id": 1460, "label": "Category", "value": 226},
+                {
+                    "field_id": 1500,
+                    "label": "Ufficio",
+                    "value": [{"id": 89, "label": "Ufficio tecnico"}],
+                },
+                {
+                    "field_id": 1501,
+                    "label": "Referente",
+                    "value": {"id": 8, "name": PERSON_NAME, "email": PERSON_EMAIL},
+                },
+                {"field_id": 9999, "label": None, "value": "senza definizione"},
+            ],
+            "hashtags": [{"id": 11, "name": "bilancio"}, {"id": 12, "name": "x"}],
+            "tasks_count": 3,
+            "attachments_count": 1,
+            "web_url": f"{TENANT}/portal/post/{_POST_ID}",
+        }
+        assert "secret-link" not in text_of(result)
+
+    # criterio: 11-C19
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_get_post_without_custom_fields_skips_the_definition(
+        self, tmp_path: Path
+    ) -> None:
+        mock_sa_token()
+        respx.get(f"{POSTS_DATA}/post-detail-by-id/21269").mock(
+            return_value=httpx.Response(200, json=load_payload("get_post_detail_response.json"))
+        )
+        definition = respx.get(f"{COMMUNITIES}/79/post-definition").mock(
+            return_value=httpx.Response(200, json={})
+        )
+        async with connect(tmp_path) as client:
+            data = data_of(await call(client, "get_post", {"post_id": 21269}))
+        assert definition.call_count == 0
+        assert data["custom_fields"] == []
+        assert data["hashtags"] == []
+        assert data["workflow_state"] is None
+        assert data["modified_at"] is None
+        assert data["author"] == {"id": 1042, "name": "Maria Rossi", "email": "m.rossi@example.it"}

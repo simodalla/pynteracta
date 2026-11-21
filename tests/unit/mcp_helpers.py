@@ -139,3 +139,61 @@ def mock_google_session(kc: MemoryKeychain) -> respx.Route:
     route = respx.post(google_oauth.TOKEN_URL).mock(return_value=token_response(refresh_token=None))
     mock_google_exchange()
     return route
+
+
+POSTS_DATA = f"{BASE_URL}/communication/posts/data"
+COMMUNITIES = f"{BASE_URL}/communication/settings/communities"
+CREATED_MS = 1748000000000  # 2025-05-23T13:33:20+02:00 a Roma
+MODIFIED_MS = 1760000000000  # 2025-10-09T10:53:20+02:00 a Roma
+CREATED_ISO = "2025-05-23T13:33:20+02:00"
+MODIFIED_ISO = "2025-10-09T10:53:20+02:00"
+PERSON = {"id": 7, "name": PERSON_NAME, "email": PERSON_EMAIL}
+
+
+def person_payload(user_id: int = 7) -> dict[str, Any]:
+    """Un ``UserDTO`` con la persona riconoscibile dei fixture."""
+    return {
+        "id": user_id,
+        "firstName": "Mario",
+        "lastName": "Rossi",
+        "caption": PERSON_NAME,
+        "contactEmail": PERSON_EMAIL,
+        "accountPhotoUrl": "https://cdn.example/photo.png",
+        "externalId": "EXT-7",
+    }
+
+
+def post_list_item(post_id: int = 501, community_id: int = 10) -> dict[str, Any]:
+    """Un elemento di elenco dei post, con titolo e testo riconoscibili."""
+    return {
+        "id": post_id,
+        "communityId": community_id,
+        "title": TITLE,
+        "descriptionPlainText": TEXT,
+        "descriptionDelta": '{"ops":[{"insert":"' + TEXT + '"}]}',
+        "currentWorkflowState": {"id": 31, "name": "Aperto", "initState": True},
+        "creatorUser": person_payload(),
+        "creationTimestamp": CREATED_MS,
+        "lastModifyTimestamp": MODIFIED_MS,
+        "mainAttachment": {"temporaryContentViewLink": "https://cdn.example/secret-link"},
+        "attachmentsCount": 1,
+        "commentsCount": 2,
+        "tasksCount": 3,
+    }
+
+
+def post_summary_expected(post_id: int = 501, community_id: int = 10) -> dict[str, Any]:
+    """La riduzione attesa di :func:`post_list_item`."""
+    return {
+        "id": post_id,
+        "community_id": community_id,
+        "title": TITLE,
+        "author": PERSON,
+        "created_at": CREATED_ISO,
+        "modified_at": MODIFIED_ISO,
+        "workflow_state": {"id": 31, "name": "Aperto"},
+        "comments_count": 2,
+        "tasks_count": 3,
+        "attachments_count": 1,
+        "web_url": f"{TENANT}/portal/post/{post_id}",
+    }
