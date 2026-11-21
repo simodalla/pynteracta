@@ -288,7 +288,7 @@ Regole comuni a ogni task con codice:
   3. Controlli bloccanti. Commit: `test(mcp): perimetro, concorrenza e log senza contenuti
      (11-T13)`. Il tipo diventa `fix(mcp)` se cambia codice di produzione.
 
-### [ ] T14 – Comando `pynteracta mcp serve`
+### [x] T14 – Comando `pynteracta mcp serve`
 
 - Criteri: 11-C01, 11-C02
 - Dipende da: T06
