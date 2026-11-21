@@ -75,7 +75,7 @@ Regole comuni a ogni task con codice:
      e la proprietà `Post.hashtags`.
   3. Controlli bloccanti. Commit: `feat(posts): hashtag del post nella façade (11-T03)`.
 
-### [ ] T04 – Patch dei task in un modulo condiviso
+### [x] T04 – Patch dei task in un modulo condiviso
 
 - Criteri: nessuno direttamente. Prepara 11-C28.
 - Dipende da: nessuno

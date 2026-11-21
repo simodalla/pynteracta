@@ -8,6 +8,8 @@ from typing import Annotated, Any
 
 import typer
 
+from pynteracta._task_patch import drop_delta_if_plain as _drop_delta_if_plain
+from pynteracta._task_patch import task_edit_base as _edit_base
 from pynteracta.cli._common import (
     EXIT_GENERIC,
     EXIT_SUCCESS,
@@ -40,7 +42,7 @@ from pynteracta.cli._write import (
     validate_body,
 )
 from pynteracta.exceptions import InteractaError
-from pynteracta.models.facade.tasks import Task, TaskWriteResult
+from pynteracta.models.facade.tasks import TaskWriteResult
 from pynteracta.models.generated.external_v2 import CreateTaskRequestDTO, EditTaskRequestDTO
 
 app = typer.Typer(help="Task commands.", no_args_is_help=True)
@@ -107,42 +109,6 @@ def _parse_expiration(value: str | None, timezone: str) -> dict[str, str] | None
 
 def _root(value: Any) -> Any:
     return getattr(value, "root", value)
-
-
-def _edit_base(task: Task) -> dict[str, Any]:
-    """Corpo di ``edit-task`` ricavato dal task letto (02-C17).
-
-    Il server sostituisce il task intero e azzera ciò che manca (spec 02, T11): i campi che
-    l'operatore non indica si rimandano come letti. Le chiavi assenti nel task non si inventano.
-    I watcher e gli allegati hanno coppie add/remove e non servono qui.
-    """
-    expiration = _root(task.expiration)
-    assignee_user = _root(task.assignee_user)
-    assignee_group = _root(task.assignee_group)
-    sub_tasks = [
-        {"id": sub.id, "description": sub.description, "state": sub.state} for sub in task.sub_tasks
-    ]
-    base: dict[str, Any] = {
-        "title": task.title,
-        "descriptionDelta": task.raw.descriptionDelta,
-        "expiration": (
-            {"datetime": expiration["localDatetime"], "timezone": expiration["timezone"]}
-            if isinstance(expiration, dict) and expiration.get("localDatetime")
-            else None
-        ),
-        "priority": task.priority,
-        "assigneeUserId": assignee_user.get("id") if isinstance(assignee_user, dict) else None,
-        "assigneeGroupId": assignee_group.get("id") if isinstance(assignee_group, dict) else None,
-        "subTasks": sub_tasks or None,
-    }
-    return {key: value for key, value in base.items() if value is not None}
-
-
-def _drop_delta_if_plain(merged: dict[str, Any]) -> dict[str, Any]:
-    """Un testo semplice sostituisce la descrizione: il delta letto non si rimanda (02-C18)."""
-    if "descriptionPlainText" in merged:
-        merged.pop("descriptionDelta", None)
-    return merged
 
 
 def _write_result_row(obj: object) -> dict[str, object]:
