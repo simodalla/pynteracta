@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Helper condivisi dai test del server MCP (spec 11).
+
+Nessuna rete e nessun browser: Interacta è simulata con ``respx``, la sessione Google sta nel
+``MemoryKeychain`` di ``google_fakes``, il server si esercita con il ``Client`` in memoria di
+fastmcp.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import httpx
+import jwt
+import respx
+from api_helpers import BASE_URL, load_payload
+from google_fakes import CLIENT_ID
+
+TENANT = "https://api.example.com"
+SA_KEY = Path(__file__).resolve().parent.parent / "fixtures" / "sa_key.json"
+SA_PROFILE = "sa"
+GOOGLE_PROFILE = "google"
+
+SA_TOKEN_URL = f"{BASE_URL}/core/auth/create-access-token-by-service-account"
+GOOGLE_EXCHANGE_URL = (
+    f"{TENANT}/portal/api/core/auth/create-access-token-by-google-oauth2-access-token-credentials"
+)
+IDENTITY_URL = f"{BASE_URL}/core/auth/current-user-data"
+
+# Valori finti e riconoscibili, cercati nei test dei log (11-C38).
+PERSON_NAME = "Mario Rossi"
+PERSON_EMAIL = "mario.rossi@example.org"
+TITLE = "Titolo-riservato-uno"
+TEXT = "Testo-riservato-uno"
+
+
+def write_config(tmp_path: Path, *, current: str = SA_PROFILE, extra: str = "") -> Path:
+    """Scrive un ``config.toml`` con un profilo service account e uno ``google_oauth2``."""
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        f'current_profile = "{current}"\n\n'
+        f"[profiles.{SA_PROFILE}]\n"
+        f'base_url = "{TENANT}"\n'
+        f'service_account_key = "{SA_KEY.as_posix()}"\n'
+        'token_cache = "memory"\n\n'
+        f"[profiles.{GOOGLE_PROFILE}]\n"
+        f'base_url = "{TENANT}"\n'
+        'auth_method = "google_oauth2"\n'
+        f'google_client_id = "{CLIENT_ID}"\n'
+        'token_cache = "memory"\n' + extra,
+        encoding="utf-8",
+    )
+    return config_file
+
+
+def fresh_jwt(seconds: int = 3600) -> str:
+    """Un token Interacta finto, valido per ``seconds`` secondi."""
+    exp = int((datetime.now(tz=UTC) + timedelta(seconds=seconds)).timestamp())
+    return jwt.encode({"sub": "user", "exp": exp}, "not-a-secret", algorithm="HS256")
+
+
+def mock_sa_token() -> respx.Route:
+    """Rotta del token del service account."""
+    return respx.post(SA_TOKEN_URL).mock(
+        return_value=httpx.Response(200, json={"accessToken": fresh_jwt()})
+    )
+
+
+def mock_google_exchange() -> respx.Route:
+    """Rotta dello scambio del token Google con quello di Interacta."""
+    return respx.post(GOOGLE_EXCHANGE_URL).mock(
+        return_value=httpx.Response(200, json={"accessToken": fresh_jwt()})
+    )
+
+
+def identity_payload() -> dict[str, Any]:
+    """Identità corrente con la persona riconoscibile dei fixture."""
+    payload = load_payload("current_user_data_response.json")
+    payload["userData"].update(
+        {
+            "firstName": "Mario",
+            "lastName": "Rossi",
+            "caption": PERSON_NAME,
+            "contactEmail": PERSON_EMAIL,
+        }
+    )
+    return payload
+
+
+def mock_identity() -> respx.Route:
+    """Rotta dell'identità corrente."""
+    return respx.get(IDENTITY_URL).mock(return_value=httpx.Response(200, json=identity_payload()))
+
+
+def text_of(result: Any) -> str:
+    """Il testo di un risultato di strumento (i blocchi di testo concatenati)."""
+    return "".join(getattr(block, "text", "") for block in result.content)
+
+
+def data_of(result: Any) -> Any:
+    """Il contenuto strutturato di un risultato riuscito; fallisce il test se è un errore."""
+    assert result.is_error is False, text_of(result)
+    return result.structured_content
+
+
+def body_of(route: respx.Route, index: int = 0) -> Any:
+    """Il corpo JSON della richiesta ``index`` ricevuta da una rotta."""
+    return json.loads(route.calls[index].request.content)

@@ -132,7 +132,7 @@ Regole comuni a ogni task con codice:
   - `pyproject.toml`: `asyncio_mode = "strict"` e `asyncio_default_fixture_loop_scope =
     "function"` per `pytest-asyncio`.
 
-### [ ] T06 – Scheletro di `pynteracta.mcp_server`: avvio, log, avvisi
+### [x] T06 – Scheletro di `pynteracta.mcp_server`: avvio, log, avvisi
 
 - Criteri: 11-C04, 11-C11 (parte dello standard error), 11-C37
 - Dipende da: T05
