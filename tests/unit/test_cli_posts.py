@@ -130,6 +130,27 @@ class TestPostsListFilters:
         assert "toManageStandardTasks" not in cpf
         assert "toManageProcesses" not in cpf
 
+    # criterio: 11-C35
+    @respx.mock
+    def test_to_manage_standard_tasks_and_processes_flags(self, runner: CliRunner) -> None:
+        route = mock_json("POST", self._LIST_URL, self._PAYLOAD)
+        result = runner.invoke(
+            app,
+            [
+                "posts",
+                "list",
+                "--community",
+                "79",
+                "--to-manage-standard-tasks",
+                "--to-manage-processes",
+            ],
+            env=BASE_ENV,
+        )
+        assert result.exit_code == 0, result.output
+        cpf = json.loads(route.calls[0].request.content)["communityPostFilters"]
+        assert cpf["toManageStandardTasks"] is True
+        assert cpf["toManageProcesses"] is True
+
     @respx.mock
     def test_order_by_flag(self, runner: CliRunner) -> None:
         route = mock_json("POST", self._LIST_URL, self._PAYLOAD)

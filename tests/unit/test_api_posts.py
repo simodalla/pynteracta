@@ -441,6 +441,33 @@ class TestListInCommunityFilters:
         assert "toManageStandardTasks" not in cpf
         assert "toManageProcesses" not in cpf
 
+    # criterio: 11-C35
+    @respx.mock
+    def test_to_manage_standard_tasks_and_processes_sent(self) -> None:
+        route = respx.post(self._URL).mock(return_value=httpx.Response(200, json=self._PAYLOAD))
+        api = PostsAPI(make_transport())
+        api.list_in_community(
+            self._COMMUNITY_ID, to_manage_standard_tasks=True, to_manage_processes=True
+        )
+        cpf = json.loads(route.calls[0].request.content)["communityPostFilters"]
+        assert cpf["toManageStandardTasks"] is True
+        assert cpf["toManageProcesses"] is True
+
+    # criterio: 11-C35
+    @respx.mock
+    def test_iterate_forwards_to_manage_standard_tasks_and_processes(self) -> None:
+        route = respx.post(self._URL).mock(return_value=httpx.Response(200, json=self._PAYLOAD))
+        api = PostsAPI(make_transport())
+        items = list(
+            api.iterate_in_community(
+                self._COMMUNITY_ID, to_manage_standard_tasks=True, to_manage_processes=False
+            )
+        )
+        assert len(items) == 1
+        cpf = json.loads(route.calls[0].request.content)["communityPostFilters"]
+        assert cpf["toManageStandardTasks"] is True
+        assert cpf["toManageProcesses"] is False
+
     @respx.mock
     def test_saas_defaults_included_with_to_manage(self) -> None:
         """Complete communityPostFilters and communityAttachmentFilters always present."""

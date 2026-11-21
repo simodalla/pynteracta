@@ -43,7 +43,7 @@ Regole comuni a ogni task con codice:
   2. Controlli bloccanti. Commit: `test: caratterizzazione dei filtri dei post e dei log su stderr
      (11-T01)`.
 
-### [ ] T02 – Filtri dei post con task standard e transizioni da gestire
+### [x] T02 – Filtri dei post con task standard e transizioni da gestire
 
 - Criteri: 11-C35
 - Dipende da: T01
