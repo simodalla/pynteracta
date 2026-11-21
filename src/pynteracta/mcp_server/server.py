@@ -25,7 +25,13 @@ from pynteracta import __version__, keychain
 from pynteracta.client import InteractaClient
 from pynteracta.config import Profile, config_file_path, load_config, resolve_profile
 from pynteracta.exceptions import ConfigurationError, InteractaError
-from pynteracta.mcp_server.errors import ArgumentError, ErrorTranslationMiddleware, tool_error
+from pynteracta.mcp_server.errors import (
+    ArgumentError,
+    ErrorTranslationMiddleware,
+    Phase,
+    WritePhase,
+    tool_error,
+)
 
 _log = structlog.get_logger("pynteracta.mcp_server")
 
@@ -123,18 +129,21 @@ class ServerContext:
         return str(self.profile.base_url).rstrip("/")
 
     @contextmanager
-    def session(self) -> Iterator[InteractaClient]:
-        """Il client per una chiamata di lettura, una alla volta.
+    def session(self, write: WritePhase | None = None) -> Iterator[InteractaClient]:
+        """Il client per una chiamata di uno strumento, una alla volta.
 
         Tiene il lock per tutta la chiamata e traduce gli errori tipizzati della libreria e
         degli argomenti nel ``ToolError`` del server; le eccezioni inattese risalgono e fastmcp
-        le maschera.
+        le maschera. Uno strumento di scrittura passa la sua ``WritePhase``: un errore nato
+        dalla richiesta di scrittura già partita diventa un esito sconosciuto (RNF-009).
         """
         with self.lock:
             try:
                 yield self.get_client()
             except (ArgumentError, InteractaError) as error:
-                raise tool_error(error) from None
+                request = write.request if write is not None else None
+                phase: Phase = "write" if request is not None else "read"
+                raise tool_error(error, phase=phase, write_request=request) from None
 
 
 def resolve_server_profile(
@@ -210,6 +219,11 @@ def create_server(
 def _register(mcp: FastMCP[Any], context: ServerContext) -> None:
     """Registra strumenti e middleware sul server."""
     from pynteracta.mcp_server.tools_read import register_read_tools  # noqa: PLC0415
+    from pynteracta.mcp_server.tools_write import register_write_tools  # noqa: PLC0415
 
     register_read_tools(mcp, context)
+    # Senza l'abilitazione le scritture non sono registrate: il client non le elenca e una
+    # chiamata diretta risponde che lo strumento non esiste (RF-027c).
+    if context.enable_task_writes:
+        register_write_tools(mcp, context)
     mcp.add_middleware(ErrorTranslationMiddleware())

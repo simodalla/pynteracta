@@ -22,7 +22,7 @@ from pynteracta.models.facade.communities import (
     PostFieldDefinition,
 )
 from pynteracta.models.facade.posts import Post
-from pynteracta.models.facade.tasks import Task
+from pynteracta.models.facade.tasks import Task, TaskWriteResult
 from pynteracta.urls import WebUrls
 
 
@@ -302,6 +302,19 @@ def catalog_entry(item: Any) -> dict[str, Any]:
 def _group(value: Any) -> dict[str, Any] | None:
     data = as_dict(value)
     return {"id": data.get("id"), "name": data.get("name")} if data else None
+
+
+def task_write(
+    result: TaskWriteResult, web_urls: WebUrls, *, post_id: int | None = None
+) -> dict[str, Any]:
+    """L'esito di ``create_task`` o ``edit_task``: id, token successivo, titolo e link al post."""
+    written = as_dict(result.task)
+    return {
+        "task_id": result.task_id,
+        "occ_token": result.next_occ_token,
+        "title": written.get("title"),
+        "post_web_url": _post_url(written.get("postId") or post_id, web_urls),
+    }
 
 
 def task(item: Task, web_urls: WebUrls) -> dict[str, Any]:

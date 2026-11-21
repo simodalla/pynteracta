@@ -227,6 +227,7 @@ READ_TOOLS = [
     "list_post_history",
     "search_posts",
 ]
+WRITE_TOOLS = ["create_task", "delete_task", "edit_task"]
 THIRD_PARTY_TOOLS = [
     "search_posts",
     "list_global_stream",
@@ -265,12 +266,41 @@ class TestToolList:
         assert [tool["name"] for tool in tools] == READ_TOOLS
         assert tools == snapshot
 
+    # criterio: 11-C06
+    @pytest.mark.asyncio
+    async def test_write_tools_with_the_flag(self, tmp_path: Path, snapshot: object) -> None:
+        tools = await _listed_tools(tmp_path, writes=True)
+        assert [tool["name"] for tool in tools] == sorted(READ_TOOLS + WRITE_TOOLS)
+        assert tools == snapshot
+
     # criterio: 11-C07
     @pytest.mark.asyncio
     async def test_read_tools_are_read_only(self, tmp_path: Path) -> None:
         tools = {tool["name"]: tool for tool in await _listed_tools(tmp_path, writes=True)}
         for name in READ_TOOLS:
             assert tools[name]["annotations"] == {"read_only_hint": True}, name
+
+    # criterio: 11-C07
+    @pytest.mark.asyncio
+    async def test_only_delete_task_is_destructive(self, tmp_path: Path) -> None:
+        tools = {tool["name"]: tool for tool in await _listed_tools(tmp_path, writes=True)}
+        neither = {"read_only_hint": False, "destructive_hint": False}
+        assert tools["create_task"]["annotations"] == neither
+        assert tools["edit_task"]["annotations"] == neither
+        assert tools["delete_task"]["annotations"] == {
+            "read_only_hint": False,
+            "destructive_hint": True,
+        }
+        destructive = [
+            name for name, tool in tools.items() if tool["annotations"].get("destructive_hint")
+        ]
+        assert destructive == ["delete_task"]
+
+    @pytest.mark.asyncio
+    async def test_write_tools_say_where_ids_come_from(self, tmp_path: Path) -> None:
+        tools = {tool["name"]: tool for tool in await _listed_tools(tmp_path, writes=True)}
+        for name in ("create_task", "edit_task"):
+            assert "cannot list users or groups" in tools[name]["description"], name
 
     # criterio: 11-C08
     @pytest.mark.asyncio

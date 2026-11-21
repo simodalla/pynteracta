@@ -87,6 +87,21 @@ class WriteRequest:
         return same_method and urlsplit(error.request_url).path.endswith("/" + self.path)
 
 
+@dataclass
+class WritePhase:
+    """Dice a che punto è uno strumento di scrittura quando un errore lo interrompe.
+
+    Finché ``request`` è ``None`` lo strumento sta validando o rileggendo (fase di lettura);
+    :meth:`begin` va chiamata subito prima della richiesta di scrittura.
+    """
+
+    request: WriteRequest | None = None
+
+    def begin(self, method: str, path: str) -> None:
+        """Segna l'inizio della richiesta di scrittura."""
+        self.request = WriteRequest(method, path)
+
+
 def classify(  # noqa: PLR0911
     error: Exception, *, phase: Phase = "read", write_request: WriteRequest | None = None
 ) -> str:

@@ -247,7 +247,7 @@ Regole comuni a ogni task con codice:
   3. Controlli bloccanti. Commit: `test(mcp): elenco delle letture, annotazioni ed errori in
      lettura (11-T11)`. Il tipo diventa `feat(mcp)` se cambia codice di produzione.
 
-### [ ] T12 – Scritture dei task
+### [x] T12 – Scritture dei task
 
 - Criteri: 11-C06, 11-C07 (scritture), 11-C27, 11-C28, 11-C29, 11-C30, 11-C31
 - Dipende da: T04, T11
