@@ -77,12 +77,13 @@ Comportamento voluto: avvio.
 
 Comportamento voluto: strumenti di lettura, sempre attivi.
 - Identità corrente.
-- Community: elenco; dettaglio; definizione dei post (campi custom, workflow).
+- Community: elenco (quelle che la persona può leggere); dettaglio; definizione dei post (campi custom, workflow).
 - Post: ricerca in una community con i filtri più utili, compreso quello dei post con task da
   gestire; stream globale; dettaglio; storia degli eventi (da cui si ricavano gli id dei task);
   commenti.
 - Allegati di un post (solo metadati, nessun download di contenuto).
-- Cataloghi e voci; hashtag di una community (vedi "Da decidere").
+- Cataloghi e voci.
+- Hashtag di una community: previsti dall'ADR, ma vedi "Stato del codice" e "Da decidere".
 - Task: dettaglio per id, con il token di concorrenza.
 Ogni risultato è ridotto ai campi utili a un modello, porta il link web all'oggetto quando
 esiste (`WebUrls`) e, per gli elenchi, ha una dimensione di pagina limitata e un cursore per la
@@ -112,15 +113,22 @@ Stato del codice da cui partire (verificato il 2026-11-21).
 - Il filtro dei post con task da gestire (`toManageStandardTasks`) non è tra i parametri di
   `posts.list_in_community`: esiste solo nel DTO generato, raggiungibile con
   `list_in_community_raw`.
-- L'elenco degli hashtag di una community chiama `admin/data/communities/{id}/hashtags`: è
-  sotto `admin/`, mentre ADR 0002 e RF-027 elencano gli hashtag tra le letture e vietano gli
-  endpoint `admin/*`.
+- L'elenco degli hashtag di una community chiama `admin/data/communities/{id}/hashtags`, sotto
+  `admin/`. Provato sul tenant il 2026-11-21 (esiti in `specs/bozze/verifiche-adr-0002.md`): un
+  account admin riceve `200`; un account ordinario, membro della community e in grado di
+  leggerne i post, riceve `403`. Con l'identità prevista dal server lo strumento non funziona.
+- `communities.list` (`communication/settings/communities`) restituisce zero community a un
+  account ordinario; `communities.list_by_view_post_capability` (`…/communities/view-post`)
+  restituisce quelle che può leggere (7 nella prova). Lo strumento "elenco delle community"
+  deve usare il secondo.
+- `admin/data/users` risponde `200` anche a un account ordinario: il divieto sugli elenchi di
+  utenti e gruppi resta una scelta del server, non è garantito dai permessi del tenant.
 - La façade della storia del post è stretta: l'id del task di un evento (`taskId`) sta nel DTO
   generato, da leggere con `.raw` o da portare nella façade.
 - `WebUrls` costruisce i link di post, community, utenti e gruppi; non di task e cataloghi.
 
 Vincoli.
-- Mai esposti: gli endpoint `admin/*` (con la precisazione sugli hashtag, da decidere), gli
+- Mai esposti: gli endpoint `admin/*`, gli
   elenchi di utenti e gruppi, le scritture dei post, l'upload di allegati.
 - Le regole non negoziabili restano: nessuna scrittura ripetuta, token e dati personali fuori
   dai log applicativi. L'audit log, se abilitato sul profilo, registra le chiamate fatte per
@@ -140,9 +148,11 @@ Da decidere nella spec.
 - Elenco e nomi definitivi degli strumenti (indicativamente 10-14); quali filtri dei post
   esporre; dimensione massima di pagina; se le voci di catalogo servono davvero al caso d'uso
   guida.
-- Hashtag: togliere lo strumento, oppure tenerlo precisando in RF-027 che il divieto riguarda
-  `admin/manage/*` e non `admin/data/*`. Prima va verificato sul tenant se un'identità
-  personale può chiamare quell'endpoint. Se la scelta contraddice l'ADR 0002 serve dirlo.
+- Hashtag: la prova sul tenant porta a togliere lo strumento (un utente ordinario riceve
+  `403`). La spec lo conferma e precisa RF-027, che oggi elenca gli hashtag tra le letture come
+  l'ADR 0002; va detto se basta la precisazione nel PRD o se serve una nota all'ADR. Da
+  verificare se il dettaglio di un post porta i suoi hashtag (la façade del post non li
+  espone) e se bastano al caso d'uso.
 - Filtro dei post con task da gestire: aggiungere il parametro a `posts.list_in_community`
   (tocca anche la libreria, la CLI e il requisito dei post) o usare la variante raw dal server.
 - Log in modalità server: come si portano sullo standard error e a che livello, e se la

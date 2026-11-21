@@ -190,3 +190,15 @@ Da compilare dopo le prove; sono i dati che l'ADR e la spec 10 devono citare.
 | Scope con cui lo scambio con Interacta riesce | `email` (minimo; Google concede `email`, `userinfo.email` e `openid`). Riesce anche con `openid email profile`. Con il solo `profile` il tenant risponde `401` `BAD_CREDENTIALS`, anche se Google dà il token per valido | 2026-11-20 |
 | Il tenant accetta i token emessi dal client dell'ente | Sì, sul tenant di produzione, con un client "App desktop" di un progetto interno all'organizzazione | 2026-11-20 |
 | Durata del token Interacta dopo lo scambio | Un'ora (`expires_at` 23:27:19Z, ottenuto alle 22:27:20Z) | 2026-11-20 |
+
+## Verifiche successive, per la spec 11
+
+Fatte dopo l'accettazione dell'ADR, con la sessione Google del profilo `prova` (login integrato
+della spec 10) sul tenant di produzione.
+
+| Verifica | Esito | Data |
+|---|---|---|
+| Un'identità personale può leggere gli hashtag di una community (`admin/data/communities/{id}/hashtags`) | Sì per l'account provato: `200` su tre community (in una, 4 hashtag nella pagina). **Non conclusivo per un utente ordinario**: lo stesso account legge anche `admin/data/users` e `admin/manage/catalogs/{id}/edit` (`200`), quindi ha con ogni probabilità diritti di amministrazione. Va ripetuta con un account senza ruoli admin | 2026-11-21 |
+| Stessa prova con un account senza ruoli admin (profilo `ordinario`) | Parziale. L'account non vede alcuna community: gli hashtag delle community 100 e 104, di cui non è membro, danno `403`. `admin/manage/catalogs/{id}/edit` dà `403` (conferma che l'account della prova precedente è admin); `admin/data/users` dà `200`, quindi `admin/data/*` non è riservato agli admin in blocco. Resta da provare con l'account membro di una community | 2026-11-21 |
+| Hashtag con l'account ordinario reso membro della community 104 | **`403`**. Lo stesso account legge il dettaglio della community e l'elenco dei suoi post (`200`, un post), ma non gli hashtag: l'endpoint richiede un ruolo che un membro semplice non ha | 2026-11-21 |
+| Elenco delle community con l'account ordinario | `communication/settings/communities` (`communities.list`) risponde `200` con zero community; `communication/settings/communities/view-post` (`communities.list_by_view_post_capability`) ne restituisce 7. Per un utente ordinario l'elenco utile è il secondo | 2026-11-21 |
