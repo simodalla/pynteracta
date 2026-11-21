@@ -271,7 +271,7 @@ Regole comuni a ogni task con codice:
   5. Controlli bloccanti. Commit: `feat(mcp): scritture dei task dietro --enable-task-writes
      (11-T12)`.
 
-### [ ] T13 – Perimetro, concorrenza e log senza contenuti
+### [x] T13 – Perimetro, concorrenza e log senza contenuti
 
 - Criteri: 11-C25, 11-C34, 11-C38
 - Dipende da: T12

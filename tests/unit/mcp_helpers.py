@@ -325,3 +325,88 @@ def catalog_entries_payload(next_token: str | None = "cursor-2") -> dict[str, An
         ],
         "nextPageToken": next_token,
     }
+
+
+# Una chiamata valida per ciascuno dei 15 strumenti, sulle rotte di ``mock_all_tools``.
+ALL_TOOL_CALLS: list[tuple[str, dict[str, Any]]] = [
+    ("get_current_identity", {}),
+    ("list_communities", {}),
+    ("get_community", {"community_id": 10}),
+    ("get_post_definition", {"community_id": 10}),
+    (
+        "search_posts",
+        {
+            "community_id": 10,
+            "text": TEXT,
+            "title": TITLE,
+            "field_filters": [{"field_id": 1459, "type_id": 1, "parameters": [5]}],
+        },
+    ),
+    ("list_global_stream", {}),
+    ("get_post", {"post_id": 501}),
+    ("list_post_history", {"post_id": 501}),
+    ("list_post_comments", {"post_id": 501}),
+    ("list_post_attachments", {"post_id": 501}),
+    ("list_catalog_entries", {"catalog_id": 55, "label": "Ufficio"}),
+    ("get_task", {"task_id": 7001}),
+    (
+        "create_task",
+        {
+            "post_id": 501,
+            "title": TASK_TITLE,
+            "description": TASK_TEXT,
+            "expiration": "2026-12-31T18:00:00+01:00",
+            "assignee_user_id": 7,
+        },
+    ),
+    ("edit_task", {"task_id": 7001, "occ_token": 3, "title": TASK_TITLE, "description": TASK_TEXT}),
+    ("delete_task", {"task_id": 7001}),
+]
+
+
+def mock_all_tools() -> dict[str, respx.Route]:
+    """Le rotte di Interacta che servono a ``ALL_TOOL_CALLS``, tutte con risposte riuscite."""
+
+    def ok(payload: dict[str, Any]) -> httpx.Response:
+        return httpx.Response(200, json=payload)
+
+    posts = {"items": [post_list_item(501)], "nextPageToken": "cursor-2"}
+    detail = {**post_list_item(501), "customData": {"1459": TEXT}, "hashtags": []}
+    written = {
+        "taskId": 7001,
+        "nextOccToken": 4,
+        "taskData": {"id": 7001, "postId": 501, "title": TASK_TITLE, "description": TASK_TEXT},
+    }
+    communities = {"communities": [{"id": 10, "name": "Engineering"}]}
+    community = {"community": {"id": 10, "name": "Engineering", "creatorUser": person_payload()}}
+    return {
+        "identity": mock_identity(),
+        "communities": respx.get(f"{COMMUNITIES}/view-post").mock(return_value=ok(communities)),
+        "community": respx.get(f"{COMMUNITIES}/10/details").mock(return_value=ok(community)),
+        "definition": respx.get(f"{COMMUNITIES}/10/post-definition").mock(
+            return_value=ok(load_payload("post_definition.json"))
+        ),
+        "search": respx.post(f"{POSTS_DATA}/list/community/10").mock(return_value=ok(posts)),
+        "stream": respx.post(f"{POSTS_DATA}/global-stream").mock(return_value=ok(posts)),
+        "post": respx.get(f"{POSTS_DATA}/post-detail-by-id/501").mock(return_value=ok(detail)),
+        "history": respx.post(f"{POSTS_DATA}/history-list/501").mock(
+            return_value=ok(history_payload())
+        ),
+        "comments": respx.post(f"{POSTS_DATA}/comments-list/501").mock(
+            return_value=ok(comments_payload())
+        ),
+        "attachments": respx.post(ATTACHMENTS.format(post_id=501)).mock(
+            return_value=ok(attachments_payload())
+        ),
+        "entries": respx.post(CATALOG_ENTRIES.format(catalog_id=55)).mock(
+            return_value=ok(catalog_entries_payload())
+        ),
+        "task": respx.get(f"{TASKS}/data/task-detail-by-id/7001").mock(
+            return_value=ok(task_payload())
+        ),
+        "create": respx.post(f"{TASKS}/manage/create-task/501").mock(return_value=ok(written)),
+        "edit": respx.put(f"{TASKS}/manage/edit-task/7001/3").mock(return_value=ok(written)),
+        "delete": respx.delete(f"{TASKS}/manage/delete-task/7001").mock(
+            return_value=ok({"postId": 501})
+        ),
+    }

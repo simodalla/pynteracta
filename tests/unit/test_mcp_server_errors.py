@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
+import time
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -13,19 +16,34 @@ import respx
 from fastmcp.exceptions import ToolError
 from google_fakes import MemoryKeychain, error_response, token_response
 from mcp_helpers import (
+    ALL_TOOL_CALLS,
+    COMMENT_TEXT,
+    COMMUNITIES,
     GOOGLE_PROFILE,
+    PERSON_EMAIL,
+    PERSON_NAME,
     POSTS_DATA,
+    TASK_TEXT,
+    TASK_TITLE,
+    TASKS,
+    TEXT,
+    TITLE,
     call,
     connect,
+    data_of,
+    mock_all_tools,
     mock_google_session,
     mock_identity,
     mock_sa_token,
     post_list_item,
+    task_payload,
     text_of,
 )
 
 from pynteracta import exceptions as exc
-from pynteracta.mcp_server import results
+from pynteracta import mcp_server
+from pynteracta.logging import setup_default_logging
+from pynteracta.mcp_server import results, server
 from pynteracta.mcp_server.errors import (
     ArgumentError,
     WriteRequest,
@@ -459,3 +477,151 @@ class TestReadErrors:
         for forbidden in ("Titolo-riservato-in-eccezione", "RuntimeError", "Traceback"):
             assert forbidden not in text
         assert recovered.is_error is False
+
+
+class TestPerimeter:
+    # criterio: 11-C25
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("writes", [False, True])
+    @respx.mock
+    async def test_no_tool_reaches_admin_or_user_and_group_lists(
+        self, tmp_path: Path, writes: bool
+    ) -> None:
+        # Registrate per prime: se uno strumento le raggiungesse, vincerebbero sulle altre.
+        forbidden = [
+            respx.route(url__regex=r".*/admin/.*").mock(return_value=httpx.Response(500)),
+            respx.route(url__regex=r".*/(users|groups)(/|\?|$).*").mock(
+                return_value=httpx.Response(500)
+            ),
+            respx.get(COMMUNITIES).mock(return_value=httpx.Response(500)),
+        ]
+        mock_sa_token()
+        mock_all_tools()
+        async with connect(tmp_path, writes=writes) as client:
+            listed = {tool.name for tool in await client.list_tools()}
+            called = set()
+            for tool, arguments in ALL_TOOL_CALLS:
+                if tool not in listed:
+                    continue
+                result = await call(client, tool, arguments)
+                assert result.is_error is False, f"{tool}: {text_of(result)}"
+                called.add(tool)
+        # Ogni strumento elencato è stato chiamato: uno nuovo deve entrare in ALL_TOOL_CALLS.
+        assert called == listed
+        assert [route.call_count for route in forbidden] == [0, 0, 0]
+
+    # criterio: 11-C25
+    def test_server_modules_do_not_use_out_of_scope_apis(self) -> None:
+        package = Path(mcp_server.__file__).parent
+        source = "\n".join(path.read_text(encoding="utf-8") for path in package.glob("*.py"))
+        for forbidden in (
+            "admin_manage",
+            ".groups.",
+            ".hashtags.",
+            "users.list",
+            "users.iterate",
+            "communities.list(",
+        ):
+            assert forbidden not in source, forbidden
+
+
+class TestOneCallAtATime:
+    # criterio: 11-C34
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_concurrent_calls_do_not_overlap(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        intervals: dict[str, tuple[float, float]] = {}
+
+        def slow(name: str, payload: dict[str, Any]) -> Any:
+            def handler(_request: httpx.Request) -> httpx.Response:
+                started = time.monotonic()
+                time.sleep(0.2)
+                intervals[name] = (started, time.monotonic())
+                return httpx.Response(200, json=payload)
+
+            return handler
+
+        respx.get(_POST_URL).mock(
+            side_effect=slow("post", post_list_item(_POST_ID) | {"customData": None})
+        )
+        respx.get(f"{TASKS}/data/task-detail-by-id/7001").mock(
+            side_effect=slow("task", task_payload())
+        )
+        async with connect(tmp_path) as client:
+            post, task = await asyncio.gather(
+                call(client, "get_post", {"post_id": _POST_ID}),
+                call(client, "get_task", {"task_id": 7001}),
+            )
+        assert data_of(post)["id"] == _POST_ID
+        assert data_of(task)["id"] == 7001  # noqa: PLR2004
+        first, second = sorted(intervals.values())
+        assert first[1] <= second[0], "the two requests overlapped"
+
+
+_SENSITIVE = (
+    TITLE,
+    TEXT,
+    TASK_TITLE,
+    TASK_TEXT,
+    COMMENT_TEXT,
+    "riservato",
+    PERSON_NAME,
+    PERSON_EMAIL,
+    "Rossi",
+)
+
+
+@pytest.mark.usefixtures("clean_logging")
+class TestLogsWithoutContent:
+    # criterio: 11-C38
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_debug_logs_carry_no_content_or_personal_data(
+        self,
+        tmp_path: Path,
+        memory_keychain: MemoryKeychain,
+        capsys: pytest.CaptureFixture[str],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        setup_default_logging("DEBUG", json=True)
+        server.quiet_third_party_loggers()
+        token_route = mock_google_session(memory_keychain)
+        routes = mock_all_tools()
+        seen = ""
+        async with connect(tmp_path, GOOGLE_PROFILE, writes=True) as client:
+            # Chiamate riuscite, con il rinnovo della sessione alla prima.
+            for tool, arguments in ALL_TOOL_CALLS:
+                result = await call(client, tool, arguments)
+                assert result.is_error is False, f"{tool}: {text_of(result)}"
+                seen += text_of(result)
+            # Chiamate fallite: errore del server con contenuti nel body, argomenti rifiutati
+            # da fastmcp e dal server, conflitto, esito sconosciuto.
+            routes["post"].mock(
+                return_value=httpx.Response(404, json={"title": TITLE, "user": PERSON_EMAIL})
+            )
+            routes["edit"].mock(return_value=httpx.Response(409, json={"title": TASK_TITLE}))
+            routes["create"].mock(side_effect=httpx.ReadTimeout("timed out"))
+            failures = [
+                ("get_post", {"post_id": 501}),
+                ("search_posts", {"community_id": TITLE}),
+                ("search_posts", {"community_id": 10, "title": TITLE, "page_size": 99}),
+                ("create_task", {**dict(ALL_TOOL_CALLS)["create_task"], "expiration": TEXT}),
+                ("create_task", dict(ALL_TOOL_CALLS)["create_task"]),
+                ("edit_task", dict(ALL_TOOL_CALLS)["edit_task"]),
+                (TITLE, {}),
+            ]
+            for tool, arguments in failures:
+                assert (await call(client, tool, arguments)).is_error is True
+
+        assert token_route.call_count == 1
+        # I dati sono passati davvero dagli strumenti…
+        for value in (TITLE, TEXT, TASK_TITLE, TASK_TEXT, COMMENT_TEXT, PERSON_NAME, PERSON_EMAIL):
+            assert value in seen, value
+        # …ma non sono finiti nei log.
+        captured = capsys.readouterr()
+        logs = captured.err + captured.out + caplog.text
+        assert "http.request" in logs or "http.response" in logs
+        for value in _SENSITIVE:
+            assert value not in logs, value
