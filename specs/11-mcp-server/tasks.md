@@ -178,7 +178,7 @@ Regole comuni a ogni task con codice:
   4. Registrare il middleware in `build_server`. Controlli bloccanti. Commit: `feat(mcp):
      traduzione degli errori e lettura degli argomenti (11-T07)`.
 
-### [ ] T08 – Identità e community
+### [x] T08 – Identità e community
 
 - Criteri: 11-C09, 11-C10, 11-C11 (parte dello strumento), 11-C12, 11-C13, 11-C14, 11-C15
 - Dipende da: T07

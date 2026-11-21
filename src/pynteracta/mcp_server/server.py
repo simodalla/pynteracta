@@ -11,6 +11,8 @@ import copy
 import logging
 import threading
 import tomllib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -19,11 +21,11 @@ import pydantic
 import structlog
 from fastmcp import FastMCP
 
-from pynteracta import __version__
+from pynteracta import __version__, keychain
 from pynteracta.client import InteractaClient
 from pynteracta.config import Profile, config_file_path, load_config, resolve_profile
-from pynteracta.exceptions import ConfigurationError
-from pynteracta.mcp_server.errors import ErrorTranslationMiddleware
+from pynteracta.exceptions import ConfigurationError, InteractaError
+from pynteracta.mcp_server.errors import ArgumentError, ErrorTranslationMiddleware, tool_error
 
 _log = structlog.get_logger("pynteracta.mcp_server")
 
@@ -103,6 +105,10 @@ class ServerContext:
         illeggibile) l'errore risale e la chiamata successiva riprova.
         """
         if self._client is None:
+            if self.profile.auth_method == "google_oauth2" and not self.profile.google_oauth2_token:
+                # Portachiavi o extra ``google`` mancanti: il client li riporterebbe come errore
+                # di autenticazione; qui restano un problema di configurazione (RF-027d).
+                keychain.open_keychain()
             self._client = InteractaClient(
                 profile=self.profile,
                 profile_name=self.profile_name,
@@ -110,6 +116,25 @@ class ServerContext:
                 audit_bodies=self.profile.audit_log_bodies,
             )
         return self._client
+
+    @property
+    def tenant(self) -> str:
+        """L'indirizzo del tenant del profilo, senza barra finale."""
+        return str(self.profile.base_url).rstrip("/")
+
+    @contextmanager
+    def session(self) -> Iterator[InteractaClient]:
+        """Il client per una chiamata di lettura, una alla volta.
+
+        Tiene il lock per tutta la chiamata e traduce gli errori tipizzati della libreria e
+        degli argomenti nel ``ToolError`` del server; le eccezioni inattese risalgono e fastmcp
+        le maschera.
+        """
+        with self.lock:
+            try:
+                yield self.get_client()
+            except (ArgumentError, InteractaError) as error:
+                raise tool_error(error) from None
 
 
 def resolve_server_profile(
@@ -184,5 +209,7 @@ def create_server(
 
 def _register(mcp: FastMCP[Any], context: ServerContext) -> None:
     """Registra strumenti e middleware sul server."""
-    _ = context
+    from pynteracta.mcp_server.tools_read import register_read_tools  # noqa: PLC0415
+
+    register_read_tools(mcp, context)
     mcp.add_middleware(ErrorTranslationMiddleware())

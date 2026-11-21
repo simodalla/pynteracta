@@ -9,6 +9,8 @@ fastmcp.
 from __future__ import annotations
 
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -17,7 +19,10 @@ import httpx
 import jwt
 import respx
 from api_helpers import BASE_URL, load_payload
-from google_fakes import CLIENT_ID
+from fastmcp import Client
+from google_fakes import CLIENT_ID, MemoryKeychain, save_session, token_response
+
+from pynteracta import google_oauth, mcp_server
 
 TENANT = "https://api.example.com"
 SA_KEY = Path(__file__).resolve().parent.parent / "fixtures" / "sa_key.json"
@@ -109,3 +114,28 @@ def data_of(result: Any) -> Any:
 def body_of(route: respx.Route, index: int = 0) -> Any:
     """Il corpo JSON della richiesta ``index`` ricevuta da una rotta."""
     return json.loads(route.calls[index].request.content)
+
+
+@asynccontextmanager
+async def connect(
+    tmp_path: Path, profile: str = SA_PROFILE, *, writes: bool = False
+) -> AsyncIterator[Client[Any]]:
+    """Un ``Client`` in memoria collegato a un server costruito sul profilo indicato."""
+    server = mcp_server.build_server(
+        profile, enable_task_writes=writes, config_file=write_config(tmp_path)
+    )
+    async with Client(server) as client:
+        yield client
+
+
+async def call(client: Client[Any], name: str, arguments: dict[str, Any] | None = None) -> Any:
+    """Chiama uno strumento senza sollevare sugli errori di strumento."""
+    return await client.call_tool(name, arguments or {}, raise_on_error=False)
+
+
+def mock_google_session(kc: MemoryKeychain) -> respx.Route:
+    """Sessione salvata per il profilo ``google`` più rinnovo, scambio e identità riusciti."""
+    save_session(kc, GOOGLE_PROFILE)
+    route = respx.post(google_oauth.TOKEN_URL).mock(return_value=token_response(refresh_token=None))
+    mock_google_exchange()
+    return route

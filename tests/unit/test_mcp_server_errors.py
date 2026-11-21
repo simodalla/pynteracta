@@ -4,10 +4,22 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
+import respx
 from fastmcp.exceptions import ToolError
+from google_fakes import MemoryKeychain, error_response, token_response
+from mcp_helpers import (
+    GOOGLE_PROFILE,
+    call,
+    connect,
+    mock_google_session,
+    mock_identity,
+    text_of,
+)
 
 from pynteracta import exceptions as exc
 from pynteracta.mcp_server.errors import (
@@ -227,3 +239,96 @@ class TestInputs:
     def test_parse_field_filters_rejects(self, item: Any) -> None:
         with pytest.raises(ArgumentError, match="field_filters"):
             parse_field_filters([item])
+
+
+_EXPECTED_ATTEMPTS = 2  # un tentativo per chiamata, nessun retry
+
+
+class TestGoogleSession:
+    """Errori della sessione Google: il server resta attivo e risponde alla chiamata dopo."""
+
+    # criterio: 11-C09
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("tool", "arguments"),
+        [
+            ("get_current_identity", {}),
+            ("list_communities", {}),
+            ("get_community", {"community_id": 1}),
+        ],
+    )
+    @respx.mock
+    async def test_no_saved_session_invites_to_login(
+        self,
+        tmp_path: Path,
+        memory_keychain: MemoryKeychain,
+        tool: str,
+        arguments: dict[str, Any],
+    ) -> None:
+        catch_all = respx.route().mock(return_value=httpx.Response(500))
+        async with connect(tmp_path, GOOGLE_PROFILE) as client:
+            first = await call(client, tool, arguments)
+            second = await call(client, "get_current_identity")
+        for result in (first, second):
+            assert result.is_error is True
+            assert text_of(result).startswith("[authentication]")
+            assert "pynteracta auth login --google" in text_of(result)
+        assert catch_all.call_count == 0
+
+    # criterio: 11-C10
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("google_answer", "category", "expected"),
+        [
+            (error_response("invalid_grant"), "authentication", "pynteracta auth login --google"),
+            (
+                error_response("invalid_client", status=401),
+                "authentication",
+                "--replace-client-secret",
+            ),
+            (httpx.ConnectTimeout("timed out"), "network", "does not retry"),
+        ],
+        ids=["invalid_grant", "invalid_client", "timeout"],
+    )
+    @respx.mock
+    async def test_refresh_failures(
+        self,
+        tmp_path: Path,
+        memory_keychain: MemoryKeychain,
+        google_answer: Any,
+        category: str,
+        expected: str,
+    ) -> None:
+        token_route = mock_google_session(memory_keychain)
+        if isinstance(google_answer, Exception):
+            token_route.mock(side_effect=google_answer)
+        else:
+            token_route.mock(return_value=google_answer)
+        identity = mock_identity()
+        async with connect(tmp_path, GOOGLE_PROFILE) as client:
+            failed = await call(client, "get_current_identity")
+            assert failed.is_error is True
+            assert text_of(failed).startswith(f"[{category}]")
+            assert expected in text_of(failed)
+            assert identity.call_count == 0
+
+            # Il server è ancora attivo: con Google di nuovo disponibile la chiamata riesce.
+            token_route.mock(return_value=token_response(refresh_token=None), side_effect=None)
+            recovered = await call(client, "get_current_identity")
+        assert recovered.is_error is False
+        assert token_route.call_count == _EXPECTED_ATTEMPTS
+
+    # criterio: 11-C10
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_keychain_unavailable_says_so(self, tmp_path: Path) -> None:
+        # Senza ``memory_keychain`` vale il backend ``fail`` di conftest: nessun portachiavi.
+        catch_all = respx.route().mock(return_value=httpx.Response(500))
+        async with connect(tmp_path, GOOGLE_PROFILE) as client:
+            first = await call(client, "get_current_identity")
+            second = await call(client, "list_communities")
+        for result in (first, second):
+            assert result.is_error is True
+            assert text_of(result).startswith("[configuration]")
+            assert "No system keychain available" in text_of(result)
+        assert catch_all.call_count == 0

@@ -1,0 +1,157 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Riduzione dei dati di Interacta ai campi che gli strumenti restituiscono (RF-027b).
+
+Funzioni pure, senza rete e senza log: ricevono façade o DTO della libreria e restituiscono
+``dict`` serializzabili con chiavi ``snake_case``. Le persone compaiono con id, nome ed email, le
+date-ora in ISO 8601 con l'offset del fuso locale, i link web sono quelli di ``WebUrls``. Ciò
+che non è elencato qui non raggiunge il client MCP.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any
+
+from pydantic import BaseModel
+
+from pynteracta.models.facade.auth import CurrentUserResponse
+from pynteracta.models.facade.communities import (
+    Community,
+    FieldType,
+    PostDefinition,
+    PostFieldDefinition,
+)
+from pynteracta.urls import WebUrls
+
+
+def plain(value: Any) -> Any:
+    """Un modello pydantic (anche ``RootModel``) come dati semplici; il resto com'è."""
+    if isinstance(value, BaseModel):
+        return value.model_dump(mode="python")
+    return value
+
+
+def as_dict(value: Any) -> dict[str, Any]:
+    """Il valore come ``dict``; un valore assente o di altro tipo diventa un ``dict`` vuoto."""
+    data = plain(value)
+    return data if isinstance(data, dict) else {}
+
+
+def as_list(value: Any) -> list[Any]:
+    """Il valore come lista; un valore assente o di altro tipo diventa una lista vuota."""
+    data = plain(value)
+    return data if isinstance(data, list) else []
+
+
+def local_iso(value: Any) -> str | None:
+    """Una data-ora in ISO 8601 con l'offset del fuso locale della macchina.
+
+    Accetta l'epoch in millisecondi, una stringa ISO 8601 con offset, o la data con fuso di
+    Interacta (``{"zonedDatetime": ...}``). Un valore assente o non interpretabile dà ``None``.
+    """
+    value = plain(value)
+    if isinstance(value, dict):
+        value = value.get("zonedDatetime")
+    moment: datetime | None = None
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        moment = datetime.fromtimestamp(value / 1000, tz=UTC)
+    elif isinstance(value, str):
+        try:
+            moment = datetime.fromisoformat(value)
+        except ValueError:
+            return None
+    if moment is None or moment.tzinfo is None:
+        return None
+    return moment.astimezone().isoformat(timespec="seconds")
+
+
+def person(value: Any) -> dict[str, Any] | None:
+    """Una persona come id, nome ed email; ``None`` se manca."""
+    data = as_dict(value)
+    if not data:
+        return None
+    name = data.get("caption") or " ".join(
+        part for part in (data.get("firstName"), data.get("lastName")) if part
+    )
+    return {"id": data.get("id"), "name": name or None, "email": data.get("contactEmail")}
+
+
+def identity(  # noqa: PLR0913
+    me: CurrentUserResponse,
+    *,
+    identity_type: str,
+    profile_name: str,
+    tenant: str,
+    task_writes_enabled: bool,
+    warnings: tuple[str, ...],
+) -> dict[str, Any]:
+    """L'identità corrente, con il profilo, il tenant e gli avvisi dell'avvio."""
+    return {
+        "user": person(me.raw.userData),
+        "identity_type": identity_type,
+        "profile": profile_name,
+        "tenant": tenant,
+        "task_writes_enabled": task_writes_enabled,
+        "warnings": list(warnings),
+    }
+
+
+def _community_url(community_id: Any, web_urls: WebUrls) -> str | None:
+    return web_urls.community(community_id) if isinstance(community_id, int) else None
+
+
+def community_summary(item: Community, web_urls: WebUrls) -> dict[str, Any]:
+    """Una community in elenco: id, nome e link web."""
+    return {"id": item.id, "name": item.name, "web_url": _community_url(item.id, web_urls)}
+
+
+def community_detail(item: Community, web_urls: WebUrls) -> dict[str, Any]:
+    """Il dettaglio di una community: id, nome, descrizione, conteggi e link web."""
+    return {
+        "id": item.id,
+        "name": item.name,
+        "description": item.description,
+        "members_count": as_dict(item.raw).get("membersCount"),
+        "web_url": _community_url(item.id, web_urls),
+    }
+
+
+def _catalog_id(field: PostFieldDefinition) -> int | None:
+    """L'id del catalogo di un campo a catalogo (chiave ``catalog_id`` dei metadati)."""
+    value = (field.metadata or {}).get("catalog_id")
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _field_type(field: PostFieldDefinition) -> str | None:
+    kind = field.type
+    if isinstance(kind, FieldType):
+        return kind.name
+    return str(field.type_raw) if field.type_raw is not None else None
+
+
+def post_definition(definition: PostDefinition) -> dict[str, Any]:
+    """La definizione dei post di una community: campi custom e stati del workflow."""
+    workflow = as_dict(definition.raw.workflowDefinition)
+    return {
+        "community_id": definition.community_id,
+        "fields": [
+            {
+                "id": field.id,
+                "label": field.label,
+                "type": _field_type(field),
+                "required": field.required,
+                "catalog_id": _catalog_id(field),
+            }
+            for field in definition.field_definitions
+        ],
+        "workflow_states": [
+            {"id": state.get("id"), "name": state.get("name")}
+            for state in workflow.get("states") or []
+            if isinstance(state, dict)
+        ],
+    }

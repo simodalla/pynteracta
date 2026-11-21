@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -68,6 +69,16 @@ def _restore_fastmcp_env() -> Iterator[None]:
     for key in [key for key in os.environ if key.startswith("FASTMCP_")]:
         del os.environ[key]
     os.environ.update(saved)
+
+
+@pytest.fixture
+def tz_rome(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Fuso locale ``Europe/Rome`` per i test che controllano le date in uscita (spec 11)."""
+    monkeypatch.setenv("TZ", "Europe/Rome")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
 
 
 @pytest.fixture
