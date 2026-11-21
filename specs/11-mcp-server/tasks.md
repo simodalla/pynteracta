@@ -159,7 +159,7 @@ Regole comuni a ogni task con codice:
   5. Controlli bloccanti. Commit: `feat(mcp): scheletro del server MCP con avvio senza rete e log
      su stderr (11-T06)`.
 
-### [ ] T07 – Traduzione degli errori e lettura degli argomenti
+### [x] T07 – Traduzione degli errori e lettura degli argomenti
 
 - Criteri: nessuno direttamente. È la base di 11-C17, 11-C27, 11-C30, 11-C32 e 11-C33, dimostrati
   attraverso gli strumenti in T08–T12.

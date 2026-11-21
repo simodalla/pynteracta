@@ -23,6 +23,7 @@ from pynteracta import __version__
 from pynteracta.client import InteractaClient
 from pynteracta.config import Profile, config_file_path, load_config, resolve_profile
 from pynteracta.exceptions import ConfigurationError
+from pynteracta.mcp_server.errors import ErrorTranslationMiddleware
 
 _log = structlog.get_logger("pynteracta.mcp_server")
 
@@ -183,4 +184,5 @@ def create_server(
 
 def _register(mcp: FastMCP[Any], context: ServerContext) -> None:
     """Registra strumenti e middleware sul server."""
-    _ = (mcp, context)
+    _ = context
+    mcp.add_middleware(ErrorTranslationMiddleware())

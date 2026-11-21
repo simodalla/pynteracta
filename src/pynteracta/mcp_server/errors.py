@@ -1,0 +1,204 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Traduzione degli errori in risultati leggibili da un modello (RF-027d).
+
+Ogni errore torna al client MCP come ``ToolError`` con un testo a forma fissa::
+
+    [<category>] <message> — What to do: <hint>. (HTTP <status>, request id <id>)
+
+Nel testo non entrano mai il body della risposta, l'URL completo, la traccia dello stack, token
+o segreti: solo la categoria, il messaggio della libreria (già redatto, qui ripulito dagli URL),
+cosa fare, lo stato HTTP e il ``request_id``.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any, Literal
+from urllib.parse import urlsplit
+
+import pydantic
+from fastmcp.exceptions import ToolError
+from fastmcp.exceptions import ValidationError as FastMCPValidationError
+from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
+
+from pynteracta import exceptions as exc
+from pynteracta.logging import redact_string
+
+Phase = Literal["read", "write"]
+
+AUTHENTICATION = "authentication"
+CONFIGURATION = "configuration"
+PERMISSION_DENIED = "permission_denied"
+NOT_FOUND = "not_found"
+VALIDATION = "validation"
+CONFLICT = "conflict"
+UNKNOWN_OUTCOME = "unknown_outcome"
+NETWORK = "network"
+SERVER_ERROR = "server_error"
+
+_LOGIN_HINT = "Run `pynteracta auth login --google` in a terminal, outside this server, then retry"
+_REPLACE_SECRET_HINT = (
+    "Run `pynteracta auth login --google --replace-client-secret` in a terminal, outside this "
+    "server, then retry"
+)
+
+HINTS: dict[str, str] = {
+    AUTHENTICATION: _LOGIN_HINT,
+    CONFIGURATION: "Fix the local setup named in the message, outside this server, then retry",
+    PERMISSION_DENIED: "The current identity lacks the permission: do not retry",
+    NOT_FOUND: "Check the id",
+    VALIDATION: "Fix the arguments named in the message and call the tool again",
+    CONFLICT: (
+        "The task changed after it was read: read it again with get_task and decide again. "
+        "Nothing was retried"
+    ),
+    UNKNOWN_OUTCOME: (
+        "The write may or may not have been applied. Do not repeat it without first checking "
+        "the state of the task"
+    ),
+    NETWORK: "Retry later; this server does not retry by itself",
+    SERVER_ERROR: "Retry later",
+}
+
+_URL_RE = re.compile(r"https?://[^\s\"'<>]+")
+
+
+class ArgumentError(Exception):
+    """Argomenti di uno strumento rifiutati dal server MCP prima di qualunque richiesta."""
+
+
+@dataclass(frozen=True)
+class WriteRequest:
+    """La richiesta di scrittura di uno strumento: metodo HTTP e percorso relativo all'API."""
+
+    method: str
+    path: str
+
+    def matches(self, error: exc.InteractaError) -> bool:
+        """Dice se ``error`` è nato da questa richiesta.
+
+        Un errore senza i dati della richiesta conta come nato dalla scrittura: non si può
+        escludere che sia partita (RNF-009).
+        """
+        if error.request_method is None or error.request_url is None:
+            return True
+        same_method = error.request_method.upper() == self.method.upper()
+        return same_method and urlsplit(error.request_url).path.endswith("/" + self.path)
+
+
+def classify(  # noqa: PLR0911
+    error: Exception, *, phase: Phase = "read", write_request: WriteRequest | None = None
+) -> str:
+    """La categoria di un errore.
+
+    In fase di scrittura un timeout, un errore di rete o un ``5xx`` sulla richiesta di scrittura
+    è un esito sconosciuto; lo stesso errore su un'altra richiesta (rinnovo del token) no, perché
+    nulla è stato inviato.
+    """
+    if isinstance(error, ArgumentError):
+        return VALIDATION
+    if (
+        phase == "write"
+        and isinstance(error, (exc.TransportError, exc.ServerError))
+        and (write_request is None or write_request.matches(error))
+    ):
+        return UNKNOWN_OUTCOME
+    if isinstance(error, exc.AuthenticationError):
+        return AUTHENTICATION
+    if isinstance(error, exc.ConfigurationError):
+        return CONFIGURATION
+    if isinstance(error, exc.PermissionError):
+        return PERMISSION_DENIED
+    if isinstance(error, exc.NotFoundError):
+        return NOT_FOUND
+    if isinstance(error, exc.ValidationError):
+        return VALIDATION
+    if isinstance(error, exc.ConcurrencyError):
+        return CONFLICT
+    if isinstance(error, exc.TransportError):
+        return NETWORK
+    return SERVER_ERROR
+
+
+def format_error(
+    category: str,
+    message: str,
+    hint: str,
+    *,
+    status: int | None = None,
+    request_id: str | None = None,
+) -> str:
+    """Il testo a forma fissa di un errore; le parti tra parentesi solo se presenti."""
+    text = f"[{category}] {message} — What to do: {hint}."
+    details = []
+    if status is not None:
+        details.append(f"HTTP {status}")
+    if request_id:
+        details.append(f"request id {request_id}")
+    if details:
+        text += f" ({', '.join(details)})"
+    return text
+
+
+def _safe_message(error: Exception) -> str:
+    """Il messaggio dell'errore senza token e con gli URL ridotti a schema e host."""
+
+    def _origin(match: re.Match[str]) -> str:
+        parts = urlsplit(match.group(0))
+        return f"{parts.scheme}://{parts.netloc}"
+
+    message = redact_string(str(error)).strip().rstrip(".")
+    return _URL_RE.sub(_origin, message) or type(error).__name__
+
+
+def _hint(category: str, message: str) -> str:
+    if category == AUTHENTICATION and "invalid_client" in message:
+        return _REPLACE_SECRET_HINT
+    return HINTS[category]
+
+
+def tool_error(
+    error: Exception, *, phase: Phase = "read", write_request: WriteRequest | None = None
+) -> ToolError:
+    """Il ``ToolError`` da sollevare per un errore tipizzato della libreria o degli argomenti."""
+    category = classify(error, phase=phase, write_request=write_request)
+    message = _safe_message(error)
+    status = error.status_code if isinstance(error, exc.InteractaError) else None
+    request_id = error.request_id if isinstance(error, exc.InteractaError) else None
+    return ToolError(
+        format_error(
+            category, message, _hint(category, message), status=status, request_id=request_id
+        )
+    )
+
+
+def _argument_summary(error: FastMCPValidationError) -> str:
+    """Nomi degli argomenti e motivi, senza i valori passati."""
+    cause = error.__cause__
+    if not isinstance(cause, pydantic.ValidationError):
+        return "Invalid arguments"
+    parts = [
+        f"{'.'.join(str(part) for part in item['loc']) or 'arguments'}: {item['msg']}"
+        for item in cause.errors(include_input=False, include_url=False)
+    ]
+    return "Invalid arguments: " + "; ".join(parts)
+
+
+class ErrorTranslationMiddleware(Middleware):
+    """Porta gli errori di validazione degli argomenti di fastmcp nel formato del server.
+
+    fastmcp valida gli argomenti contro lo schema prima di chiamare lo strumento; il suo
+    messaggio riporta il valore passato, che qui non viene ripetuto. Lo strumento sconosciuto e
+    i ``ToolError`` degli strumenti passano invariati.
+    """
+
+    async def on_call_tool(
+        self, context: MiddlewareContext[Any], call_next: CallNext[Any, Any]
+    ) -> Any:
+        try:
+            return await call_next(context)
+        except FastMCPValidationError as error:
+            raise ToolError(
+                format_error(VALIDATION, _argument_summary(error), HINTS[VALIDATION])
+            ) from None
