@@ -228,7 +228,7 @@ Regole comuni a ogni task con codice:
   4. Controlli bloccanti. Commit: `feat(mcp): storia, commenti, allegati, voci di catalogo e
      dettaglio dei task (11-T10)`.
 
-### [ ] T11 – Elenco delle letture, annotazioni ed errori in lettura
+### [x] T11 – Elenco delle letture, annotazioni ed errori in lettura
 
 - Criteri: 11-C05, 11-C07 (letture), 11-C08, 11-C32, 11-C33
 - Dipende da: T10

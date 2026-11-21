@@ -14,14 +14,18 @@ from fastmcp.exceptions import ToolError
 from google_fakes import MemoryKeychain, error_response, token_response
 from mcp_helpers import (
     GOOGLE_PROFILE,
+    POSTS_DATA,
     call,
     connect,
     mock_google_session,
     mock_identity,
+    mock_sa_token,
+    post_list_item,
     text_of,
 )
 
 from pynteracta import exceptions as exc
+from pynteracta.mcp_server import results
 from pynteracta.mcp_server.errors import (
     ArgumentError,
     WriteRequest,
@@ -332,3 +336,126 @@ class TestGoogleSession:
             assert text_of(result).startswith("[configuration]")
             assert "No system keychain available" in text_of(result)
         assert catch_all.call_count == 0
+
+
+_POST_ID = 501
+_POST_URL = f"{POSTS_DATA}/post-detail-by-id/{_POST_ID}"
+_JWT = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.signature-part"
+
+
+class TestReadErrors:
+    # criterio: 11-C32
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("status", "category", "hint"),
+        [
+            (403, "permission_denied", "do not retry"),
+            (404, "not_found", "Check the id"),
+            (400, "validation", "Fix the arguments"),
+            (500, "server_error", "Retry later"),
+            (503, "server_error", "Retry later"),
+        ],
+    )
+    @respx.mock
+    async def test_http_errors_carry_category_status_and_request_id(
+        self, tmp_path: Path, status: int, category: str, hint: str
+    ) -> None:
+        mock_sa_token()
+        route = respx.get(_POST_URL).mock(
+            return_value=httpx.Response(
+                status, json={"message": "corpo-della-risposta"}, headers={"x-request-id": "req-77"}
+            )
+        )
+        async with connect(tmp_path) as client:
+            result = await call(client, "get_post", {"post_id": _POST_ID})
+        text = text_of(result)
+        assert result.is_error is True
+        assert text.startswith(f"[{category}] ")
+        assert "— What to do: " in text
+        assert hint in text
+        assert text.endswith(f"(HTTP {status}, request id req-77)")
+        assert route.call_count == 1
+
+    # criterio: 11-C32
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "failure", [httpx.ReadTimeout("timed out"), httpx.ConnectError("connection refused")]
+    )
+    @respx.mock
+    async def test_timeout_and_network_in_a_read(self, tmp_path: Path, failure: Exception) -> None:
+        mock_sa_token()
+        route = respx.get(_POST_URL).mock(side_effect=failure)
+        async with connect(tmp_path) as client:
+            result = await call(client, "get_post", {"post_id": _POST_ID})
+        text = text_of(result)
+        assert text.startswith("[network] ")
+        assert "does not retry" in text
+        assert "HTTP" not in text
+        assert route.call_count == 1
+
+    # criterio: 11-C32
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_empty_204_is_not_found(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        respx.get(_POST_URL).mock(return_value=httpx.Response(204))
+        async with connect(tmp_path) as client:
+            result = await call(client, "get_post", {"post_id": _POST_ID})
+        assert text_of(result).startswith("[not_found] ")
+
+    # criterio: 11-C33
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_error_text_has_no_body_url_token_or_traceback(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        respx.get(_POST_URL).mock(
+            return_value=httpx.Response(
+                400,
+                json={
+                    "token": "segreto-nel-body",
+                    "detail": f"rejected {_JWT}",
+                    "message": "corpo-della-risposta",
+                },
+            )
+        )
+        async with connect(tmp_path) as client:
+            result = await call(client, "get_post", {"post_id": _POST_ID})
+        text = text_of(result)
+        assert text.startswith("[validation] ")
+        for forbidden in (
+            _JWT,
+            "eyJ",
+            "segreto-nel-body",
+            "corpo-della-risposta",
+            "post-detail-by-id",
+            _POST_URL,
+            "Traceback",
+            'File "',
+        ):
+            assert forbidden not in text
+        assert result.structured_content is None
+
+    # criterio: 11-C33
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_unexpected_exception_is_masked(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def boom(*_args: object, **_kwargs: object) -> dict[str, Any]:
+            raise RuntimeError("Titolo-riservato-in-eccezione")
+
+        monkeypatch.setattr(results, "post_detail", boom)
+        mock_sa_token()
+        respx.get(_POST_URL).mock(
+            return_value=httpx.Response(200, json=post_list_item(_POST_ID) | {"customData": None})
+        )
+        async with connect(tmp_path) as client:
+            failed = await call(client, "get_post", {"post_id": _POST_ID})
+            # Il lock è stato rilasciato e il server risponde ancora.
+            monkeypatch.undo()
+            recovered = await call(client, "get_post", {"post_id": _POST_ID})
+        text = text_of(failed)
+        assert failed.is_error is True
+        for forbidden in ("Titolo-riservato-in-eccezione", "RuntimeError", "Traceback"):
+            assert forbidden not in text
+        assert recovered.is_error is False
