@@ -362,7 +362,15 @@ Regole comuni a ogni task con codice:
   5. Revocare la sessione (`pynteracta auth logout --revoke`) e chiamare uno strumento. Il client
      deve mostrare l'invito a `pynteracta auth login --google` e il server deve restare
      collegato.
-- Esito:
+- Esito: prova parziale del 2026-11-21, riferita dal maintainer; il task resta aperto.
+  - Client: solo Claude Code. Claude Desktop non provato.
+  - Passo 2, riuscito: 12 strumenti senza flag, 15 con `--enable-task-writes`.
+  - Passo 3, riuscito: il caso d'uso guida ha creato i task, controllati sul tenant.
+  - Passo 4, **non riuscito**: Claude Code ha eseguito `delete_task` senza chiedere conferma.
+    Il server dichiara lo strumento distruttivo (`destructiveHint`, test di 11-C07): resta da
+    capire se la conferma dipende dalla modalità dei permessi o dalle regole di autorizzazione
+    del client, e se la spec può affidarsi al client per questa conferma.
+  - Passo 5, non eseguito: sessione revocata.
 
 ### [ ] T18 – Chiusura: `CLAUDE.md`, PRD e ADR
 
