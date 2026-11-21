@@ -1,14 +1,18 @@
 # Prompt per ADR e spec – server MCP e login Google
 
-Tre blocchi, nell'ordine. Il primo (ADR) è fatto; restano da incollare i due delle spec. Ogni
-blocco è autonomo: non presuppone la conversazione di brainstorming. I nomi di comandi, flag e
-strumenti sono proposte; la spec li può cambiare.
+Tre blocchi, nell'ordine. I primi due (ADR e spec 10) sono fatti; resta da incollare quello della
+spec 11. Il blocco è autonomo: non presuppone la conversazione di brainstorming. I nomi di
+comandi, flag e strumenti sono proposte; la spec li può cambiare.
 
-Numerazione: ADR `0002` (accettato); spec `10` su `m36_google_login`; spec `11` su
-`m37_mcp_server` (l'ultimo milestone in `PROGRESS.md` è M35). L'ADR ha già assegnato i requisiti
-ombrello RF-026 (login), RF-027 (server), RNF-012 (portachiavi) e RNF-013 (canale stdio): le
-spec li precisano con i sottorequisiti (`RF-026a`…), senza aprire numeri nuovi per le stesse
-funzioni.
+Numerazione: ADR `0002` (accettato); spec `10` su `m36_google_login` (chiusa, rilasciata con la
+0.16.0); spec `11` su `m37_mcp_server` (l'ultimo milestone in `PROGRESS.md` è M36). L'ADR ha già
+assegnato i requisiti ombrello RF-026 (login), RF-027 (server), RNF-012 (portachiavi) e RNF-013
+(canale stdio): la spec 10 ha precisato RF-026 e RNF-012 con i sottorequisiti (`RF-026a`…`g`,
+`RNF-012a`); la spec 11 fa lo stesso con RF-027 e RNF-013, senza aprire numeri nuovi per le
+stesse funzioni.
+
+Il blocco della spec 11 è stato rivisto il 2026-11-21, dopo la chiusura della spec 10, sul
+codice e sul PRD di quel giorno.
 
 ---
 
@@ -22,89 +26,11 @@ stesso commit.
 
 ---
 
-## 2. Spec 10 – Login Google integrato
+## 2. Spec 10 – Login Google integrato (fatto)
 
-```
-/sddpa:specifica Login Google integrato con rinnovo automatico (ADR 0002, decisioni 6 e 7)
-
-Scopo. Chi usa pynteracta con l'identità personale fa il login Google una volta, dal browser, e
-da lì in poi CLI e libreria lavorano senza che debba procurarsi un access token ogni ora. È il
-prerequisito del server MCP (spec successiva), ma vale da solo per la CLI.
-
-Comportamento attuale da cui partire. La libreria riceve un access token Google già pronto
-(`--google-token`, `PYNTERACTA_GOOGLE_OAUTH2_TOKEN`, `google_token`, `google_token_provider`) e
-lo scambia con un token Interacta; non esegue alcun flusso di login, non salva il token Google,
-e `auth login --google` scrive nel profilo solo `auth_method = "google_oauth2"` (più
-l'indirizzo del tenant, se il profilo è nuovo). Il PRD descrive già il comportamento voluto
-(RF-026, RNF-012, decisi con ADR 0002 e da realizzare); `docs/authentication.md` dice ancora
-che la libreria non esegue il login.
-
-Comportamento voluto.
-- `pynteracta auth login --google`, senza un token statico, apre il browser sul consenso Google
-  con il client OAuth configurato nel profilo e con lo scope minimo necessario allo scambio. Se
-  il browser non si apre, stampa l'indirizzo da visitare.
-- A login riuscito scambia subito il token con Interacta e mostra l'identità ottenuta (come
-  `auth whoami`). Se l'account Google non è collegato a un utente Interacta, lo dice in modo
-  comprensibile e non conserva nulla.
-- La sessione sopravvive tra un comando e l'altro e tra i riavvii: i comandi successivi e
-  `InteractaClient` costruito dal profilo funzionano senza token in ambiente. Quando il token
-  Interacta scade, la libreria rinnova da sola l'access token Google e ripete lo scambio.
-- Precedenza: un token o un provider passato esplicitamente vince sulla variabile d'ambiente,
-  che vince sulla sessione salvata. Il comportamento attuale con token statico non cambia.
-- Sessione revocata o scaduta: `AuthenticationError` con l'indicazione di rifare il login; in
-  CLI exit code 3. Nessun tentativo di riaprire il browser da solo.
-- `auth logout` elimina la sessione Google salvata per quel profilo. Un comando di stato dice se
-  una sessione esiste e per quale tenant, senza mostrare segreti.
-- La sessione è distinta per tenant e per profilo, come la chiave della cache del token: una
-  sessione di produzione non viene mai usata contro un altro host.
-- Il refresh token sta solo nel portachiavi di sistema (postazioni macOS e Windows: Portachiavi
-  e Gestione credenziali). Portachiavi assente (per esempio Linux
-  senza sessione grafica): errore chiaro che rimanda al token statico, nessun ripiego su file.
-- Il client secret sta nel portachiavi insieme al refresh token (ADR 0002, decisione 7). Al
-  primo login la persona lo fornisce da prompt nascosto o da standard input, mai come argomento
-  (come la password di `users create`); i login successivi lo riusano. `auth logout` toglie il
-  refresh token; serve un modo esplicito per togliere o sostituire anche il client secret.
-- Client OAuth non configurato nel profilo: errore di configurazione (exit code 2) prima di
-  qualunque richiesta, con l'indicazione di cosa manca.
-- Chi usa la libreria senza CLI ha un modo documentato per avviare il login e per ottenere un
-  client che usa la sessione salvata.
-
-Vincoli.
-- Refresh token, authorization code, verificatore PKCE, id token e client secret non compaiono
-  mai in log applicativi, audit log, hook né messaggi di eccezione, neppure con
-  `audit_log_bodies` e `audit_log_raw`. Serve un test che lo dimostri sulle chiamate a Google.
-- Il listener del redirect ascolta solo su loopback, verifica `state`, accetta una sola
-  risposta e ha un timeout.
-- Nessun id o segreto di client OAuth nel codice o in file versionati; negli esempi valori finti
-  e riconoscibili.
-- Le dipendenze nuove sono opzionali: l'installazione base non cambia. Senza l'extra, il login
-  integrato fallisce con un messaggio che dice quale extra installare.
-- Test senza rete: gli endpoint di Google sono simulati; nessun browser reale.
-
-Fuori da questa spec. Il server MCP; Microsoft OAuth2 e username/password; un client OAuth
-distribuito con il pacchetto; il rinnovo di un token statico passato dall'esterno.
-
-Verificato sul tenant il 2026-11-20 (esiti in `specs/bozze/verifiche-adr-0002.md`).
-- Lo scambio accetta lo scope `email`; `profile` da solo è rifiutato con `401`.
-- Il token Interacta ottenuto dallo scambio dura un'ora.
-- Un'app OAuth "Internal" del Workspace dell'ente funziona con un client di tipo "Desktop".
-- Il client "Desktop" richiede il client secret allo scambio del codice.
-
-Da decidere nella spec. Nome dei campi di profilo e del comando di stato; come si sostituisce
-il client secret salvato; nome dell'extra che porta `keyring` (l'ADR nomina solo
-`pynteracta[mcp]`) e se l'extra `mcp` lo include.
-
-PRD toccato. L'ADR 0002 ha già aggiornato il PRD: la spec realizza e precisa RF-026 (con i
-sottorequisiti), RNF-012 e l'estensione di RNF-001 ai segreti Google; tocca RF-002, RF-003 e
-RF-016 (campi di profilo del client OAuth) e chiede la riconferma di §2 (riga "Utente
-Google"), §5 (righe "Google OAuth2" e "Portachiavi di sistema"), §6 e §7, già allineati.
-`CLAUDE.md`: le regole non negoziabili ci sono già; la spec aggiorna la mappa dei moduli e lo
-"Stack" (nuovo modulo, `keyring` opzionale). Riga ⏳ in `ROADMAP.md` (M36).
-
-Documentazione. `docs/authentication.md` (la sezione Google afferma il contrario e va
-riscritta), `docs/configuration.md`, `docs/cli.md`; `docs/index.md` e `README.md` perché cambia
-lo scope dell'autenticazione, senza numeri di versione.
-```
+Chiusa il 2026-11-21 (M36, 0.16.0): [`specs/10-google-login/`](../10-google-login/spec.md). Il
+prompt usato è nella storia di questo file. Ciò che la spec lascia alla 11 è riportato nel
+blocco qui sotto ("Dipende da").
 
 ---
 
@@ -118,16 +44,31 @@ lavora in linguaggio naturale con i propri permessi: cerca e legge post, communi
 e, se lo ha abilitato, crea, modifica ed elimina task. Caso d'uso guida: "leggi questo post e
 crea i task che ne derivano".
 
-Dipende da. La spec del login Google integrato (sessione salvata e rinnovo automatico).
+Dipende da. La spec 10 (login Google integrato), chiusa. Lascia pronto:
+- `InteractaClient(profile_name=...)` su un profilo `google_oauth2` usa da solo la sessione
+  salvata nel portachiavi e rinnova l'access token Google senza browser. Un client costruito
+  senza profilo non usa la sessione (RF-026b): il server costruisce sempre il client dal
+  profilo.
+- Gli errori del rinnovo (RF-026c): sessione assente o `invalid_grant` → `AuthenticationError`
+  con l'invito al login (`google_login.LOGIN_HINT`); `invalid_client` → `AuthenticationError`
+  con l'indicazione di sostituire il client secret; rete e timeout → `TransportError`, senza
+  nuovo tentativo; portachiavi non disponibile o extra assente → errore che lo dice.
+- Due processi (CLI e server) che rinnovano insieme: caso già previsto dalla spec 10.
+- L'extra `pynteracta[google]` (porta `keyring`), con la decisione che `pynteracta[mcp]` lo
+  include.
 
 Comportamento voluto: avvio.
 - `pynteracta mcp serve [--profile NOME] [--enable-task-writes]` avvia un server MCP su stdio.
-  Senza l'extra `mcp` installato il comando esce con codice 2 e dice quale extra installare.
+  Senza `--profile` vale il profilo corrente, come nel resto della CLI. Senza l'extra `mcp`
+  installato il comando esce con codice 2 e dice quale extra installare. L'extra `mcp` porta
+  l'SDK MCP e include `keyring`.
 - Lo standard output porta solo messaggi del protocollo; log e diagnostica vanno sullo standard
   error. Serve un test che lo dimostri.
 - L'avvio non fa richieste di rete e non apre il browser. Se la sessione Google manca o è
   revocata, ogni strumento risponde con un errore che dice di eseguire `pynteracta auth login
-  --google`; il server resta in piedi.
+  --google`; il server resta in piedi. Lo stesso vale per gli altri errori del rinnovo: client
+  secret da sostituire, portachiavi non disponibile, rete o timeout verso Google. Ognuno torna
+  come errore leggibile, con l'indicazione di cosa fare fuori dal server.
 - Il server usa l'identità del profilo; quella prevista è Google OAuth2 personale. Profilo con
   service account: accettato con un avviso (ADR 0002, decisione 2). L'avviso va sullo standard
   error all'avvio e compare anche nel risultato dello strumento dell'identità corrente, che
@@ -141,7 +82,7 @@ Comportamento voluto: strumenti di lettura, sempre attivi.
   gestire; stream globale; dettaglio; storia degli eventi (da cui si ricavano gli id dei task);
   commenti.
 - Allegati di un post (solo metadati, nessun download di contenuto).
-- Cataloghi e voci; hashtag di una community.
+- Cataloghi e voci; hashtag di una community (vedi "Da decidere").
 - Task: dettaglio per id, con il token di concorrenza.
 Ogni risultato è ridotto ai campi utili a un modello, porta il link web all'oggetto quando
 esiste (`WebUrls`) e, per gli elenchi, ha una dimensione di pagina limitata e un cursore per la
@@ -161,12 +102,26 @@ Comportamento voluto: strumenti di scrittura, solo con `--enable-task-writes`.
 
 Comportamento voluto: errori.
 - Gli errori tipizzati della libreria diventano risultati di errore leggibili da un modello
-  (permesso negato, non trovato, validazione, autenticazione, conflitto, esito sconosciuto),
-  senza traccia dello stack e senza segreti.
+  (permesso negato, non trovato, validazione, autenticazione, conflitto, esito sconosciuto,
+  errore di rete in lettura), senza traccia dello stack e senza segreti.
+
+Stato del codice da cui partire (verificato il 2026-11-21).
+- Senza configurazione, structlog stampa i log della libreria sullo standard output (follow-up
+  di M36, osservazione della verifica 10). Il server deve portarli sullo standard error prima
+  di qualunque riga di log; va controllato anche dove scrive `setup_default_logging()`.
+- Il filtro dei post con task da gestire (`toManageStandardTasks`) non è tra i parametri di
+  `posts.list_in_community`: esiste solo nel DTO generato, raggiungibile con
+  `list_in_community_raw`.
+- L'elenco degli hashtag di una community chiama `admin/data/communities/{id}/hashtags`: è
+  sotto `admin/`, mentre ADR 0002 e RF-027 elencano gli hashtag tra le letture e vietano gli
+  endpoint `admin/*`.
+- La façade della storia del post è stretta: l'id del task di un evento (`taskId`) sta nel DTO
+  generato, da leggere con `.raw` o da portare nella façade.
+- `WebUrls` costruisce i link di post, community, utenti e gruppi; non di task e cataloghi.
 
 Vincoli.
-- Mai esposti: gli endpoint `admin/*`, gli elenchi di utenti e gruppi, le scritture dei post,
-  l'upload di allegati.
+- Mai esposti: gli endpoint `admin/*` (con la precisazione sugli hashtag, da decidere), gli
+  elenchi di utenti e gruppi, le scritture dei post, l'upload di allegati.
 - Le regole non negoziabili restano: nessuna scrittura ripetuta, token e dati personali fuori
   dai log applicativi. L'audit log, se abilitato sul profilo, registra le chiamate fatte per
   conto del modello: la guida lo consiglia come traccia.
@@ -181,20 +136,31 @@ Fuori da questa spec. Server remoto (HTTP) e autenticazione per utente lato serv
 diverse dai task; area admin; risorse e prompt MCP oltre agli strumenti; download del contenuto
 degli allegati.
 
-Da decidere nella spec. Elenco e nomi definitivi degli strumenti (indicativamente 10-14); quali
-filtri dei post esporre; dimensione massima di pagina; se le voci di catalogo servono davvero
-al caso d'uso guida.
+Da decidere nella spec.
+- Elenco e nomi definitivi degli strumenti (indicativamente 10-14); quali filtri dei post
+  esporre; dimensione massima di pagina; se le voci di catalogo servono davvero al caso d'uso
+  guida.
+- Hashtag: togliere lo strumento, oppure tenerlo precisando in RF-027 che il divieto riguarda
+  `admin/manage/*` e non `admin/data/*`. Prima va verificato sul tenant se un'identità
+  personale può chiamare quell'endpoint. Se la scelta contraddice l'ADR 0002 serve dirlo.
+- Filtro dei post con task da gestire: aggiungere il parametro a `posts.list_in_community`
+  (tocca anche la libreria, la CLI e il requisito dei post) o usare la variante raw dal server.
+- Log in modalità server: come si portano sullo standard error e a che livello, e se la
+  correzione vale per tutta la libreria o solo per `mcp serve`.
 
 PRD toccato. L'ADR 0002 ha già aggiornato il PRD: la spec realizza e precisa RF-027 (con i
 sottorequisiti) e RNF-013 (canale stdio); tocca RF-010, RF-022, RF-025, RNF-009 e RNF-010 per i
-task e chiede la riconferma di §1, §2 (attore "Client MCP o agente LLM"), §5 (riga "Client
-MCP"), §6 (dati passati al client MCP e al fornitore del modello) e §7, già allineati.
+task, RF-012 per gli hashtag, RF-026g per l'extra (`mcp` include `keyring`) e, se il filtro
+entra nella libreria, il requisito dell'elenco dei post. Chiede la riconferma di §1, §2 (attore
+"Client MCP o agente LLM"), §5 (riga "Client MCP"), §6 (dati passati al client MCP e al
+fornitore del modello) e §7, già allineati.
 `CLAUDE.md`: le regole non negoziabili ci sono già; la spec aggiorna la mappa dei moduli e lo
 "Stack" (nuovo modulo, SDK MCP opzionale) e, a server realizzato, l'introduzione.
 
 Documentazione. Nuova guida in `docs/guides/` (installazione, configurazione in Claude Desktop
 e Claude Code, flag delle scritture, avvertenze su contenuti non fidati, dati personali e uso
 con service account, sconsigliato insieme a `--enable-task-writes`),
-`docs/cli.md` per il nuovo comando, `docs/index.md` e `README.md` perché cambia lo scope, senza
-numeri di versione. Riga ⏳ in `ROADMAP.md` (M37).
+`docs/cli.md` per il nuovo comando, `docs/logging.md` se cambia la destinazione dei log,
+`docs/index.md` e `README.md` perché cambia lo scope, senza numeri di versione. Riga ⏳ in
+`ROADMAP.md` (M37).
 ```
