@@ -302,7 +302,7 @@ Regole comuni a ogni task con codice:
   2. `cli/mcp.py` e `add_typer` in `cli/__init__.py`.
   3. Controlli bloccanti. Commit: `feat(cli): comando mcp serve (11-T14)`.
 
-### [ ] T15 – Standard output riservato al protocollo, su processo reale
+### [x] T15 – Standard output riservato al protocollo, su processo reale
 
 - Criteri: 11-C03
 - Dipende da: T08, T14
