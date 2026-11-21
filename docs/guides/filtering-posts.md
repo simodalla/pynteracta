@@ -102,6 +102,8 @@ with InteractaClient(base_url="https://interacta.example.it", credentials=key) a
         followed_by_me=True,
         mentioned=True,
         to_manage=True,
+        to_manage_standard_tasks=True,  # standard tasks I have to manage
+        to_manage_processes=True,  # workflow transitions I have to perform
         only_pinned=True,
     )
 ```

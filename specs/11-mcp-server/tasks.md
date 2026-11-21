@@ -321,7 +321,7 @@ Regole comuni a ogni task con codice:
   3. Controlli bloccanti. Commit: `test(mcp): stdout riservato al protocollo su sottoprocesso
      (11-T15)`. Il tipo diventa `fix(mcp)` se cambia codice di produzione.
 
-### [ ] T16 – Documentazione pubblica
+### [x] T16 – Documentazione pubblica
 
 - Criteri: nessuno. Si verifica con `uv run mkdocs build --strict`, `uv run pre-commit run
   --all-files` e `test_docs_snippets.py`.

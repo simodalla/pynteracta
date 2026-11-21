@@ -468,3 +468,52 @@ def test_google_login_pages() -> None:
         assert needle in configuration, f"'{needle}' missing from docs/configuration.md"
     api = (_ROOT / "docs" / "api" / "google_login.md").read_text(encoding="utf-8")
     assert "pynteracta.google_login" in api
+
+
+def test_mcp_server_pages() -> None:
+    """Le pagine pubbliche descrivono il server MCP e le sue avvertenze (spec 11, T16)."""
+    guide = (_ROOT / "docs" / "guides" / "mcp-server.md").read_text(encoding="utf-8")
+    for needle in (
+        "pynteracta[mcp]",
+        "auth login --google",
+        "Claude Desktop",
+        "Claude Code",
+        "--enable-task-writes",
+        "third-party content",
+        "provider of the model",
+        "email",
+        "service account",
+        "audit log",
+        "static Google token",
+        "FASTMCP_SHOW_SERVER_BANNER",
+        "FASTMCP_ENV_FILE",
+        "unknown_outcome",
+        "standard error",
+    ):
+        assert needle in guide, f"'{needle}' missing from docs/guides/mcp-server.md"
+    # Ogni strumento del server è nominato nella guida.
+    snapshot = (
+        _ROOT / "tests" / "unit" / "__snapshots__" / "test_mcp_server_startup.ambr"
+    ).read_text(encoding="utf-8")
+    tools = set(re.findall(r"'name': '(\w+)'", snapshot))
+    assert tools, "no tool names found in the snapshot"
+    for tool in tools:
+        assert f"`{tool}`" in guide, f"tool '{tool}' missing from docs/guides/mcp-server.md"
+    cli = (_ROOT / "docs" / "cli.md").read_text(encoding="utf-8")
+    for needle in (
+        "mcp serve",
+        "--enable-task-writes",
+        "--to-manage-standard-tasks",
+        "--to-manage-processes",
+    ):
+        assert needle in cli, f"'{needle}' missing from docs/cli.md"
+    api = (_ROOT / "docs" / "api" / "mcp_server.md").read_text(encoding="utf-8")
+    assert "pynteracta.mcp_server" in api
+    posts = (_ROOT / "docs" / "api" / "posts.md").read_text(encoding="utf-8")
+    for needle in ("hashtags", "to_manage_standard_tasks", "to_manage_processes"):
+        assert needle in posts, f"'{needle}' missing from docs/api/posts.md"
+    assert "MCP server mode" in (_ROOT / "docs" / "logging.md").read_text(encoding="utf-8")
+    for page in (_ROOT / "docs" / "index.md", _ROOT / "README.md"):
+        text = page.read_text(encoding="utf-8")
+        assert "mcp serve" in text, f"'mcp serve' missing from {page.name}"
+        assert "pynteracta[mcp]" in text, f"'pynteracta[mcp]' missing from {page.name}"
