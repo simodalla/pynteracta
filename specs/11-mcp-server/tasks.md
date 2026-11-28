@@ -377,7 +377,20 @@ Regole comuni a ogni task con codice:
   - Passo 4 ripetuto il 2026-11-28, **riuscito**: con la regola `ask` su `create_task`,
     `edit_task` e `delete_task` nel `.claude/settings.json` del progetto (commit `e3b3a6c`),
     Claude Code ha chiesto conferma prima di eliminare il task di prova.
-  - Passo 5, non eseguito: sessione revocata.
+  - Passo 5, primo tentativo del 2026-11-28, **non riuscito per un bug della spec 10**: dopo
+    `pynteracta auth logout --revoke` il server rispondeva ancora. Il logout ha revocato e tolto
+    la sessione Google, ma non ha cancellato il token Interacta in cache: sul profilo `default`
+    (`google_oauth2` con una `service_account_key` residua) `clear_cached_token` calcola la
+    chiave dal `client_id` del service account, mentre il client Google salva il token sotto il
+    nome del profilo. Il server ha quindi usato il token rimasto su disco. Correzione in una
+    sessione separata, su un branch `bugfix_` da `main`; per la prova il file di cache è stato
+    cancellato a mano.
+  - Passo 5 ripetuto il 2026-11-28, **riuscito**: le chiamate del client (`edit_task`, poi
+    `get_task`) hanno ricevuto ciascuna l'errore `authentication` "No saved Google session for
+    this profile", con l'invito a `pynteracta auth login --google`; il server è rimasto
+    collegato e ha risposto a ogni chiamata. La modifica non è partita: l'errore nasce dalla
+    richiesta del token, prima dell'invio della scrittura.
+  - Resta da fare: la prova in Claude Desktop.
 
 ### [ ] T18 – Chiusura: `CLAUDE.md`, PRD e ADR
 
