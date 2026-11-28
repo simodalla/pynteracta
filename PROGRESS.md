@@ -2218,3 +2218,26 @@ spec 10 trovato nella prova reale della spec 11 (11-T17).
 
 - Con `--revoke` fallito la CLI stampa ancora "Token cache cleared" senza sapere se c'era un token:
   l'errore della revoca risale senza l'esito della pulizia (caso limite dichiarato nella spec).
+
+## Fuori milestone — Messaggio sulla cache con revoca fallita (spec 13) — 2026-11-28
+
+Tredicesima spec del metodo: [`specs/13-revoke-cache-message/`](specs/13-revoke-cache-message/)
+(`spec.md`, `plan.md`, `tasks.md`, `verifica.md`), branch `bugfix_revoke_cache_message`. Chiude
+il follow-up della spec 12.
+
+### Fatto
+
+- `auth logout --revoke` con la revoca fallita stampa "Token cache cleared" solo se un token è
+  stato eliminato, altrimenti la nota "nothing to clear" di 12-C04; sessione eliminata,
+  "(revocation failed)" ed exit code dell'errore restano come prima (13-T01).
+- La CLI elimina la cache prima di `google_login.logout()` e usa il proprio esito in ogni ramo;
+  la funzione di libreria è invariata.
+- 2 unit test nuovi (2088 → 2090); copertura totale stabile al 96,66 %.
+
+### Decisioni oltre la spec
+
+Nessuna.
+
+### Follow-up
+
+Nessuno.

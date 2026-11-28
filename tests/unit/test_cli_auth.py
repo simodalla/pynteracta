@@ -1605,6 +1605,32 @@ class TestAuthLogoutGoogle:
         assert "revocation failed" in result.output
         assert entry not in memory_keychain.entries
 
+    # criterio: 13-C01
+    @respx.mock
+    def test_revoke_failure_without_cached_token(
+        self, runner: CliRunner, tmp_path: Path, memory_keychain: MemoryKeychain
+    ) -> None:
+        save_session(memory_keychain)
+        respx.post(google_oauth.REVOKE_URL).mock(side_effect=httpx.ConnectError("offline"))
+        result = self._logout(runner, _two_profiles(tmp_path), "--revoke")
+        assert result.exit_code == EXIT_TRANSPORT
+        assert "Token cache cleared" not in result.output
+        assert "Note: no cached token for profile 'default', nothing to clear." in result.output
+        assert "(revocation failed)" in result.output
+
+    # criterio: 13-C02
+    @respx.mock
+    def test_revoke_failure_with_cached_token(
+        self, runner: CliRunner, tmp_path: Path, memory_keychain: MemoryKeychain
+    ) -> None:
+        save_session(memory_keychain)
+        _cache_token(tmp_path, "default")
+        respx.post(google_oauth.REVOKE_URL).mock(side_effect=httpx.ConnectError("offline"))
+        result = self._logout(runner, _two_profiles(tmp_path), "--revoke")
+        assert result.exit_code == EXIT_TRANSPORT
+        assert "✓ Token cache cleared for profile 'default'." in result.output
+        assert list((tmp_path / "tokens").glob("*.token.json")) == []
+
     # criterio: 10-C25, 10-C27
     def test_google_profile_without_keyring(
         self, runner: CliRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
