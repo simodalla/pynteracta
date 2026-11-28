@@ -575,13 +575,15 @@ def logout(
         raise typer.Exit(1) from exc
 
     profile_name = resolve_profile_name(state.profile, state.config_file)
+    api_base = build_api_base(
+        str(profile_obj.base_url), profile_obj.base_path, profile_obj.api_version
+    )
+    # La CLI elimina la cache da sé e usa il proprio esito: con la revoca fallita l'errore del
+    # logout di libreria non porta l'esito della pulizia (spec 13). La pulizia nel logout di
+    # libreria, subito dopo, non trova più nulla.
+    cache_cleared = clear_cached_token(profile_obj, profile_name, api_base)
     if profile_obj.auth_method != "google_oauth2":
-        api_base = build_api_base(
-            str(profile_obj.base_url), profile_obj.base_path, profile_obj.api_version
-        )
-        _print_cache_cleared(
-            console, profile_name, clear_cached_token(profile_obj, profile_name, api_base)
-        )
+        _print_cache_cleared(console, profile_name, cache_cleared)
         # Il logout del service account non agisce su sessioni né secret Google (10-C46).
         _print_nothing_to_do(
             console, profile_name, nothing_to_revoke=revoke, nothing_to_forget=forget_client_secret
@@ -598,13 +600,13 @@ def logout(
         )
     except InteractaError as exc:
         # La revoca è fallita: la sessione locale è comunque eliminata (10-C29).
-        console.print(f"[green]✓[/green] Token cache cleared for profile '{profile_name}'.")
+        _print_cache_cleared(console, profile_name, cache_cleared)
         console.print(
             f"[green]✓[/green] Google session removed for profile '{profile_name}' "
             "(revocation failed)."
         )
         raise handle_error(exc, console=console) from exc
-    _print_cache_cleared(console, profile_name, result.cache_cleared)
+    _print_cache_cleared(console, profile_name, cache_cleared)
     if result.keychain_error is not None:
         console.print(
             "Note: system keychain not readable, no Google session removed. "

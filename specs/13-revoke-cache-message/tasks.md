@@ -8,7 +8,7 @@ bloccanti verdi; ogni test porta `# criterio: 13-Cmm` sulla riga sopra.
 
 ## Elenco
 
-### [ ] T01 – Riga sulla cache veritiera con revoca fallita
+### [x] T01 – Riga sulla cache veritiera con revoca fallita
 
 - Criteri: 13-C01, 13-C02
 - Dipende da: nessuno
