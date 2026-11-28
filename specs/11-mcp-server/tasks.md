@@ -347,7 +347,7 @@ Regole comuni a ogni task con codice:
   5. Controlli bloccanti e di verifica aggiuntivi. Commit: `docs: guida e riferimento del server
      MCP (11-T16)`.
 
-### [ ] T17 – Prova reale in Claude Desktop e Claude Code (manuale)
+### [x] T17 – Prova reale in Claude Desktop e Claude Code (manuale)
 
 - Criteri: verifica manuale della spec (nessun criterio automatico)
 - Chi: maintainer
@@ -390,7 +390,10 @@ Regole comuni a ogni task con codice:
     this profile", con l'invito a `pynteracta auth login --google`; il server è rimasto
     collegato e ha risposto a ogni chiamata. La modifica non è partita: l'errore nasce dalla
     richiesta del token, prima dell'invio della scrittura.
-  - Resta da fare: la prova in Claude Desktop.
+  - Claude Desktop, 2026-11-28, **riuscito**: prova eseguita dal maintainer con il server
+    configurato in `claude_desktop_config.json` (eseguibile del worktree), con esito positivo
+    riferito senza dettagli per passo.
+  - Task chiuso: tutti i passi riusciti in Claude Code, prova riuscita in Claude Desktop.
 
 ### [ ] T18 – Chiusura: `CLAUDE.md`, PRD e ADR
 
