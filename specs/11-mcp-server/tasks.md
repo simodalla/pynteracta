@@ -374,6 +374,9 @@ Regole comuni a ogni task con codice:
     classificatore approva le azioni al posto della persona, e la documentazione di Claude Code
     non dà a `destructiveHint` alcun ruolo nei permessi. Spec e guida corrette di conseguenza;
     il passo va ripetuto con la regola `ask`.
+  - Passo 4 ripetuto il 2026-11-28, **riuscito**: con la regola `ask` su `create_task`,
+    `edit_task` e `delete_task` nel `.claude/settings.json` del progetto (commit `e3b3a6c`),
+    Claude Code ha chiesto conferma prima di eliminare il task di prova.
   - Passo 5, non eseguito: sessione revocata.
 
 ### [ ] T18 – Chiusura: `CLAUDE.md`, PRD e ADR
