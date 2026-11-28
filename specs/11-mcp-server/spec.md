@@ -1,6 +1,6 @@
 # 11 – Server MCP locale su stdio
 
-Stato: approvata
+Stato: chiusa
 Branch: `m37_mcp_server`
 Requisiti del PRD: RF-027, RNF-013; toccati RF-006, RF-010, RF-012, RF-020, RF-022, RF-025,
 RF-026g, RNF-005, RNF-009, RNF-010; §1, §2 (attore "Client MCP o agente LLM"), §5 (riga "Client
@@ -102,9 +102,11 @@ lettura nelle annotazioni MCP.
 
 Forma dei risultati:
 
-- ogni risultato è ridotto ai campi elencati, porta il link web all'oggetto quando `WebUrls` lo sa
-  costruire (post, community, utenti) e, per un task, il link al suo post;
-- le persone (autori, assegnatari, watcher, utenti negli eventi) compaiono con id, nome ed email;
+- ogni risultato è ridotto ai campi elencati e porta il link web all'oggetto per post e
+  community; per un task, il link al suo post;
+- le persone (autori, assegnatari, watcher, utenti negli eventi) compaiono con id, nome ed email,
+  senza link: quello che `WebUrls` costruisce per un utente porta all'area admin, fuori dal
+  perimetro del server (correzione della verifica, 2026-11-28);
 - le date-ora compaiono in ISO 8601 con l'offset del fuso locale della macchina;
 - gli elenchi paginati (`search_posts`, `list_post_history`, `list_post_comments`,
   `list_post_attachments`, `list_catalog_entries`) hanno una pagina predefinita di 20 elementi e
@@ -332,6 +334,7 @@ Precisazioni del PRD con il task di chiusura:
 | Conferma delle scritture affidata al client e documentata nella guida (regola `ask`) | Conferma imposta dal server con `_meta["anthropic/requiresUserInteraction"]` | Scelta del maintainer del 2026-11-21, dopo la prova in Claude Code: in modalità `auto` il client non chiede conferma e `destructiveHint` non la impone. L'estensione del server vale solo per Claude Code; resta un'evoluzione possibile |
 | Date nei risultati in ISO 8601 con offset locale | UTC; epoch in millisecondi | Il server è locale: il modello riferisce l'ora giusta senza convertire |
 | Persone con id, nome ed email | Solo id e nome | Scelta del maintainer: l'email distingue gli omonimi. §6 lo dichiara |
+| Persone senza link web | Link `WebUrls.user` | Scelta del maintainer alla verifica del 2026-11-28: il link porta a `/admin/user/{id}/`, pagina dell'area admin che un utente ordinario di norma non apre, fuori dal perimetro di ADR 0002 |
 | Errori con categoria, cosa fare, stato e `request_id` | Solo categoria e messaggio | Il `request_id` serve al supporto e non è un segreto |
 | Secondo avviso per service account con scritture | Solo l'avviso del service account | ADR 0002 sconsiglia la combinazione: va resa visibile |
 | `5xx` dopo l'invio di una scrittura → esito sconosciuto | Errore del server ordinario | Il server può aver applicato la scrittura: vale la regola di RNF-009 |

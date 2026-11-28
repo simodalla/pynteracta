@@ -2125,3 +2125,63 @@ Minor **0.16.0**.
 - Il livello di log di `auth login --profile X` viene dal profilo corrente, non da `X`.
 - `auth status` in tabella tronca i valori lunghi nei terminali stretti.
 - Spec 11: `keyring` dentro `pynteracta[mcp]`.
+
+## M37 — Server MCP locale su stdio — completata 2026-11-28
+
+Undicesima spec del metodo: [`specs/11-mcp-server/`](specs/11-mcp-server/) (`spec.md`, `plan.md`,
+`tasks.md`, `verifica.md`). Realizza le decisioni 1-5 e 8 dell'ADR 0002: server MCP locale su
+stdio, letture curate, scrittura dei task dietro un flag. Minor **0.17.0**.
+
+### Fatto
+
+- `pynteracta mcp serve [--profile] [--enable-task-writes]` e `pynteracta.mcp_server.serve()`:
+  avvio senza rete né browser, stdout riservato al protocollo, log su stderr; extra
+  `pynteracta[mcp]` con `fastmcp` 4.2.x e `keyring`; impostazioni `FASTMCP_*` forzate prima
+  dell'import (11-T05, T06, T14, T15).
+- 12 strumenti di lettura dichiarati di sola lettura: identità corrente, community, definizione
+  dei post, ricerca con filtri (anche sui campi custom, validati sulla definizione), stream
+  globale, dettaglio del post, storia, commenti, allegati (solo metadati), voci di catalogo,
+  dettaglio del task; risultati ridotti, persone con id, nome ed email, date con l'offset locale,
+  pagine da 20 (massimo 50) senza iterazione automatica (11-T08…T11).
+- `create_task`, `edit_task` (patch con rilettura e token del modello) e `delete_task` solo con il
+  flag; `409` → conflitto senza rilettura, timeout, rete o `5xx` sulla scrittura → esito
+  sconosciuto (11-T12).
+- Errori come risultati con categoria, cosa fare, stato e `request_id`, mai body, URL, tracce o
+  token; chiamate verso Interacta una alla volta; nessun endpoint `admin/` né elenchi di utenti e
+  gruppi; nessun contenuto o dato personale nei log (11-T07, T11, T13).
+- Libreria: filtri `to_manage_standard_tasks` / `to_manage_processes` in `list_in_community` e
+  in `posts list`, `Post.hashtags`, patch dei task in `_task_patch.py` condiviso con la CLI
+  (11-T02, T03, T04).
+- Guida `docs/guides/mcp-server.md`, riferimento `docs/api/mcp_server.md`, `cli.md`,
+  `logging.md`, `api/posts.md`, `index.md`, `README.md` (11-T16); PRD con RF-027a…e, RNF-013a,
+  RF-006c/d, nota all'ADR 0002, `CLAUDE.md` (11-T18).
+- Prova reale in Claude Code e Claude Desktop (11-T17). 208 unit test nuovi (1869 → 2077);
+  copertura totale 96,51 % → 96,64 %.
+
+### Decisioni oltre la spec
+
+- **Conferma delle scritture** (revisione `9aa6b66`, scelta del maintainer dopo T17): in modalità
+  dei permessi `auto` Claude Code ha eseguito `delete_task` senza chiedere conferma, e
+  `destructiveHint` non la impone. La conferma resta affidata al client; la guida mostra la
+  regola `ask`, aggiunta anche al `.claude/settings.json` del progetto (`e3b3a6c`). Scartata
+  per ora la conferma imposta dal server con `_meta["anthropic/requiresUserInteraction"]`.
+- **Persone senza link web** (correzione della spec alla verifica): il link di `WebUrls.user`
+  porta all'area admin.
+- Hashtag di community non esposti: l'endpoint sta sotto `admin/` e risponde `403` a un utente
+  ordinario (decisa nella spec, nota all'ADR 0002).
+- fastmcp manda su stderr le tracce delle eccezioni anche con il suo logging disattivato: il
+  server toglie le tracce dai record dei logger di terze parti, perché possono contenere dati
+  letti da Interacta.
+- Il portachiavi non disponibile è controllato dal server prima di costruire il client, così
+  torna come errore `configuration` e non `authentication`.
+- L'hook mypy di pre-commit ha `fastmcp` tra le dipendenze.
+
+### Follow-up
+
+- Release **0.17.0** con la skill `release` dopo il merge; la riga in ROADMAP passa a ✅.
+- Bug della spec 10 trovato in T17 (logout che non cancellava il token in cache su un profilo
+  `google_oauth2` con `service_account_key` residua): corretto dalla spec 12, già su `main`; la
+  sua verifica è ancora da fare.
+- Valutare la conferma imposta dal server (`requiresUserInteraction`) se servisse anche senza
+  configurare il client; vale solo per Claude Code.
+- Matrice Python 3.12 e 3.13 non provata in locale: la controlla la CI.
