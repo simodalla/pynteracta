@@ -24,7 +24,7 @@ il server entra nel pacchetto: locale, su stdio, avviato da `pynteracta mcp serv
 come extra opzionale (`pynteracta[mcp]`), con letture curate e la scrittura dei task dietro un
 flag esplicito (RF-027); lo stesso ADR porta nella libreria il login Google dal browser, con
 rinnovo automatico della sessione (RF-026). Il login Google è realizzato dalla
-[spec 10](10-google-login/spec.md); il server MCP è deciso e da realizzare.
+[spec 10](10-google-login/spec.md); il server MCP dalla [spec 11](11-mcp-server/spec.md).
 La superficie è sincrona. Fino alla versione 0.9.4 era di sola lettura; con
 [ADR 0001](adr/0001-apertura-della-superficie-di-scrittura.md) le scritture (post, post evento e
 commenti, task, anagrafiche admin, upload di allegati) sono entrate nell'ambito e le spec dalla 02
@@ -82,6 +82,13 @@ toccano.
     `publication_timestamp` (epoch in millisecondi, UTC), `None` se il tenant non li manda;
     `posts get` li mostra come `draft` e `publication_ts`. Il tenant di prova li manda.
     *(Spec 09, 2026-10-13.)*
+  - RF-006c. `posts.list_in_community` e `iterate_in_community` accettano
+    `to_manage_standard_tasks` e `to_manage_processes`, inviati come `toManageStandardTasks` e
+    `toManageProcesses` nei filtri della community solo se indicati; in CLI
+    `posts list --to-manage-standard-tasks` e `--to-manage-processes`. *(Spec 11,
+    2026-11-28.)*
+  - RF-006d. `Post.hashtags` restituisce gli hashtag del dettaglio del post come `PostHashtag`
+    (id e nome), una lista vuota se il server non li manda. *(Spec 11, 2026-11-28.)*
 - RF-007. Community: elenco, dettagli singoli e in blocco, definizione dei post (singola e
   multipla).
   - RF-007a. Community per capability di visualizzazione dei post:
@@ -99,7 +106,8 @@ toccano.
     modifica. *(Spec 02, 2026-10-08.)*
 - RF-011. Gruppi: elenco, membri di un gruppo, form di modifica (`get_for_edit`, che espone
   `occ_token`: RF-023a). *(Confermato dal maintainer il 2026-10-10, spec 05.)*
-- RF-012. Hashtag di una community.
+- RF-012. Hashtag di una community. L'endpoint sta sotto `admin/` e risponde `403` a un utente
+  ordinario: non è esposto dal server MCP (RF-027). *(Precisato dalla spec 11, 2026-11-28.)*
 - RF-013. Form di modifica dell'area admin (sola lettura): workspace, catalogo, voce di catalogo,
   credenziali utente (`UserCredentialsForEdit` espone `occ_token`, e `users.get_credentials_for_edit`
   è l'alias di `admin_manage.user_credentials_for_edit`: RF-023a). *(Confermato dal maintainer il
@@ -291,8 +299,8 @@ più `*_raw`, comando CLI, test unit e contract).
 
 Login Google integrato e server MCP, decisi con
 [ADR 0002](adr/0002-server-mcp-locale-e-login-google-integrato.md): il login è realizzato
-dalla [spec 10](10-google-login/spec.md), il server MCP è da realizzare; ogni spec che li
-realizza ne precisa i dettagli e aggiunge i sottorequisiti.
+dalla [spec 10](10-google-login/spec.md), il server MCP dalla [spec 11](11-mcp-server/spec.md);
+ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
 
 - RF-026. Login Google integrato: `pynteracta auth login --google` esegue il flusso OAuth2 per
   applicazioni installate (authorization code con PKCE e redirect su loopback) con un client
@@ -326,21 +334,51 @@ realizza ne precisa i dettagli e aggiunge i sottorequisiti.
   - RF-026f. Funzioni pubbliche di libreria per login, logout e stato su un profilo
     (`pynteracta.google_login`). *(Spec 10, 2026-11-21.)*
   - RF-026g. Extra `pynteracta[google]` (porta `keyring`); senza, il login integrato fallisce
-    nominando l'extra. *(Spec 10, 2026-11-21.)*
+    nominando l'extra. Anche l'extra `pynteracta[mcp]` porta `keyring`. *(Spec 10,
+    2026-11-21; precisato dalla spec 11, 2026-11-28.)*
 - RF-027. Server MCP locale: `pynteracta mcp serve` avvia un server MCP sul solo trasporto
   stdio, distribuito come extra opzionale (`pynteracta[mcp]`). Agisce con l'identità del
   profilo: quella prevista è Google OAuth2 personale; un profilo con service account è
   accettato con un avviso, sullo standard error e nello strumento dell'identità corrente.
   Espone letture curate per intento (identità corrente, community, post, storia, commenti,
-  allegati, cataloghi, hashtag, dettaglio di un task), con output ridotto e paginazione
-  limitata; mai gli endpoint `admin/*` né gli elenchi di utenti e gruppi. Creazione, modifica
-  ed eliminazione dei task sono registrate come strumenti solo con `--enable-task-writes`;
-  nessun'altra scrittura è esposta. Le regole sulle scritture valgono anche qui (RF-025,
-  RNF-009): un esito incerto torna al modello come "esito sconosciuto, non ripetere", un `409`
-  come conflitto, e l'eliminazione è dichiarata distruttiva nelle annotazioni MCP perché sia il
-  client a chiedere conferma. Il server non apre mai il browser: se la sessione Google manca o
-  è revocata, gli strumenti rispondono con un errore che indica di rieseguire il login.
-  *(ADR 0002, 2026-11-20.)*
+  allegati, cataloghi, dettaglio di un task), con output ridotto e paginazione limitata; mai
+  gli endpoint `admin/*` né gli elenchi di utenti e gruppi. Gli hashtag di una community non
+  sono esposti: l'endpoint sta sotto `admin/` e risponde `403` a un utente ordinario (prova del
+  2026-11-21, `bozze/verifiche-adr-0002.md`); gli hashtag di un post arrivano dal suo dettaglio.
+  Creazione, modifica ed eliminazione dei task sono registrate come strumenti solo con
+  `--enable-task-writes`; nessun'altra scrittura è esposta. Le regole sulle scritture valgono
+  anche qui (RF-025, RNF-009): un esito incerto torna al modello come "esito sconosciuto, non
+  ripetere", un `409` come conflitto. L'eliminazione è dichiarata distruttiva nelle annotazioni
+  MCP, ma la conferma della persona la decidono il client e le sue impostazioni dei permessi
+  (Claude Code in modalità `auto` non la chiede): la guida indica come ottenerla. Il server non
+  apre mai il browser: se la sessione Google manca o è revocata, gli strumenti rispondono con
+  un errore che indica di rieseguire il login. *(ADR 0002, 2026-11-20; realizzato dalla
+  spec 11, 2026-11-28.)*
+  - RF-027a. Avvio: `pynteracta mcp serve [--profile] [--enable-task-writes]`, con le opzioni
+    globali della CLI. Senza la libreria MCP, o con profilo inesistente o configurazione non
+    valida, esce con codice `2` e il motivo sullo standard error. L'avvio non fa richieste di
+    rete e non apre il browser. Con un service account scrive un avviso sullo standard error e
+    lo ripete nello strumento dell'identità; con service account e scritture un secondo avviso.
+    Le chiamate verso Interacta sono eseguite una alla volta. *(Spec 11, 2026-11-28.)*
+  - RF-027b. Letture: 12 strumenti (`get_current_identity`, `list_communities`,
+    `get_community`, `get_post_definition`, `search_posts`, `list_global_stream`, `get_post`,
+    `list_post_history`, `list_post_comments`, `list_post_attachments`,
+    `list_catalog_entries`, `get_task`), dichiarati di sola lettura. Risultati ridotti ai campi
+    elencati nella spec, con il link web quando `WebUrls` lo costruisce; persone con id, nome
+    ed email; date-ora in ISO 8601 con l'offset del fuso locale; pagina predefinita 20 e
+    massima 50, con cursore, senza iterazione automatica; allegati solo come metadati. Le
+    descrizioni degli strumenti che restituiscono testo di altri avvertono che è contenuto di
+    terzi, da trattare come dato. *(Spec 11, 2026-11-28.)*
+  - RF-027c. Scritture dei task solo con `--enable-task-writes`, mai da variabile d'ambiente o
+    profilo: `create_task` (titolo, scadenza con fuso e assegnatario obbligatori),
+    `edit_task` come patch con rilettura e token di concorrenza del modello, `delete_task`
+    dichiarato distruttivo. `409` → conflitto senza rilettura; timeout, rete o `5xx` sulla
+    richiesta di scrittura → esito sconosciuto. *(Spec 11, 2026-11-28.)*
+  - RF-027d. Errori come risultati leggibili dal modello: categoria, messaggio, cosa fare,
+    stato HTTP e `request_id`; mai body, URL completi, tracce dello stack o segreti. Dopo un
+    errore il server resta attivo. *(Spec 11, 2026-11-28.)*
+  - RF-027e. Funzione pubblica di libreria `pynteracta.mcp_server.serve()` che avvia il server
+    su stdio con profilo e abilitazione delle scritture. *(Spec 11, 2026-11-28.)*
 
 ## 4. Requisiti non funzionali
 
@@ -406,7 +444,12 @@ Confermato dal maintainer il 2026-10-13. Solo ciò che il codice o la configuraz
     dell'account Google e data del login. *(Spec 10, 2026-11-21.)*
 - RNF-013. Canale stdio riservato al protocollo (ADR 0002, regola non negoziabile): in modalità
   server MCP lo standard output porta solo messaggi MCP; log e diagnostica vanno sullo standard
-  error. *(ADR 0002, 2026-11-20; da realizzare con RF-027.)*
+  error. *(ADR 0002, 2026-11-20; realizzato dalla spec 11, 2026-11-28.)*
+  - RNF-013a. Il comando e la funzione pubblica portano i log sullo standard error prima di
+    qualunque riga; importare la libreria resta senza configurazione del logging (RNF-005). Il
+    server forza nel proprio processo le impostazioni di FastMCP che toccherebbero lo standard
+    output o la rete all'avvio (banner, controllo degli aggiornamenti, telemetria, logging
+    proprio, file `.env`). *(Spec 11, 2026-11-28.)*
 
 ## 5. Integrazioni esterne
 
@@ -443,8 +486,8 @@ spec); riconfermato il 2026-11-21 per il login Google integrato (spec 10).
   applicativi; l'id del client OAuth nel profilo. Il file JSON del client scaricato dalla
   console (`--google-client-file`) è letto una volta e non è copiato né modificato.
 - **Dati passati al client MCP** (ADR 0002, RF-027): ciò che gli strumenti del server leggono
-  dal tenant (contenuti di post, commenti e task, nomi, metadati degli allegati) passa al
-  client MCP e da lì al fornitore del modello. È un trattamento che la libreria non controlla,
+  dal tenant (contenuti di post, commenti e task, nomi ed email delle persone, metadati degli
+  allegati) passa al client MCP e da lì al fornitore del modello. È un trattamento che la libreria non controlla,
   a carico di chi abilita il server; la guida al server lo dichiara.
 - **Dati scritti sul tenant** (dalle spec di scrittura, ADR 0001): anagrafiche di utenti
   (compresi i dati di credenziale), appartenenze ai gruppi, contenuti di post, commenti, task e
@@ -540,3 +583,8 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   con gli endpoint userinfo e revoca e i portachiavi accettati; §6 con l'email dell'account
   nel portachiavi e il file JSON del client; §2 (riga "Utente Google"), §5, §6 e §7
   riconfermati dal maintainer.
+- 2026-11-28: [spec 11](11-mcp-server/spec.md) (server MCP locale su stdio): RF-027 e RNF-013
+  realizzati; nuovi RF-027a…RF-027e, RNF-013a, RF-006c e RF-006d; RF-027 precisato (hashtag di
+  community esclusi perché l'endpoint è sotto `admin/`; la conferma delle scritture dipende dal
+  client), RF-012 e RF-026g precisati; §1 dice il server realizzato; §6 con le email tra i dati
+  passati al client MCP.

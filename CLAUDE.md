@@ -17,7 +17,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Project Is
 
-`pynteracta` is an unofficial Python 3.12+ library and CLI client for the Interacta™ REST API (`external_v2`). The library is synchronous-only (async client deferred, see `ROADMAP.md`). Current scope: service-account and Google OAuth2 auth (static token, or browser sign-in with the session in the system keychain and automatic renewal, spec 10), JWT lifecycle + caching, read access to auth/identity, users, posts, communities, catalogs, attachments, tasks, groups, hashtags and admin forms; the full write surface of [ADR 0001](specs/adr/0001-apertura-della-superficie-di-scrittura.md) (custom and event posts, comments and workflow, tasks, admin users/groups/catalogs/workspace, attachment upload), delivered by specs 02–08. Decided by [ADR 0002](specs/adr/0002-server-mcp-locale-e-login-google-integrato.md) and not yet implemented: a local stdio MCP server (`pynteracta mcp serve`, curated reads, task writes behind a flag). Optional extras: `yaml` and `parquet` for `--export` CLI support, `google` (`keyring`) for the browser sign-in.
+`pynteracta` is an unofficial Python 3.12+ library and CLI client for the Interacta™ REST API (`external_v2`). The library is synchronous-only (async client deferred, see `ROADMAP.md`). Current scope: service-account and Google OAuth2 auth (static token, or browser sign-in with the session in the system keychain and automatic renewal, spec 10), JWT lifecycle + caching, read access to auth/identity, users, posts, communities, catalogs, attachments, tasks, groups, hashtags and admin forms; the full write surface of [ADR 0001](specs/adr/0001-apertura-della-superficie-di-scrittura.md) (custom and event posts, comments and workflow, tasks, admin users/groups/catalogs/workspace, attachment upload), delivered by specs 02–08; the local stdio MCP server of [ADR 0002](specs/adr/0002-server-mcp-locale-e-login-google-integrato.md) (`pynteracta mcp serve`: 12 curated read tools, task create/edit/delete only with `--enable-task-writes`, never the admin area), delivered by spec 11. Optional extras: `yaml` and `parquet` for `--export` CLI support, `google` (`keyring`) for the browser sign-in, `mcp` (`fastmcp` + `keyring`) for the MCP server.
 
 La fonte di verità sui requisiti è [`specs/prd.md`](specs/prd.md).
 
@@ -130,7 +130,9 @@ pre-commit run --all-files       # run all hooks
 | `api/_base.py` | `ResourceClient` base; one sub-client per resource: `auth`, `users`, `posts` (+ `posts_write.py`, `posts_event.py` mixins), `communities`, `catalogs`, `attachments`, `tasks`, `groups`, `hashtags`, `admin_manage` |
 | `api/_utils.py` | `build_paginated_body()` / `build_query_params()` shared helpers; `snake_to_camel()` conversion |
 | `pagination.py` | `PageIterator` — lazy, stops on empty `nextPageToken` |
-| `cli/` | Typer-based CLI; top-level entry point is the only caller of `setup_default_logging()` |
+| `_task_patch.py` | Internal: `task_edit_base()` / `drop_delta_if_plain()`, the read-back base of a task edit, shared by `cli/tasks.py` and the MCP server |
+| `mcp_server/` | Local stdio MCP server (spec 11), extra `mcp`; `serve()` / `build_server()` in `__init__.py`, which never imports fastmcp at module level. `_fastmcp_env.py` forces the `FASTMCP_*` settings before the import; `server.py` resolves the profile without network and holds `ServerContext` (lazy client, one-call-at-a-time lock); `tools_read.py` / `tools_write.py` register the tools; `results.py` reduces DTOs to the returned fields; `errors.py` translates errors (categories, unknown outcome on writes); `inputs.py` checks page size, zoned dates and field filters |
+| `cli/` | Typer-based CLI; the root callback and `mcp_server.serve()` are the only callers of `setup_default_logging()`; `cli/mcp.py` is the thin `mcp serve` command |
 
 ### Key design decisions
 
@@ -190,8 +192,10 @@ Integration test env vars (see `tests/integration/.env.example`): `PYNTERACTA_BA
 
 Python ≥ 3.12; `httpx` (client sincrono), `pydantic` v2 + `pydantic-settings`, `typer` + `rich`
 (CLI), `structlog`, `platformdirs`, `tomlkit`, `PyJWT` + `cryptography`; extra opzionali
-`ruamel.yaml` e `pyarrow`, `keyring` (extra `google`, login Google dal browser). Gestore delle dipendenze `uv`, build `hatchling`, modelli generati con
-`datamodel-code-generator`, test con `pytest` + `respx` + `syrupy`, sito con `mkdocs-material`
+`ruamel.yaml` e `pyarrow`, `keyring` (extra `google`, login Google dal browser), `fastmcp`
+4.2.x con `keyring` (extra `mcp`, server MCP locale). Gestore delle dipendenze `uv`, build `hatchling`, modelli generati con
+`datamodel-code-generator`, test con `pytest` + `respx` + `syrupy` + `pytest-asyncio` (modalità
+`strict`, solo per i test del server MCP), sito con `mkdocs-material`
 (pubblica `docs/` su GitHub Pages: PRD, ADR e spec non vanno lì). I comandi stanno nella
 Configurazione SDD.
 

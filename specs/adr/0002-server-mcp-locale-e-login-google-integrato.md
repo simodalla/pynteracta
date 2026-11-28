@@ -168,3 +168,16 @@ Eseguite il 2026-11-20; passaggi ed esiti sono in
 2. **Sulla console Google**: il client "Desktop" richiede il client secret allo scambio del
    codice (senza: `invalid_request`, "client_secret is missing."), e la risposta contiene il
    refresh token. La decisione 7 resta com'è.
+
+## Note successive
+
+- **2026-11-28, spec 11 (server MCP realizzato).** Il perimetro delle letture della decisione 3 è
+  ridotto: gli hashtag di una community non sono esposti. L'endpoint sta sotto
+  `admin/data/communities/{id}/hashtags`, vietato dalla stessa decisione, e risponde `403` a un
+  utente ordinario membro della community (prova sul tenant del 2026-11-21, in
+  [`../bozze/verifiche-adr-0002.md`](../bozze/verifiche-adr-0002.md)); gli hashtag di un post
+  arrivano dal suo dettaglio. La prova reale in Claude Code ha confermato il limite già
+  dichiarato tra le conseguenze: in modalità dei permessi `auto` il client ha eseguito
+  `delete_task` senza chiedere conferma, nonostante l'annotazione distruttiva. La conferma resta
+  affidata al client, e la guida spiega come ottenerla con una regola `ask`. Nessun ADR nuovo:
+  la decisione non cambia, cambiano il perimetro e la documentazione.

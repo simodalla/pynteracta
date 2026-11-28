@@ -395,7 +395,7 @@ Regole comuni a ogni task con codice:
     riferito senza dettagli per passo.
   - Task chiuso: tutti i passi riusciti in Claude Code, prova riuscita in Claude Desktop.
 
-### [ ] T18 – Chiusura: `CLAUDE.md`, PRD e ADR
+### [x] T18 – Chiusura: `CLAUDE.md`, PRD e ADR
 
 - Criteri: nessuno. Si verifica con la rilettura del maintainer e con la verifica.
 - Dipende da: T16, T17
