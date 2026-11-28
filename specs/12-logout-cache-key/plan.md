@@ -8,7 +8,7 @@ Spec: [spec.md](spec.md)
 `clear_cached_token` sceglie l'identità della voce dal metodo di autenticazione, con la stessa
 condizione con cui `InteractaClient` carica la chiave del service account, e restituisce se ha
 eliminato qualcosa. `FileTokenCache.clear` e `MemoryTokenCache.clear` restituiscono `bool`
-(compatibile con il protocollo `TokenCache`, che dichiara `None`). Il login Google chiama la
+(il protocollo `TokenCache` dichiara `bool | None`, così le cache di terzi che restituiscono `None` restano valide). Il login Google chiama la
 pulizia sul profilo com'era e su quello con `auth_method = "google_oauth2"`. La CLI e
 `GoogleLogoutResult.cache_cleared` usano il valore restituito.
 

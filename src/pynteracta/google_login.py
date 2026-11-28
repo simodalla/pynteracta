@@ -400,7 +400,10 @@ def status(
 
 @dataclass(frozen=True)
 class GoogleLogoutResult:
-    """Esito di :func:`logout`; ``keychain_error`` è il motivo se il portachiavi non è leggibile."""
+    """Esito di :func:`logout`; ``keychain_error`` è il motivo se il portachiavi non è leggibile.
+
+    ``cache_cleared`` è vero solo se un token Interacta in cache è stato eliminato (spec 12).
+    """
 
     profile_name: str
     cache_cleared: bool
@@ -428,13 +431,13 @@ def logout(
     """
     name, profile = _resolve(profile_name, config_file, overrides)
     api_base = _api_base(profile)
-    clear_cached_token(profile, name, api_base)
+    cache_cleared = clear_cached_token(profile, name, api_base)
     try:
         kc = keychain.open_keychain()
     except ConfigurationError as exc:
         return GoogleLogoutResult(
             profile_name=name,
-            cache_cleared=True,
+            cache_cleared=cache_cleared,
             session_removed=False,
             client_secret_removed=False,
             revoked=False,
@@ -467,7 +470,7 @@ def logout(
             secret_removed = True
     return GoogleLogoutResult(
         profile_name=name,
-        cache_cleared=True,
+        cache_cleared=cache_cleared,
         session_removed=had_session,
         client_secret_removed=secret_removed,
         revoked=revoked,

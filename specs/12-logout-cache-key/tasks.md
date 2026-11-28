@@ -21,7 +21,7 @@ sopra.
   2. `clear_cached_token` sceglie l'identità da `auth_method`;
   3. `login()` pulisce anche la voce del profilo dopo il login.
 
-### [ ] T02 – Messaggio veritiero sulla cache al logout
+### [x] T02 – Messaggio veritiero sulla cache al logout
 
 - Criteri: 12-C04
 - Dipende da: T01

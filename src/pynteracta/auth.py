@@ -195,7 +195,9 @@ class TokenCache(Protocol):
 
     def save(self, profile: str, token: CachedToken) -> None: ...
 
-    def clear(self, profile: str) -> None: ...
+    def clear(self, profile: str) -> bool | None:
+        """Elimina la voce; le cache incluse restituiscono ``True`` se c'era (spec 12)."""
+        ...
 
 
 class MemoryTokenCache:
@@ -210,8 +212,9 @@ class MemoryTokenCache:
     def save(self, profile: str, token: CachedToken) -> None:
         self._store[profile] = token
 
-    def clear(self, profile: str) -> None:
-        self._store.pop(profile, None)
+    def clear(self, profile: str) -> bool:
+        """Elimina la voce; ``True`` se c'era (spec 12)."""
+        return self._store.pop(profile, None) is not None
 
 
 def build_cache_key(api_base: str, identity: str) -> str:
@@ -242,7 +245,7 @@ def default_token_cache_dir() -> Path:
     return _xdg_config_dir() / "tokens"
 
 
-def clear_cached_token(profile: Profile, profile_name: str, api_base: str) -> None:
+def clear_cached_token(profile: Profile, profile_name: str, api_base: str) -> bool:
     """Elimina il token Interacta in cache per il profilo (logout e login Google, spec 10).
 
     La chiave deve coincidere con quella del token manager che il client userebbe per il
@@ -251,8 +254,11 @@ def clear_cached_token(profile: Profile, profile_name: str, api_base: str) -> No
     più l'indirizzo dell'API. Un campo ``service_account_key`` rimasto in un profilo
     ``google_oauth2`` non conta (spec 12). Per i profili ``google_oauth2`` elimina anche la
     chiave calcolata prima della spec 10 (10-C41).
+
+    Restituisce ``True`` se ha eliminato almeno un token, così chi chiama non dichiara una
+    pulizia che non c'è stata (spec 12).
     """
-    cache: TokenCache
+    cache: FileTokenCache | MemoryTokenCache
     if profile.token_cache == "memory":
         cache = MemoryTokenCache()
     else:
@@ -263,9 +269,10 @@ def clear_cached_token(profile: Profile, profile_name: str, api_base: str) -> No
     if profile.auth_method == "service_account" and profile.service_account_key is not None:
         with contextlib.suppress(AuthenticationError):
             key_id = str(load_service_account_key(profile.service_account_key).client_id)
-    cache.clear(build_cache_key(api_base, key_id))
+    cleared = cache.clear(build_cache_key(api_base, key_id))
     if profile.auth_method == "google_oauth2":
-        cache.clear(legacy_google_cache_key(profile, profile_name))
+        cleared = cache.clear(legacy_google_cache_key(profile, profile_name)) or cleared
+    return cleared
 
 
 class FileTokenCache:
@@ -333,10 +340,13 @@ class FileTokenCache:
             path.chmod(_FILE_MODE)
             _check_posix_mode(path, _FILE_MODE, label="token cache file")
 
-    def clear(self, profile: str) -> None:
+    def clear(self, profile: str) -> bool:
+        """Elimina il file della voce; ``True`` se c'era (spec 12)."""
         path = self._path_for(profile)
-        if path.exists():
-            path.unlink()
+        if not path.exists():
+            return False
+        path.unlink()
+        return True
 
 
 @runtime_checkable

@@ -259,6 +259,10 @@ the `check` and `authenticated_as` rows, and exits `3` if authentication fails.
 
 Purges the token cache for the current profile and, for a `google_oauth2` profile, removes the
 saved Google session from the system keychain. No network calls; the client secret is kept.
+The cache entry removed is the one the client uses for the profile's `auth_method`, even if the
+profile still carries a `service_account_key` from an earlier setup. "Token cache cleared" is
+printed only when a cached token was actually removed; otherwise a note says there was nothing
+to clear.
 
 ```bash
 pynteracta auth logout

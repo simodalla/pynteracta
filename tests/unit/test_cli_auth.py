@@ -1618,7 +1618,7 @@ class TestAuthLogoutGoogle:
         assert "keychain" in result.output
         assert "pynteracta[google]" in result.output
 
-    # criterio: 10-C27
+    # criterio: 10-C27, 12-C04
     def test_service_account_profile_output_unchanged(
         self, runner: CliRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1633,7 +1633,29 @@ class TestAuthLogoutGoogle:
         )
         result = self._logout(runner, config_file)
         assert result.exit_code == 0
+        # Cache in memoria: nulla persiste tra processi, quindi nulla da eliminare (spec 12).
+        assert result.output == "Note: no cached token for profile 'default', nothing to clear.\n"
+
+    # criterio: 12-C04
+    def test_service_account_profile_with_cached_token(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        config_file = _browser_config(tmp_path, client_id=None)
+        _cache_token(tmp_path, "default")
+        result = self._logout(runner, config_file)
+        assert result.exit_code == 0
         assert result.output == "✓ Token cache cleared for profile 'default'.\n"
+
+    # criterio: 12-C04
+    def test_google_profile_without_cached_token(
+        self, runner: CliRunner, tmp_path: Path, memory_keychain: MemoryKeychain
+    ) -> None:
+        save_session(memory_keychain)
+        result = self._logout(runner, _two_profiles(tmp_path))
+        assert result.exit_code == 0, result.output
+        assert "Token cache cleared" not in result.output
+        assert "Note: no cached token for profile 'default', nothing to clear." in result.output
+        assert "✓ Google session removed for profile 'default'." in result.output
 
 
 # ---------------------------------------------------------------------------
@@ -1819,7 +1841,7 @@ class TestAuthLogoutNothingToDo:
         route = respx.post(google_oauth.REVOKE_URL).mock(return_value=httpx.Response(200))
         result = self._logout(runner, _browser_config(tmp_path, client_id=None), "--revoke")
         assert result.exit_code == 0, result.output
-        assert "✓ Token cache cleared for profile 'default'." in result.output
+        assert "Note: no cached token for profile 'default', nothing to clear." in result.output
         assert "Note: no Google session for profile 'default', nothing to revoke." in result.output
         assert route.call_count == 0
 
@@ -1847,12 +1869,13 @@ class TestAuthLogoutNothingToDo:
             in result.output
         )
 
-    # criterio: 10-C46
+    # criterio: 10-C46, 12-C04
     @respx.mock
     def test_no_note_when_there_is_something_to_do(
         self, runner: CliRunner, tmp_path: Path, memory_keychain: MemoryKeychain
     ) -> None:
         save_session(memory_keychain)
+        _cache_token(tmp_path, "default")
         respx.post(google_oauth.REVOKE_URL).mock(return_value=httpx.Response(200))
         result = self._logout(runner, _two_profiles(tmp_path), "--revoke", "--forget-client-secret")
         assert result.exit_code == 0, result.output
@@ -1860,12 +1883,13 @@ class TestAuthLogoutNothingToDo:
         assert "✓ Client secret removed." in result.output
         assert "Note:" not in result.output
 
-    # criterio: 10-C46
+    # criterio: 10-C46, 12-C04
     @pytest.mark.parametrize("google", [True, False], ids=["google", "service_account"])
     def test_no_note_without_flags(
         self, runner: CliRunner, tmp_path: Path, memory_keychain: MemoryKeychain, google: bool
     ) -> None:
         config_file = _two_profiles(tmp_path) if google else _browser_config(tmp_path)
+        _cache_token(tmp_path, "default")
         result = self._logout(runner, config_file)
         assert result.exit_code == 0, result.output
         assert "Note:" not in result.output

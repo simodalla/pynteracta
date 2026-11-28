@@ -661,6 +661,13 @@ class TestStatus:
 
 
 class TestLogout:
+    # criterio: 12-C04
+    def test_cache_cleared_false_without_cached_token(
+        self, tmp_path: Path, memory_keychain: MemoryKeychain
+    ) -> None:
+        result = google_login.logout(config_file=_google_config(tmp_path))
+        assert result.cache_cleared is False
+
     # criterio: 12-C01
     def test_leftover_sa_key_clears_profile_entry(
         self, tmp_path: Path, memory_keychain: MemoryKeychain
@@ -733,11 +740,12 @@ class TestLogout:
             google_login.logout(config_file=_google_config(tmp_path), revoke=True)
         assert entry not in memory_keychain.entries
 
-    # criterio: 10-C25, 10-C27
+    # criterio: 10-C25, 10-C27, 12-C04
     def test_without_keychain_clears_cache_and_reports(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setitem(sys.modules, "keyring", None)
+        _save_cached_token(tmp_path, "default")
         result = google_login.logout(config_file=_google_config(tmp_path))
         assert result.cache_cleared is True
         assert result.session_removed is False
