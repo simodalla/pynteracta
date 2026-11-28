@@ -1,6 +1,19 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.17.1] - 2026-11-28
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.17.0
+- Spec 13, messaggio sulla cache con revoca fallita
+- Verifica 13, messaggio sulla cache con revoca fallita
+- Release v0.17.1, riga di ROADMAP a shipped
+
+### Fixes
+
+- **cli**: Auth logout dice il vero sulla cache anche con revoca fallita (13-T01)
+
 ## [0.17.0] - 2026-11-28
 
 ### Build
