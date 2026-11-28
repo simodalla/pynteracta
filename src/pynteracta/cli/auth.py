@@ -579,8 +579,9 @@ def logout(
         api_base = build_api_base(
             str(profile_obj.base_url), profile_obj.base_path, profile_obj.api_version
         )
-        clear_cached_token(profile_obj, profile_name, api_base)
-        console.print(f"[green]✓[/green] Token cache cleared for profile '{profile_name}'.")
+        _print_cache_cleared(
+            console, profile_name, clear_cached_token(profile_obj, profile_name, api_base)
+        )
         # Il logout del service account non agisce su sessioni né secret Google (10-C46).
         _print_nothing_to_do(
             console, profile_name, nothing_to_revoke=revoke, nothing_to_forget=forget_client_secret
@@ -603,7 +604,7 @@ def logout(
             "(revocation failed)."
         )
         raise handle_error(exc, console=console) from exc
-    console.print(f"[green]✓[/green] Token cache cleared for profile '{profile_name}'.")
+    _print_cache_cleared(console, profile_name, result.cache_cleared)
     if result.keychain_error is not None:
         console.print(
             "Note: system keychain not readable, no Google session removed. "
@@ -623,6 +624,14 @@ def logout(
             nothing_to_forget=forget_client_secret and not result.client_secret_removed,
         )
     raise typer.Exit(EXIT_SUCCESS)
+
+
+def _print_cache_cleared(console: Console, profile_name: str, cleared: bool) -> None:
+    """Dice se il logout ha eliminato un token in cache, senza dichiarare pulizie mancate."""
+    if cleared:
+        console.print(f"[green]✓[/green] Token cache cleared for profile '{profile_name}'.")
+    else:
+        console.print(f"Note: no cached token for profile '{profile_name}', nothing to clear.")
 
 
 def _print_nothing_to_do(

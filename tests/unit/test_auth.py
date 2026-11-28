@@ -28,6 +28,7 @@ from pynteracta.auth import (
     TokenProvider,
     _decode_token_expiry,
     build_cache_key,
+    clear_cached_token,
     legacy_google_cache_key,
     load_service_account_key,
 )
@@ -606,3 +607,53 @@ class TestFileTokenCacheTenantAssertion:
     def test_no_api_base_configured_means_no_checking(self, tmp_path: Path) -> None:
         FileTokenCache(tmp_path, api_base=_BASE).save("k", _token())
         assert FileTokenCache(tmp_path).load("k") is not None
+
+
+class TestClearCachedToken:
+    """La voce eliminata è quella del token manager che il client userebbe (spec 12)."""
+
+    def _profile(self, tmp_path: Path, **fields: Any) -> Profile:
+        return Profile(
+            base_url="https://api.example.com",  # type: ignore[arg-type]
+            token_cache_dir=tmp_path,
+            **fields,
+        )
+
+    # criterio: 12-C01
+    def test_google_profile_with_leftover_sa_key_clears_profile_entry(self, tmp_path: Path) -> None:
+        profile = self._profile(
+            tmp_path, auth_method="google_oauth2", service_account_key=_SA_KEY_PATH
+        )
+        cache = FileTokenCache(tmp_path, api_base=_BASE)
+        cache.save(build_cache_key(_BASE, "default"), _token())
+        clear_cached_token(profile, "default", _BASE)
+        assert list(tmp_path.glob("*.token.json")) == []
+
+    # criterio: 12-C02
+    def test_service_account_profile_clears_client_id_entry(self, tmp_path: Path) -> None:
+        profile = self._profile(tmp_path, service_account_key=_SA_KEY_PATH)
+        cache = FileTokenCache(tmp_path, api_base=_BASE)
+        client_id = str(load_service_account_key(_SA_KEY_PATH).client_id)
+        cache.save(build_cache_key(_BASE, client_id), _token())
+        clear_cached_token(profile, "default", _BASE)
+        assert list(tmp_path.glob("*.token.json")) == []
+
+    # criterio: 12-C04
+    def test_reports_whether_a_token_was_removed(self, tmp_path: Path) -> None:
+        profile = self._profile(tmp_path, auth_method="google_oauth2")
+        assert clear_cached_token(profile, "default", _BASE) is False
+        FileTokenCache(tmp_path, api_base=_BASE).save(build_cache_key(_BASE, "default"), _token())
+        assert clear_cached_token(profile, "default", _BASE) is True
+
+    # criterio: 12-C04
+    def test_legacy_entry_alone_counts_as_removed(self, tmp_path: Path) -> None:
+        profile = self._profile(tmp_path, auth_method="google_oauth2")
+        cache = FileTokenCache(tmp_path, api_base=_BASE)
+        cache.save(legacy_google_cache_key(profile, "default"), _token())
+        assert clear_cached_token(profile, "default", _BASE) is True
+        assert list(tmp_path.glob("*.token.json")) == []
+
+    # criterio: 12-C04
+    def test_memory_cache_reports_nothing_removed(self) -> None:
+        profile = Profile(base_url="https://api.example.com", token_cache="memory")  # type: ignore[arg-type]
+        assert clear_cached_token(profile, "default", _BASE) is False

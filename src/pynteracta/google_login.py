@@ -329,7 +329,10 @@ def login(  # noqa: PLR0913
         _restore(kc, entry, previous_session)
         _restore(kc, secret_name, stored_secret)
         raise
+    # Il login cambia identità: via il token del metodo di prima e quello che il client userà
+    # da ora, cioè la voce Google col nome del profilo (spec 12).
     clear_cached_token(profile, name, api_base)
+    clear_cached_token(profile.model_copy(update={"auth_method": "google_oauth2"}), name, api_base)
     _log.info("google.login_ok", session=entry)
     return GoogleLoginResult(
         profile_name=name,
@@ -397,7 +400,10 @@ def status(
 
 @dataclass(frozen=True)
 class GoogleLogoutResult:
-    """Esito di :func:`logout`; ``keychain_error`` è il motivo se il portachiavi non è leggibile."""
+    """Esito di :func:`logout`; ``keychain_error`` è il motivo se il portachiavi non è leggibile.
+
+    ``cache_cleared`` è vero solo se un token Interacta in cache è stato eliminato (spec 12).
+    """
 
     profile_name: str
     cache_cleared: bool
@@ -425,13 +431,13 @@ def logout(
     """
     name, profile = _resolve(profile_name, config_file, overrides)
     api_base = _api_base(profile)
-    clear_cached_token(profile, name, api_base)
+    cache_cleared = clear_cached_token(profile, name, api_base)
     try:
         kc = keychain.open_keychain()
     except ConfigurationError as exc:
         return GoogleLogoutResult(
             profile_name=name,
-            cache_cleared=True,
+            cache_cleared=cache_cleared,
             session_removed=False,
             client_secret_removed=False,
             revoked=False,
@@ -464,7 +470,7 @@ def logout(
             secret_removed = True
     return GoogleLogoutResult(
         profile_name=name,
-        cache_cleared=True,
+        cache_cleared=cache_cleared,
         session_removed=had_session,
         client_secret_removed=secret_removed,
         revoked=revoked,
