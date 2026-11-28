@@ -31,7 +31,7 @@ sopra.
   2. `clear` delle cache e `clear_cached_token` restituiscono `bool`;
   3. CLI e `GoogleLogoutResult` usano il valore; test di 10-C27/10-C46 aggiornati.
 
-### [ ] T03 – Chiusura
+### [x] T03 – Chiusura
 
 - Criteri: tutti
 - Dipende da: T02
