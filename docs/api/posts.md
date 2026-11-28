@@ -8,9 +8,18 @@ the answer to the invitation (see [Event posts](#event-posts)).
 
 `client.posts.get(post_id)` returns a `Post` with `id`, `community_id`, `title`,
 `description_plain_text`, `creation_timestamp`, `last_modify_timestamp`, `comments_count`,
-`likes_count`, `draft` (`True` for a draft, `False` once published) and
-`publication_timestamp` (publication time, epoch milliseconds, UTC). Fields the tenant does not
-send are `None`; everything else is on `.raw`.
+`likes_count`, `draft` (`True` for a draft, `False` once published),
+`publication_timestamp` (publication time, epoch milliseconds, UTC) and `hashtags`, the hashtags
+of the post as a list of `PostHashtag` (`id`, `name`; empty when the tenant sends none). Fields
+the tenant does not send are `None`; everything else is on `.raw`.
+
+## Listing the posts of a community
+
+`client.posts.list_in_community(community_id, ...)` and `iterate_in_community(...)` take the
+filters described in [Filtering and sorting posts](../guides/filtering-posts.md). Among the
+personal filters, `to_manage_standard_tasks=True` keeps only the posts with standard tasks the
+current identity has to manage and `to_manage_processes=True` only those with workflow
+transitions it has to perform; like the other filters they are sent only when given.
 
 ## Writing posts
 

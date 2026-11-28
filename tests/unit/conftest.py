@@ -3,7 +3,11 @@
 
 from __future__ import annotations
 
+import logging
+import os
 import sys
+import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import keyring
@@ -55,6 +59,47 @@ def _no_system_keychain(monkeypatch: pytest.MonkeyPatch) -> None:
     senza portachiavi. I test che servono un portachiavi usano ``memory_keychain``.
     """
     monkeypatch.setattr(keyring, "get_keyring", fail.Keyring)
+
+
+@pytest.fixture(autouse=True)
+def _restore_fastmcp_env() -> Iterator[None]:
+    """Ripristina le variabili ``FASTMCP_*`` che il server MCP forza nel processo (spec 11)."""
+    saved = {key: value for key, value in os.environ.items() if key.startswith("FASTMCP_")}
+    yield
+    for key in [key for key in os.environ if key.startswith("FASTMCP_")]:
+        del os.environ[key]
+    os.environ.update(saved)
+
+
+@pytest.fixture
+def tz_rome(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Fuso locale ``Europe/Rome`` per i test che controllano le date in uscita (spec 11)."""
+    monkeypatch.setenv("TZ", "Europe/Rome")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+@pytest.fixture
+def clean_logging() -> Iterator[None]:
+    """Ripristina i logger che ``mcp_server.serve()`` configura (pynteracta e terze parti)."""
+    names = ("pynteracta", "pynteracta.audit", "fastmcp", "mcp", "httpx2")
+    saved = {
+        name: (lg.level, lg.propagate, list(lg.handlers))
+        for name in names
+        for lg in [logging.getLogger(name)]
+    }
+    yield
+    for name, (level, propagate, handlers) in saved.items():
+        lg = logging.getLogger(name)
+        for handler in list(lg.handlers):
+            if handler not in handlers:
+                lg.removeHandler(handler)
+                handler.close()
+        lg.handlers[:] = handlers
+        lg.setLevel(level)
+        lg.propagate = propagate
 
 
 @pytest.fixture

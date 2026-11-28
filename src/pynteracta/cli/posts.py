@@ -245,6 +245,20 @@ def posts_list(  # noqa: PLR0913
         bool | None,
         typer.Option("--to-manage/--no-to-manage", help="Only posts with pending actions."),
     ] = None,
+    to_manage_standard_tasks: Annotated[
+        bool | None,
+        typer.Option(
+            "--to-manage-standard-tasks/--no-to-manage-standard-tasks",
+            help="Only posts with standard tasks I have to manage.",
+        ),
+    ] = None,
+    to_manage_processes: Annotated[
+        bool | None,
+        typer.Option(
+            "--to-manage-processes/--no-to-manage-processes",
+            help="Only posts with workflow transitions I have to perform.",
+        ),
+    ] = None,
     only_pinned: Annotated[
         bool | None,
         typer.Option("--only-pinned/--no-only-pinned", help="Only pinned posts."),
@@ -406,6 +420,8 @@ def posts_list(  # noqa: PLR0913
                 creation_timestamp_to=created_to,
                 followed_by_me=followed_by_me,
                 to_manage=to_manage,
+                to_manage_standard_tasks=to_manage_standard_tasks,
+                to_manage_processes=to_manage_processes,
                 only_pinned=only_pinned,
                 description=description,
                 created_by_group_ids=created_by_group or None,

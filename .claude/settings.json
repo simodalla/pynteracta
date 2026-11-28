@@ -1,4 +1,11 @@
 {
+  "permissions": {
+    "ask": [
+      "mcp__interacta__delete_task",
+      "mcp__interacta__create_task",
+      "mcp__interacta__edit_task"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {

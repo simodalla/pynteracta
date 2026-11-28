@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pynteracta.models.generated import external_v2 as generated
 
 # Re-exported for use by the posts API layer.
@@ -11,6 +13,35 @@ ListCommunityPostsRequestDTO = generated.ListCommunityPostsRequestDTO
 ListPostCommentsRequestDTO = generated.ListPostCommentsRequestDTO
 ListPostHistoryEventsRequestDTO = generated.ListPostHistoryEventsRequestDTO
 CheckVisibilityRequestDTO = generated.CheckVisibilityRequestDTO
+
+
+class PostHashtag:
+    """Hashtag di un post, così come lo restituisce il dettaglio (``HashtagDTO``).
+
+    Attributes:
+        raw: Il dict dell'hashtag ricevuto dal server; da qui si leggono i campi non esposti
+            (``externalId``, ``deleted``).
+    """
+
+    def __init__(self, raw: dict[str, Any]) -> None:
+        self.raw = raw
+
+    @property
+    def id(self) -> int | None:
+        """Identificativo dell'hashtag."""
+        value = self.raw.get("id")
+        return value if isinstance(value, int) else None
+
+    @property
+    def name(self) -> str | None:
+        """Nome dell'hashtag, senza il cancelletto."""
+        value = self.raw.get("name")
+        return value if isinstance(value, str) else None
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> PostHashtag:
+        """Costruisce l'hashtag dal dict della risposta."""
+        return cls(data)
 
 
 class Post:
@@ -67,6 +98,16 @@ class Post:
     def comments_count(self) -> int | None:
         """Number of comments on this post."""
         return self.raw.commentsCount
+
+    @property
+    def hashtags(self) -> list[PostHashtag]:
+        """Hashtag del post (id e nome); lista vuota se il server non li manda."""
+        result: list[PostHashtag] = []
+        for item in self.raw.hashtags or []:
+            root = item.root if hasattr(item, "root") else item
+            if isinstance(root, dict):
+                result.append(PostHashtag.from_dict(root))
+        return result
 
     @property
     def likes_count(self) -> int | None:

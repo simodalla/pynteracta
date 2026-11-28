@@ -1,0 +1,337 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Riduzione dei dati di Interacta ai campi che gli strumenti restituiscono (RF-027b).
+
+Funzioni pure, senza rete e senza log: ricevono façade o DTO della libreria e restituiscono
+``dict`` serializzabili con chiavi ``snake_case``. Le persone compaiono con id, nome ed email, le
+date-ora in ISO 8601 con l'offset del fuso locale, i link web sono quelli di ``WebUrls``. Ciò
+che non è elencato qui non raggiunge il client MCP.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any
+
+from pydantic import BaseModel
+
+from pynteracta.models.facade.auth import CurrentUserResponse
+from pynteracta.models.facade.communities import (
+    Community,
+    FieldType,
+    PostDefinition,
+    PostFieldDefinition,
+)
+from pynteracta.models.facade.posts import Post
+from pynteracta.models.facade.tasks import Task, TaskWriteResult
+from pynteracta.urls import WebUrls
+
+
+def plain(value: Any) -> Any:
+    """Un modello pydantic (anche ``RootModel``) come dati semplici; il resto com'è."""
+    if isinstance(value, BaseModel):
+        return value.model_dump(mode="python")
+    return value
+
+
+def as_dict(value: Any) -> dict[str, Any]:
+    """Il valore come ``dict``; un valore assente o di altro tipo diventa un ``dict`` vuoto."""
+    data = plain(value)
+    return data if isinstance(data, dict) else {}
+
+
+def as_list(value: Any) -> list[Any]:
+    """Il valore come lista; un valore assente o di altro tipo diventa una lista vuota."""
+    data = plain(value)
+    return data if isinstance(data, list) else []
+
+
+def local_iso(value: Any) -> str | None:
+    """Una data-ora in ISO 8601 con l'offset del fuso locale della macchina.
+
+    Accetta l'epoch in millisecondi, una stringa ISO 8601 con offset, o la data con fuso di
+    Interacta (``{"zonedDatetime": ...}``). Un valore assente o non interpretabile dà ``None``.
+    """
+    value = plain(value)
+    if isinstance(value, dict):
+        value = value.get("zonedDatetime")
+    moment: datetime | None = None
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        moment = datetime.fromtimestamp(value / 1000, tz=UTC)
+    elif isinstance(value, str):
+        try:
+            moment = datetime.fromisoformat(value)
+        except ValueError:
+            return None
+    if moment is None or moment.tzinfo is None:
+        return None
+    return moment.astimezone().isoformat(timespec="seconds")
+
+
+def person(value: Any) -> dict[str, Any] | None:
+    """Una persona come id, nome ed email; ``None`` se manca."""
+    data = as_dict(value)
+    if not data:
+        return None
+    name = data.get("caption") or " ".join(
+        part for part in (data.get("firstName"), data.get("lastName")) if part
+    )
+    return {"id": data.get("id"), "name": name or None, "email": data.get("contactEmail")}
+
+
+def identity(  # noqa: PLR0913
+    me: CurrentUserResponse,
+    *,
+    identity_type: str,
+    profile_name: str,
+    tenant: str,
+    task_writes_enabled: bool,
+    warnings: tuple[str, ...],
+) -> dict[str, Any]:
+    """L'identità corrente, con il profilo, il tenant e gli avvisi dell'avvio."""
+    return {
+        "user": person(me.raw.userData),
+        "identity_type": identity_type,
+        "profile": profile_name,
+        "tenant": tenant,
+        "task_writes_enabled": task_writes_enabled,
+        "warnings": list(warnings),
+    }
+
+
+def _community_url(community_id: Any, web_urls: WebUrls) -> str | None:
+    return web_urls.community(community_id) if isinstance(community_id, int) else None
+
+
+def community_summary(item: Community, web_urls: WebUrls) -> dict[str, Any]:
+    """Una community in elenco: id, nome e link web."""
+    return {"id": item.id, "name": item.name, "web_url": _community_url(item.id, web_urls)}
+
+
+def community_detail(item: Community, web_urls: WebUrls) -> dict[str, Any]:
+    """Il dettaglio di una community: id, nome, descrizione, conteggi e link web."""
+    return {
+        "id": item.id,
+        "name": item.name,
+        "description": item.description,
+        "members_count": as_dict(item.raw).get("membersCount"),
+        "web_url": _community_url(item.id, web_urls),
+    }
+
+
+def _catalog_id(field: PostFieldDefinition) -> int | None:
+    """L'id del catalogo di un campo a catalogo (chiave ``catalog_id`` dei metadati)."""
+    value = (field.metadata or {}).get("catalog_id")
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _field_type(field: PostFieldDefinition) -> str | None:
+    kind = field.type
+    if isinstance(kind, FieldType):
+        return kind.name
+    return str(field.type_raw) if field.type_raw is not None else None
+
+
+def post_definition(definition: PostDefinition) -> dict[str, Any]:
+    """La definizione dei post di una community: campi custom e stati del workflow."""
+    workflow = as_dict(definition.raw.workflowDefinition)
+    return {
+        "community_id": definition.community_id,
+        "fields": [
+            {
+                "id": field.id,
+                "label": field.label,
+                "type": _field_type(field),
+                "required": field.required,
+                "catalog_id": _catalog_id(field),
+            }
+            for field in definition.field_definitions
+        ],
+        "workflow_states": [
+            {"id": state.get("id"), "name": state.get("name")}
+            for state in workflow.get("states") or []
+            if isinstance(state, dict)
+        ],
+    }
+
+
+def page(items: list[dict[str, Any]], next_page_token: str | None) -> dict[str, Any]:
+    """Una pagina di elenco: gli elementi e il cursore della pagina successiva, se c'è."""
+    return {"items": items, "next_cursor": next_page_token or None}
+
+
+def _post_url(post_id: Any, web_urls: WebUrls) -> str | None:
+    return web_urls.post(post_id) if isinstance(post_id, int) else None
+
+
+def _workflow_state(value: Any) -> dict[str, Any] | None:
+    state = as_dict(value)
+    return {"id": state.get("id"), "name": state.get("name")} if state else None
+
+
+def post_summary(item: Any, web_urls: WebUrls) -> dict[str, Any]:
+    """Un post in elenco (ricerca o stream): i campi per sceglierlo, senza il testo."""
+    data = as_dict(item)
+    return {
+        "id": data.get("id"),
+        "community_id": data.get("communityId"),
+        "title": data.get("title"),
+        "author": person(data.get("creatorUser")),
+        "created_at": local_iso(data.get("creationTimestamp")),
+        "modified_at": local_iso(data.get("lastModifyTimestamp")),
+        "workflow_state": _workflow_state(data.get("currentWorkflowState")),
+        "comments_count": data.get("commentsCount"),
+        "tasks_count": data.get("tasksCount"),
+        "attachments_count": data.get("attachmentsCount"),
+        "web_url": _post_url(data.get("id"), web_urls),
+    }
+
+
+def _custom_value(value: Any) -> Any:
+    """Il valore di un campo custom, ridotto: persone, voci con etichetta, niente link."""
+    if isinstance(value, list):
+        return [_custom_value(item) for item in value]
+    if isinstance(value, dict):
+        if "contactEmail" in value or "caption" in value:
+            return person(value)
+        if "label" in value:
+            return {"id": value.get("id"), "label": value.get("label")}
+        return {
+            key: _custom_value(item) for key, item in value.items() if "link" not in key.lower()
+        }
+    return value
+
+
+def custom_fields(custom_data: Any, definition: PostDefinition | None) -> list[dict[str, Any]]:
+    """I valori dei campi custom di un post, ciascuno con l'etichetta del campo."""
+    labels = {
+        field.id: field.label for field in (definition.field_definitions if definition else [])
+    }
+    fields: list[dict[str, Any]] = []
+    for key, value in as_dict(custom_data).items():
+        field_id: Any = int(key) if str(key).isdigit() else key
+        fields.append(
+            {"field_id": field_id, "label": labels.get(field_id), "value": _custom_value(value)}
+        )
+    return fields
+
+
+def post_detail(post: Post, definition: PostDefinition | None, web_urls: WebUrls) -> dict[str, Any]:
+    """Il dettaglio di un post, con i campi custom etichettati e gli hashtag."""
+    data = as_dict(post.raw)
+    return {
+        "id": post.id,
+        "title": post.title,
+        "description": post.description_plain_text,
+        "community_id": post.community_id,
+        "author": person(data.get("creatorUser")),
+        "created_at": local_iso(post.creation_timestamp),
+        "modified_at": local_iso(post.last_modify_timestamp),
+        "draft": post.draft,
+        "workflow_state": _workflow_state(data.get("currentWorkflowState")),
+        "custom_fields": custom_fields(data.get("customData"), definition),
+        "hashtags": [{"id": tag.id, "name": tag.name} for tag in post.hashtags],
+        "tasks_count": data.get("tasksCount"),
+        "attachments_count": data.get("attachmentsCount"),
+        "web_url": _post_url(post.id, web_urls),
+    }
+
+
+def _raw(item: Any) -> dict[str, Any]:
+    """I dati di una façade (il suo ``.raw``) o di un DTO, come ``dict``."""
+    return as_dict(getattr(item, "raw", item))
+
+
+def history_event(item: Any) -> dict[str, Any]:
+    """Un evento della storia di un post; per gli eventi sui task, id e titolo dei task."""
+    data = _raw(item)
+    return {
+        "id": data.get("id"),
+        "type": data.get("typeDescription"),
+        "type_id": data.get("typeId"),
+        "date": local_iso(data.get("timestamp")),
+        "author": person(data.get("authorUser")),
+        "target_user": person(data.get("targetUser")),
+        "tasks": [
+            {"id": task.get("id"), "title": task.get("title")}
+            for task in data.get("tasks") or []
+            if isinstance(task, dict)
+        ],
+    }
+
+
+def comment(item: Any) -> dict[str, Any]:
+    """Un commento: id, autore, data e testo semplice."""
+    data = _raw(item)
+    return {
+        "id": data.get("id"),
+        "author": person(data.get("creatorUser")),
+        "date": local_iso(data.get("creationTimestamp")),
+        "text": data.get("commentPlainText"),
+    }
+
+
+def attachment(item: Any) -> dict[str, Any]:
+    """Un allegato, solo metadati: nessun link di contenuto, di download o di anteprima."""
+    data = _raw(item)
+    return {
+        "id": data.get("id"),
+        "name": data.get("name"),
+        "mime_type": data.get("contentMimeType"),
+        "size": data.get("size"),
+        "date": local_iso(data.get("creationTimestamp")),
+        "author": person(data.get("creatorUser")),
+        "task_id": data.get("taskId"),
+    }
+
+
+def catalog_entry(item: Any) -> dict[str, Any]:
+    """Una voce di catalogo: id, etichetta e id esterno."""
+    data = _raw(item)
+    return {
+        "id": data.get("id"),
+        "label": data.get("label"),
+        "external_id": data.get("externalId"),
+    }
+
+
+def _group(value: Any) -> dict[str, Any] | None:
+    data = as_dict(value)
+    return {"id": data.get("id"), "name": data.get("name")} if data else None
+
+
+def task_write(
+    result: TaskWriteResult, web_urls: WebUrls, *, post_id: int | None = None
+) -> dict[str, Any]:
+    """L'esito di ``create_task`` o ``edit_task``: id, token successivo, titolo e link al post."""
+    written = as_dict(result.task)
+    return {
+        "task_id": result.task_id,
+        "occ_token": result.next_occ_token,
+        "title": written.get("title"),
+        "post_web_url": _post_url(written.get("postId") or post_id, web_urls),
+    }
+
+
+def task(item: Task, web_urls: WebUrls) -> dict[str, Any]:
+    """Il dettaglio di un task, con il link al suo post e il token di concorrenza."""
+    return {
+        "id": item.id,
+        "title": item.title,
+        "description": item.description_plain_text,
+        "state": item.state,
+        "expiration": local_iso(item.expiration),
+        "priority": item.priority,
+        "assignee_user": person(item.assignee_user),
+        "assignee_group": _group(item.assignee_group),
+        "watchers": [
+            user for user in (person(value) for value in item.watcher_users or []) if user
+        ],
+        "post_id": item.post_id,
+        "post_web_url": _post_url(item.post_id, web_urls),
+        "occ_token": item.occ_token,
+    }

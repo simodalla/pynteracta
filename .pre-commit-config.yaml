@@ -40,6 +40,9 @@ repos:
           - typer
           - rich
           - ruamel.yaml
+          # Il server MCP (spec 11) importa fastmcp, che è tipato: senza, mypy non vede i
+          # decoratori degli strumenti. Stesso intervallo dell'extra ``mcp``.
+          - fastmcp>=4.2.4,<4.3
 
   - repo: https://github.com/compilerla/conventional-pre-commit
     rev: v4.5.0

@@ -10,6 +10,7 @@ from pynteracta.models.facade.posts import (
     GlobalPostStream,
     Post,
     PostCapabilities,
+    PostHashtag,
     PostHistoryEventList,
     VisibilityResult,
 )
@@ -134,3 +135,25 @@ class TestPostDraftAndPublication:
         post = Post.from_dict({"id": _POST_ID})
         assert post.draft is None
         assert post.publication_timestamp is None
+
+
+class TestPostHashtags:
+    # criterio: 11-C36
+    def test_hashtags_expose_id_and_name(self) -> None:
+        post = Post.from_dict(
+            {
+                "id": _POST_ID,
+                "hashtags": [
+                    {"id": 11, "name": "bilancio", "externalId": "x", "deleted": False},
+                    {"id": 12, "name": "urgente"},
+                ],
+            }
+        )
+        assert [(h.id, h.name) for h in post.hashtags] == [(11, "bilancio"), (12, "urgente")]
+        assert all(isinstance(h, PostHashtag) for h in post.hashtags)
+        assert post.hashtags[0].raw["externalId"] == "x"
+
+    # criterio: 11-C36
+    def test_hashtags_empty_when_absent_or_empty(self) -> None:
+        assert Post.from_dict({"id": _POST_ID}).hashtags == []
+        assert Post.from_dict(load("get_post_detail_response.json")).hashtags == []

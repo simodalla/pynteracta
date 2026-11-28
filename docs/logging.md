@@ -98,6 +98,19 @@ audit.redaction_disabled: --audit-raw is active — raw tokens and sensitive dat
 
 ---
 
+## Logs in MCP server mode
+
+`pynteracta mcp serve` and `pynteracta.mcp_server.serve()` reserve standard output for the MCP
+protocol: application logs, the audit log on console and every warning go to **standard error**,
+from the first line and at every log level. `serve()` configures this by itself when it is
+called; importing the library still configures nothing.
+
+The audit log is the recommended trace of what a model did through the server: enable it on the
+profile or with `--audit-log-file` before `mcp serve`. See the
+[Local MCP server](guides/mcp-server.md) guide.
+
+---
+
 ## Using the audit logger from library code
 
 When you call `setup_default_logging(audit=True, ...)`, the dedicated `pynteracta.audit` logger is wired up independently of the main `pynteracta` logger.  Audit events (`audit.request`, `audit.response`) are emitted at `DEBUG` level and do not propagate to the root `pynteracta` logger (no double-printing).

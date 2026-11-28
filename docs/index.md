@@ -36,6 +36,10 @@ that grows one resource group at a time; the current version and its contents ar
 - **Attachment upload** — `client.attachments.upload()` sends a file to the tenant's storage
   and returns a reference that post, comment and task writes accept; in the CLI `--attach` on
   the write commands, `attachments upload` and `posts edit-attachments`.
+- **Local MCP server** — `pynteracta mcp serve` (with the `pynteracta[mcp]` extra) lets an MCP
+  client such as Claude Desktop or Claude Code search and read posts, communities and catalogs
+  with your own permissions and, only with `--enable-task-writes`, create, edit and delete
+  tasks. It runs on your machine over stdio; see the [guide](guides/mcp-server.md).
 - **Filtering & sorting** — curated kwargs and CLI flags for posts and users, custom-field and
   workflow screen-field filters, a label-based filter builder, opt-in validation against the
   community post-definition.
@@ -49,6 +53,7 @@ that grows one resource group at a time; the current version and its contents ar
 
 ## What's out of scope for now
 
+- A remote (HTTP) MCP server, MCP writes other than tasks, and the admin area through MCP.
 - Async client, alternate auth methods (Microsoft OAuth2, username/password), automatic
   retry/backoff — tracked under *Deferred / future* in the roadmap, no target version.
 - Strict-semver 1.0.
@@ -58,7 +63,8 @@ that grows one resource group at a time; the current version and its contents ar
 - [Quickstart](quickstart.md) — up and running in 5 minutes.
 - [CLI Reference](cli.md) — all commands, flags and exit codes.
 - Guides — [Filtering and sorting posts](guides/filtering-posts.md),
-  [Filtering and sorting users](guides/filtering-users.md).
+  [Filtering and sorting users](guides/filtering-users.md),
+  [Local MCP server](guides/mcp-server.md).
 - [Authentication](authentication.md), [Configuration](configuration.md),
   [Audit Logging](logging.md), [URL Construction](urls.md).
 - [API Reference](api/client.md) — auto-rendered module docs, one page per resource.

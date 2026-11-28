@@ -600,6 +600,7 @@ pynteracta posts list --community 79 \
 # Personal and pinned filters
 pynteracta posts list --community 79 --followed-by-me --only-pinned
 pynteracta posts list --community 79 --to-manage --mentioned
+pynteracta posts list --community 79 --to-manage-standard-tasks --to-manage-processes
 
 # Description, creator group, modification date range, visibility
 pynteracta posts list --community 79 --description "budget" --visibility 1
@@ -651,6 +652,8 @@ Valid `--order-by` values: `postCustomId`, `postTitle`, `postCreatorUser`,
 | `--created-to TEXT` | Creation date upper bound. |
 | `--followed-by-me / --no-followed-by-me` | Only posts followed by the current user. |
 | `--to-manage / --no-to-manage` | Only posts the current user needs to manage. |
+| `--to-manage-standard-tasks / --no-to-manage-standard-tasks` | Only posts with standard tasks the current user has to manage. |
+| `--to-manage-processes / --no-to-manage-processes` | Only posts with workflow transitions the current user has to perform. |
 | `--only-pinned / --no-only-pinned` | Only pinned posts. |
 | `--description TEXT` | Filter by post description (partial match). |
 | `--created-by-group INT` | Filter by creator group ID. Repeatable. |
@@ -1646,6 +1649,40 @@ pynteracta tasks delete 7001                 # interactive confirmation
 pynteracta tasks delete 7001 --yes           # scripts
 pynteracta tasks delete 7001 -y --output json   # {"task_id": 7001, "post_id": 21269}
 ```
+
+---
+
+## `mcp` commands
+
+The local MCP server. See the [Local MCP server](guides/mcp-server.md) guide for the tools, the
+configuration of the client and what to know before enabling task writes.
+
+### `mcp serve`
+
+```bash
+pynteracta mcp serve
+pynteracta mcp serve --profile work
+pynteracta mcp serve --profile work --enable-task-writes
+pynteracta --log-level DEBUG --audit-log-file ~/pynteracta-mcp-audit.log mcp serve
+```
+
+Starts an MCP server on stdio, acting with the identity of the profile. It is meant to be
+launched by an MCP client (Claude Desktop, Claude Code), not used interactively: it reads the
+protocol on standard input and stays up until the client closes it.
+
+| Flag | Description |
+|---|---|
+| `--profile TEXT` | Profile to use (default: the current profile; the global `--profile` works too). |
+| `--enable-task-writes` | Also expose `create_task`, `edit_task` and `delete_task`. Without it the server is read-only. There is no environment variable or profile setting for this. |
+
+- Needs the `mcp` extra: without it the command exits with code `2` and names
+  `pynteracta[mcp]`.
+- An unknown profile or an invalid configuration exits with code `2` before the protocol starts.
+- Starting the server makes no network request and never opens the browser: sign in first with
+  `auth login --google`.
+- Standard output carries the protocol only; logs go to standard error, at every `--log-level`.
+- With a service-account profile the server starts and warns on standard error that it acts
+  with a technical identity.
 
 ---
 

@@ -199,6 +199,8 @@ class PostsAPI(PostsWriteAPI, PostsEventAPI):
         followed_by_me: bool | None = None,
         mentioned: bool | None = None,
         to_manage: bool | None = None,
+        to_manage_standard_tasks: bool | None = None,
+        to_manage_processes: bool | None = None,
         only_pinned: bool | None = None,
         post_field_filters: list[PostFieldFilter | dict[str, Any]] | None = None,
         screen_field_filters: list[PostFieldFilter | dict[str, Any]] | None = None,
@@ -232,6 +234,10 @@ class PostsAPI(PostsWriteAPI, PostsEventAPI):
             followed_by_me: Only posts followed by the current user.
             mentioned: Only posts where the current user was mentioned.
             to_manage: Only posts the current user has actions to take on.
+            to_manage_standard_tasks: Solo i post con task standard che l'utente corrente deve
+                gestire (``toManageStandardTasks``); inviato solo se indicato.
+            to_manage_processes: Solo i post con transizioni di workflow che l'utente corrente
+                deve eseguire (``toManageProcesses``); inviato solo se indicato.
             only_pinned: Only pinned posts.
             post_field_filters: Custom-field filters — list of :class:`PostFieldFilter` or dicts
                 with keys ``column_id``/``columnId``, ``type_id``/``typeId``, ``parameters``.
@@ -309,6 +315,10 @@ class PostsAPI(PostsWriteAPI, PostsEventAPI):
             cpf["mentioned"] = mentioned
         if to_manage is not None:
             cpf["toManage"] = to_manage
+        if to_manage_standard_tasks is not None:
+            cpf["toManageStandardTasks"] = to_manage_standard_tasks
+        if to_manage_processes is not None:
+            cpf["toManageProcesses"] = to_manage_processes
         if only_pinned is not None:
             cpf["onlyPinned"] = only_pinned
         if coerced_pff is not None:
@@ -416,6 +426,8 @@ class PostsAPI(PostsWriteAPI, PostsEventAPI):
         followed_by_me: bool | None = None,
         mentioned: bool | None = None,
         to_manage: bool | None = None,
+        to_manage_standard_tasks: bool | None = None,
+        to_manage_processes: bool | None = None,
         only_pinned: bool | None = None,
         post_field_filters: list[PostFieldFilter | dict[str, Any]] | None = None,
         screen_field_filters: list[PostFieldFilter | dict[str, Any]] | None = None,
@@ -450,6 +462,8 @@ class PostsAPI(PostsWriteAPI, PostsEventAPI):
                 followed_by_me=followed_by_me,
                 mentioned=mentioned,
                 to_manage=to_manage,
+                to_manage_standard_tasks=to_manage_standard_tasks,
+                to_manage_processes=to_manage_processes,
                 only_pinned=only_pinned,
                 post_field_filters=post_field_filters,
                 screen_field_filters=screen_field_filters,

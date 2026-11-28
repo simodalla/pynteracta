@@ -26,6 +26,7 @@ from pynteracta.cli import (
     groups_write as _groups_write_cli,  # noqa: F401  (registra i comandi di scrittura)
 )
 from pynteracta.cli import hashtags as _hashtags_cli
+from pynteracta.cli import mcp as _mcp_cli
 from pynteracta.cli import posts as _posts_cli
 from pynteracta.cli import (
     posts_event as _posts_event_cli,  # noqa: F401  (registra i comandi dei post evento)
@@ -56,6 +57,7 @@ app.add_typer(_posts_cli.app, name="posts")
 app.add_typer(_tasks_cli.app, name="tasks")
 app.add_typer(_groups_cli.app, name="groups")
 app.add_typer(_hashtags_cli.app, name="hashtags")
+app.add_typer(_mcp_cli.app, name="mcp")
 app.add_typer(_admin_manage_cli.app, name="admin-manage")
 
 

@@ -40,6 +40,7 @@ nav:
   - Guides:
       - Filtering and sorting posts: guides/filtering-posts.md
       - Filtering and sorting users: guides/filtering-users.md
+      - Local MCP server: guides/mcp-server.md
   - Examples:
       - List Users: examples/list-users.md
       - Fetch a Post: examples/fetch-post.md
@@ -48,6 +49,7 @@ nav:
       - Client: api/client.md
       - Auth: api/auth.md
       - Google login: api/google_login.md
+      - MCP server: api/mcp_server.md
       - Users: api/users.md
       - Posts: api/posts.md
       - Communities: api/communities.md
