@@ -1,6 +1,61 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.17.0] - 2026-11-28
+
+### Build
+
+- Dipendenza fastmcp nell'extra mcp e test sulle sue garanzie (11-T05)
+
+### Chores
+
+- Caratterizzazione dei filtri dei post e dei log su stderr (11-T01)
+- **mcp**: Elenco delle letture, annotazioni ed errori in lettura (11-T11)
+- **mcp**: Perimetro, concorrenza e log senza contenuti (11-T13)
+- **mcp**: Stdout riservato al protocollo su sottoprocesso (11-T15)
+- Conferma prima delle scritture MCP dei task nelle impostazioni del progetto (spec 11)
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.16.0
+- Prompt della spec 11 rivisto dopo la chiusura della spec 10
+- Verifica sul tenant degli hashtag con identità personale
+- Spec 12, chiave di cache coerente al logout
+- Spec 11, server MCP locale su stdio
+- Piano 11, server MCP locale su stdio
+- Task della spec 11, server MCP locale su stdio
+- Guida e riferimento del server MCP (11-T16)
+- Esito parziale della prova manuale del server MCP (11-T17)
+- Conferma delle scritture MCP affidata al client, regola ask nella guida (spec 11)
+- Passo 4 della prova manuale del server MCP riuscito con la regola ask (11-T17)
+- Passo 5 della prova manuale del server MCP riuscito (11-T17)
+- Prova manuale del server MCP riuscita in Claude Code e Claude Desktop (11-T17)
+- Chiusura della spec 11, PRD, ADR e CLAUDE.md (11-T18)
+- Verifica 11, server MCP locale su stdio
+- Verifica 12, chiave di cache coerente al logout
+- Release v0.17.0, riga di ROADMAP a shipped
+
+### Features
+
+- **posts**: Filtri dei post con task standard e transizioni da gestire (11-T02)
+- **posts**: Hashtag del post nella façade (11-T03)
+- **mcp**: Scheletro del server MCP con avvio senza rete e log su stderr (11-T06)
+- **mcp**: Traduzione degli errori e lettura degli argomenti (11-T07)
+- **mcp**: Strumenti dell'identità e delle community (11-T08)
+- **mcp**: Ricerca, stream e dettaglio dei post (11-T09)
+- **mcp**: Storia, commenti, allegati, voci di catalogo e dettaglio dei task (11-T10)
+- **mcp**: Scritture dei task dietro --enable-task-writes (11-T12)
+- **cli**: Comando mcp serve (11-T14)
+
+### Fixes
+
+- **auth**: Chiave di cache del logout scelta dal metodo di autenticazione (12-T01)
+- **cli**: Auth logout dice se ha davvero eliminato un token (12-T02)
+
+### Refactors
+
+- Patch dei task in un modulo condiviso da CLI e server (11-T04)
+
 ## [0.16.0] - 2026-11-21
 
 ### Build
