@@ -1536,6 +1536,20 @@ class TestAuthLogoutGoogle:
     def _logout(self, runner: CliRunner, config_file: Path, *args: str) -> Result:
         return runner.invoke(app, ["--config-file", str(config_file), "auth", "logout", *args])
 
+    # criterio: 12-C01
+    def test_google_profile_with_leftover_sa_key(
+        self, runner: CliRunner, tmp_path: Path, memory_keychain: MemoryKeychain
+    ) -> None:
+        config_file = _browser_config(
+            tmp_path,
+            extra=(f'auth_method = "google_oauth2"\nservice_account_key = "{_SA_KEY_PATH}"\n'),
+        )
+        save_session(memory_keychain)
+        _cache_token(tmp_path, "default")
+        result = self._logout(runner, config_file)
+        assert result.exit_code == 0, result.output
+        assert list((tmp_path / "tokens").glob("*.token.json")) == []
+
     # criterio: 10-C27
     @respx.mock
     def test_removes_only_this_profile(

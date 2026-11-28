@@ -39,7 +39,12 @@ from google_fakes import (
 from structlog.testing import capture_logs
 
 from pynteracta import google_login, google_oauth
-from pynteracta.auth import CachedToken, FileTokenCache, build_cache_key
+from pynteracta.auth import (
+    CachedToken,
+    FileTokenCache,
+    build_cache_key,
+    load_service_account_key,
+)
 from pynteracta.config import Profile, load_config
 from pynteracta.exceptions import (
     AuthenticationError,
@@ -231,6 +236,21 @@ ME_URL = f"{API_BASE}/core/auth/current-user-data"
 def interacta_token(seconds: int = 3600) -> str:
     exp = int((datetime.now(tz=UTC) + timedelta(seconds=seconds)).timestamp())
     return jwt.encode({"sub": "u", "exp": exp}, "test-secret-key-0123456789abcdef", "HS256")
+
+
+SA_KEY_PATH = Path(__file__).resolve().parent.parent / "fixtures" / "sa_key.json"
+
+
+def _save_cached_token(tmp_path: Path, identity: str) -> None:
+    """Scrive un token in cache nella voce ``identity`` del tenant di prova."""
+    FileTokenCache(tmp_path / "tokens", api_base=API_BASE).save(
+        build_cache_key(API_BASE, identity),
+        CachedToken(
+            access_token="old-identity",
+            expires_at=datetime.now(tz=UTC) + timedelta(hours=1),
+            obtained_at=datetime.now(tz=UTC),
+        ),
+    )
 
 
 def write_config(
@@ -505,6 +525,22 @@ class TestLogin:
         browser.join()
         assert cache.load(key) is None
 
+    # criterio: 12-C03
+    def test_success_from_service_account_clears_both_entries(
+        self,
+        tmp_path: Path,
+        memory_keychain: MemoryKeychain,
+        browser: FakeBrowser,
+        google_mock: respx.MockRouter,
+    ) -> None:
+        mock_login_flow(google_mock)
+        config_file = write_config(tmp_path, extra=f'service_account_key = "{SA_KEY_PATH}"\n')
+        _save_cached_token(tmp_path, "default")
+        _save_cached_token(tmp_path, str(load_service_account_key(SA_KEY_PATH).client_id))
+        google_login.login(config_file=config_file, client_secret=CLIENT_SECRET)
+        browser.join()
+        assert list((tmp_path / "tokens").glob("*.token.json")) == []
+
     # criterio: 10-C03
     def test_userinfo_without_email(
         self,
@@ -625,6 +661,15 @@ class TestStatus:
 
 
 class TestLogout:
+    # criterio: 12-C01
+    def test_leftover_sa_key_clears_profile_entry(
+        self, tmp_path: Path, memory_keychain: MemoryKeychain
+    ) -> None:
+        config_file = _google_config(tmp_path, extra=f'service_account_key = "{SA_KEY_PATH}"\n')
+        _save_cached_token(tmp_path, "default")
+        google_login.logout(config_file=config_file)
+        assert list((tmp_path / "tokens").glob("*.token.json")) == []
+
     # criterio: 10-C27, 10-C32
     def test_removes_session_and_cache_only_of_this_profile(
         self, tmp_path: Path, memory_keychain: MemoryKeychain, google_mock: respx.MockRouter

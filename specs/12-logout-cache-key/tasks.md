@@ -9,7 +9,7 @@ sopra.
 
 ## Elenco
 
-### [ ] T01 – Voce di cache scelta dal metodo di autenticazione
+### [x] T01 – Voce di cache scelta dal metodo di autenticazione
 
 - Criteri: 12-C01, 12-C02, 12-C03
 - Dipende da: nessuno

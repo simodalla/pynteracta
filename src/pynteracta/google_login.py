@@ -329,7 +329,10 @@ def login(  # noqa: PLR0913
         _restore(kc, entry, previous_session)
         _restore(kc, secret_name, stored_secret)
         raise
+    # Il login cambia identità: via il token del metodo di prima e quello che il client userà
+    # da ora, cioè la voce Google col nome del profilo (spec 12).
     clear_cached_token(profile, name, api_base)
+    clear_cached_token(profile.model_copy(update={"auth_method": "google_oauth2"}), name, api_base)
     _log.info("google.login_ok", session=entry)
     return GoogleLoginResult(
         profile_name=name,
