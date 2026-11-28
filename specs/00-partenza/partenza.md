@@ -14,7 +14,7 @@ numeri; `/sddpa:verifica` li aggiorna quando migliorano. Non si modifica a mano.
 | `uv run ruff check .` | verde ("All checks passed!") |
 | `uv run ruff format --check .` | verde (161 file già formattati; 104 all'adozione) |
 | `uv run mypy src` | verde (77 file, nessun errore; 52 all'adozione) |
-| `uv run pytest -m "not integration and not contract"` | verde (2088 test, 108 snapshot; 717 all'adozione) |
+| `uv run pytest -m "not integration and not contract"` | verde (2090 test, 108 snapshot; 717 all'adozione) |
 | `uv run pytest -m contract` | verde (238 test; 87 all'adozione) |
 
 Esclusi dai controlli del metodo: `uv run pytest -m integration` (20 test opt-in contro un tenant
@@ -33,7 +33,7 @@ sotto `src/pynteracta/`.
 
 | Ambito | Copertura |
 |---|---|
-| Totale | 96,66 % (7995/8271 righe; 93,15 % all'adozione) |
+| Totale | 96,66 % (7996/8272 righe; 93,15 % all'adozione) |
 | `api` | 98,87 % (96,02 % all'adozione) |
 | `cli` | 95,88 % (89,31 % all'adozione) |
 | `models/facade` | 96,44 % (94,74 % all'adozione) |
@@ -108,3 +108,4 @@ Indice delle funzioni esistenti, con il modulo e il requisito del PRD ([prd.md](
 | 2026-11-21 | 10 | Copertura totale 96,18 % → 96,51 %, `cli` 95,29 % → 95,79 %, `client.py` 96,70 % → 98,17 %, `config.py` 98,86 % → 100 %, `auth.py` 94,01 % → 94,04 %, `transport.py` 98,73 % → 98,82 %; `logging.py` 94,74 % → 97,64 % (dal fix `3467a26`, fuori milestone, registrato qui); nuovi `keychain.py`, `google_oauth.py`, `google_login.py`; unit test 1616 → 1869, snapshot 104 → 106 |
 | 2026-11-28 | 11 | Copertura totale 96,51 % → 96,64 %, `api` 98,45 % → 98,87 %, `cli` 95,79 % → 95,87 %, `models/facade` 96,39 % → 96,44 %; nuovi `mcp_server` (96,94 %) e `_task_patch.py` (100 %); unit test 1869 → 2077, snapshot 106 → 108 |
 | 2026-11-28 | 12 | Copertura totale 96,64 % → 96,66 %, `cli` 95,87 % → 95,88 %, `auth.py` 94,04 % → 94,81 %, `google_login.py` 95,56 % → 95,58 %; unit test 2077 → 2088 |
+| 2026-11-28 | 13 | Copertura totale 96,66 % stabile (7995/8271 → 7996/8272 righe); unit test 2088 → 2090 |

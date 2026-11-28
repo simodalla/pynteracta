@@ -18,7 +18,7 @@ bloccanti verdi; ogni test porta `# criterio: 13-Cmm` sulla riga sopra.
   1. test rossi: "Token cache cleared" stampato senza token in cache;
   2. la CLI elimina la cache prima del logout di libreria e usa il proprio esito.
 
-### [ ] T02 – Chiusura
+### [x] T02 – Chiusura
 
 - Criteri: tutti
 - Dipende da: T01

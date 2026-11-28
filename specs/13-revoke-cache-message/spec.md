@@ -1,6 +1,6 @@
 # 13 – Messaggio sulla cache con revoca fallita
 
-Stato: approvata
+Stato: chiusa
 Branch: `bugfix_revoke_cache_message`
 Requisiti del PRD: RF-026e
 Dipende da: 12
