@@ -60,6 +60,7 @@ reads, extended to the writes by ADR 0001 on 2026-10-08).
 | **0.15.0** | Swagger alignment: regenerated models, `communities list-by-view-post` (last uncovered endpoint), `draft`/`publication_timestamp` on post detail, `downloadable` on uploaded attachments | M35 | ✅ Shipped 2026-10-13 | [specs/09-swagger-align/spec.md](specs/09-swagger-align/spec.md) |
 | **0.16.0** | Integrated Google login: browser sign-in (OAuth2 with PKCE on loopback), session kept in the system keychain and renewed automatically, `auth status`, optional extra `pynteracta[google]` (ADR 0002) | M36 | ✅ Shipped 2026-11-21 | [specs/10-google-login/spec.md](specs/10-google-login/spec.md) |
 | **0.17.0** | Local MCP server over stdio: curated reads, task writes behind `--enable-task-writes`, optional extra `pynteracta[mcp]`; `to_manage_standard_tasks` / `to_manage_processes` post filters and post hashtags (ADR 0002) | M37 | ✅ Shipped 2026-11-28 | [specs/11-mcp-server/spec.md](specs/11-mcp-server/spec.md) |
+| **0.17.1** | `auth logout --revoke` no longer prints "Token cache cleared" after a failed revocation when no token was cached (patch) | — | ✅ Shipped 2026-11-28 | [specs/13-revoke-cache-message/spec.md](specs/13-revoke-cache-message/spec.md) |
 
 > Milestone numbers continue the `PROGRESS.md` sequence (last used: M37). The gap M11–M13 is
 > unused legacy numbering and is intentionally skipped.
