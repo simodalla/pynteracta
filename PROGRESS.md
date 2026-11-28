@@ -2185,3 +2185,36 @@ stdio, letture curate, scrittura dei task dietro un flag. Minor **0.17.0**.
 - Valutare la conferma imposta dal server (`requiresUserInteraction`) se servisse anche senza
   configurare il client; vale solo per Claude Code.
 - Matrice Python 3.12 e 3.13 non provata in locale: la controlla la CI.
+
+## Fuori milestone — Chiave di cache coerente al logout (spec 12) — 2026-11-28
+
+Dodicesima spec del metodo: [`specs/12-logout-cache-key/`](specs/12-logout-cache-key/) (`spec.md`,
+`plan.md`, `tasks.md`, `verifica.md`), branch `bugfix_logout_cache_key`. Corregge un bug della
+spec 10 trovato nella prova reale della spec 11 (11-T17).
+
+### Fatto
+
+- `clear_cached_token` sceglie la voce di cache dal metodo di autenticazione, come
+  `InteractaClient`: il `client_id` della chiave solo per `service_account`, altrimenti il nome del
+  profilo (più la voce legacy di 10-C41). Prima un `service_account_key` rimasto in un profilo
+  `google_oauth2` faceva cancellare la voce sbagliata: `auth logout --revoke` diceva "Token cache
+  cleared" e il token Interacta restava valido su disco per circa un'ora (12-T01).
+- Il login Google elimina sia la voce del metodo precedente sia quella Google che il client userà
+  dopo il login (12-T01).
+- `FileTokenCache.clear`, `MemoryTokenCache.clear` e `clear_cached_token` restituiscono se hanno
+  eliminato qualcosa; `auth logout` stampa "Token cache cleared" solo in quel caso, altrimenti
+  `Note: no cached token for profile '<p>', nothing to clear.`; `GoogleLogoutResult.cache_cleared`
+  riporta lo stesso fatto (12-T02). `docs/cli.md` e RF-026e aggiornati.
+- 11 unit test nuovi (2077 → 2088), cinque test della spec 10 adeguati al messaggio veritiero;
+  copertura totale 96,64 % → 96,66 %.
+
+### Decisioni oltre la spec
+
+- Il protocollo `TokenCache` dichiara `clear(...) -> bool | None`, così le cache di terzi che
+  restituiscono `None` restano valide.
+- Numero 12 e non 11 perché la spec 11 era aperta su `m37_mcp_server`.
+
+### Follow-up
+
+- Con `--revoke` fallito la CLI stampa ancora "Token cache cleared" senza sapere se c'era un token:
+  l'errore della revoca risale senza l'esito della pulizia (caso limite dichiarato nella spec).

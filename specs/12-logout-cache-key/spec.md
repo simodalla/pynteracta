@@ -1,6 +1,6 @@
 # 12 – Chiave di cache coerente al logout
 
-Stato: approvata
+Stato: chiusa
 Branch: `bugfix_logout_cache_key`
 Requisiti del PRD: RF-026e, RF-026f, RNF-002
 Dipende da: 10

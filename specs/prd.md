@@ -330,7 +330,11 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
   - RF-026e. `auth logout` elimina la sessione Google del profilo senza rete;
     `--forget-client-secret` elimina il secret; `--revoke` revoca presso Google ed elimina
     comunque in locale; quando non c'è nulla da revocare o da eliminare lo dice in una nota,
-    con exit `0`. *(Spec 10, 2026-11-21.)*
+    con exit `0`. *(Spec 10, 2026-11-21.)* Logout e login Google eliminano il token in cache
+    del token manager che il client userebbe per il metodo di autenticazione del profilo, anche
+    se il profilo conserva un `service_account_key` di una configurazione precedente; il logout
+    dice "Token cache cleared" solo se un token è stato eliminato, altrimenti lo dice in una
+    nota. *(Precisato dalla spec 12, 2026-11-28.)*
   - RF-026f. Funzioni pubbliche di libreria per login, logout e stato su un profilo
     (`pynteracta.google_login`). *(Spec 10, 2026-11-21.)*
   - RF-026g. Extra `pynteracta[google]` (porta `keyring`); senza, il login integrato fallisce
@@ -588,3 +592,5 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   community esclusi perché l'endpoint è sotto `admin/`; la conferma delle scritture dipende dal
   client), RF-012 e RF-026g precisati; §1 dice il server realizzato; §6 con le email tra i dati
   passati al client MCP.
+- 2026-11-28: [spec 12](12-logout-cache-key/spec.md) (chiave di cache coerente al logout,
+  branch `bugfix_logout_cache_key`): RF-026e precisato; nessun requisito nuovo.
