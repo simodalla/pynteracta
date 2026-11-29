@@ -2178,7 +2178,6 @@ stdio, letture curate, scrittura dei task dietro un flag. Minor **0.17.0**.
 
 ### Follow-up
 
-- Release **0.17.0** con la skill `release` dopo il merge; la riga in ROADMAP passa a ✅.
 - Valutare la conferma imposta dal server (`requiresUserInteraction`) se servisse anche senza
   configurare il client; vale solo per Claude Code.
 - Matrice Python 3.12 e 3.13 non provata in locale: la controlla la CI.
