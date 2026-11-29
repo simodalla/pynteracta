@@ -2180,7 +2180,6 @@ stdio, letture curate, scrittura dei task dietro un flag. Minor **0.17.0**.
 
 - Valutare la conferma imposta dal server (`requiresUserInteraction`) se servisse anche senza
   configurare il client; vale solo per Claude Code.
-- Matrice Python 3.12 e 3.13 non provata in locale: la controlla la CI.
 
 ## Fuori milestone — Chiave di cache coerente al logout (spec 12) — 2026-11-28
 
