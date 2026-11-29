@@ -4,7 +4,10 @@
 from __future__ import annotations
 
 import json
+import multiprocessing
 import socket
+import threading
+import time
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -13,6 +16,7 @@ import httpx
 import keyring
 import pytest
 import respx
+from bridge_child import run_child
 from fastmcp import Client
 from google_fakes import MemoryKeychain
 from mcp.shared.exceptions import MCPError
@@ -32,6 +36,7 @@ from mcp_http_helpers import (
 
 from pynteracta import keychain, mcp_server
 from pynteracta.exceptions import ConfigurationError
+from pynteracta.mcp_server import http_server
 from pynteracta.mcp_server.bridge_client import (
     KeychainTokenStore,
     bridge_entry,
@@ -297,3 +302,46 @@ class TestPublicBridge:
         assert url == _URL
         assert isinstance(store, KeychainTokenStore)
         assert timeout == 42  # noqa: PLR2004
+
+
+def _free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+class TestTwoBridges:
+    # criterio: 14-C36
+    @respx.mock
+    def test_two_bridges_started_together_sign_in_once(self, tmp_path: Path) -> None:
+        FakeInteracta().install()
+        respx.route(host="127.0.0.1").pass_through()
+        port = _free_port()
+        public_url = f"http://127.0.0.1:{port}"
+        net = network_server(tmp_path / "server", public_url=public_url, port=port)
+        server = http_server.make_uvicorn_server(net.app, net.settings)
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        deadline = time.monotonic() + 10
+        while not server.started:
+            assert time.monotonic() < deadline, "uvicorn did not start"
+            time.sleep(0.02)
+        workdir = tmp_path / "ponti"
+        workdir.mkdir()
+        context = multiprocessing.get_context("spawn")
+        children = [
+            context.Process(target=run_child, args=(f"{public_url}/mcp", str(workdir), "A"))
+            for _ in range(2)
+        ]
+        try:
+            for child in children:
+                child.start()
+            for child in children:
+                child.join(60)
+                assert child.exitcode == 0, child.exitcode
+        finally:
+            server.should_exit = True
+            thread.join(10)
+        results = [json.loads(path.read_text()) for path in workdir.glob("result-*.json")]
+        assert results == [{"user": USER_IDS["A"]}, {"user": USER_IDS["A"]}]
+        assert len((workdir / "browser.log").read_text().split()) == 1

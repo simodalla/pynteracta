@@ -371,7 +371,7 @@ Regole comuni a ogni task con codice:
   3. Logging su stderr e impostazioni di fastmcp forzate prima di `run(transport="stdio")`.
   4. Controlli bloccanti. Commit: `feat(mcp): ponte stdio verso il server di rete (14-T16)`.
 
-### [ ] T17 – Ponte: un solo login con due processi
+### [x] T17 – Ponte: un solo login con due processi
 
 - Criteri: 14-C36
 - Dipende da: T13, T16
