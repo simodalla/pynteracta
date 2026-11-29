@@ -19,6 +19,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `pynteracta` is an unofficial Python 3.12+ library and CLI client for the Interacta™ REST API (`external_v2`). The library is synchronous-only (async client deferred, see `ROADMAP.md`). Current scope: service-account and Google OAuth2 auth (static token, or browser sign-in with the session in the system keychain and automatic renewal, spec 10), JWT lifecycle + caching, read access to auth/identity, users, posts, communities, catalogs, attachments, tasks, groups, hashtags and admin forms; the full write surface of [ADR 0001](specs/adr/0001-apertura-della-superficie-di-scrittura.md) (custom and event posts, comments and workflow, tasks, admin users/groups/catalogs/workspace, attachment upload), delivered by specs 02–08; the local stdio MCP server of [ADR 0002](specs/adr/0002-server-mcp-locale-e-login-google-integrato.md) (`pynteracta mcp serve`: 12 curated read tools, task create/edit/delete only with `--enable-task-writes`, never the admin area), delivered by spec 11. Optional extras: `yaml` and `parquet` for `--export` CLI support, `google` (`keyring`) for the browser sign-in, `mcp` (`fastmcp` + `keyring`) for the MCP server.
 
+Deciso e da realizzare con [ADR 0003](specs/adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md):
+il server MCP anche su HTTP nella rete interna, con identità Google per persona (mai service
+account), il ponte locale `pynteracta mcp bridge`, la ricerca di utenti e gruppi e le scritture
+su commenti, post e workflow accese a gruppi.
+
 La fonte di verità sui requisiti è [`specs/prd.md`](specs/prd.md).
 
 ## Regole non negoziabili
@@ -32,7 +37,10 @@ Vincoli che nessuna spec può violare. Le violazioni note stanno nella linea di 
   messaggi di eccezione. (Da "Architecture > `transport.py`" e dalla v0.9.3.) Vale anche per i
   segreti del login Google, sulle chiamate agli endpoint di Google: refresh token, authorization
   code, verificatore PKCE, id token e client secret. (Da
-  [ADR 0002](specs/adr/0002-server-mcp-locale-e-login-google-integrato.md).)
+  [ADR 0002](specs/adr/0002-server-mcp-locale-e-login-google-integrato.md).) Vale anche per il
+  server MCP di rete e per il ponte: i bearer token MCP sono redatti, e il log di accesso non
+  registra la query delle richieste, che porta authorization code e `state`. (Da
+  [ADR 0003](specs/adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md).)
 - **Cache del token con permessi stretti.** Su POSIX il file è `0o600` e la cartella `0o700`, e la
   cache si rifiuta di leggere se i permessi sono più larghi; la chiave di cache è per tenant; su
   Windows avviso una tantum e raccomandazione di `token_cache = "memory"`. (Da "Token cache
@@ -42,7 +50,17 @@ Vincoli che nessuna spec può violare. Le violazioni note stanno nella linea di 
   Windows): mai in `config.toml`, mai in un file in chiaro, mai come argomento di riga di
   comando. Se il portachiavi non è disponibile il login integrato fallisce con un messaggio
   chiaro, senza ripiegare in silenzio su un file. (Da
-  [ADR 0002](specs/adr/0002-server-mcp-locale-e-login-google-integrato.md).)
+  [ADR 0002](specs/adr/0002-server-mcp-locale-e-login-google-integrato.md).) Vale per le
+  postazioni: login integrato, server stdio e ponte. (Precisato da
+  [ADR 0003](specs/adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md).)
+- **Segreti e log del server MCP di rete.** I refresh token Google delle persone e il client
+  secret del client "Web" non stanno mai in chiaro su disco, mai nel repository né in
+  `config.toml`, mai in un argomento di riga di comando, mai nei log; la tecnica (archivio
+  cifrato o sola memoria) la fissa la spec del server di rete. In rete l'audit log con i body
+  è vietato e le persone compaiono nei log con un identificativo opaco, mai con nome o email.
+  L'identità è solo personale: un service account è rifiutato all'avvio, e il token di una
+  persona non serve mai la richiesta di un'altra. (Da
+  [ADR 0003](specs/adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md).)
 - **Segreti fuori dal repository.** Nessuna credenziale nel codice né in file versionati, e nessun
   id o segreto di client OAuth distribuito con il codice; le chiavi
   di esempio sono finte e riconoscibili; `tests/integration/.secrets/`, `*.env` e `audit.log`
@@ -64,6 +82,15 @@ Vincoli che nessuna spec può violare. Le violazioni note stanno nella linea di 
 - **Il canale stdio del server MCP è riservato al protocollo.** In modalità server lo standard
   output porta solo messaggi MCP; log e diagnostica vanno sullo standard error. Il server non apre
   mai il browser. (Da [ADR 0002](specs/adr/0002-server-mcp-locale-e-login-google-integrato.md).)
+  Vale per il server su stdio e per il ponte; il server, su stdio o in rete, non apre mai il
+  browser: lo apre solo il ponte, per il login della persona. (Precisato da
+  [ADR 0003](specs/adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md).)
+- **Le scritture via MCP si accendono a gruppi, e le difese stanno sul server.** Ogni gruppo
+  (task, commenti, post, workflow) è registrato solo se acceso in modo esplicito all'avvio;
+  le conferme del client sono un di più, mai l'unica barriera. Mai via MCP senza un nuovo ADR:
+  eliminazione dei post, marcatura per cancellazione, scritture dell'area admin, elenchi
+  completi di utenti e gruppi. (Da
+  [ADR 0003](specs/adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md).)
 
 ## Branch Discipline
 
