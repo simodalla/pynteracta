@@ -3,9 +3,15 @@
 
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 
+import httpx
+import pytest
+import respx
 from cryptography.fernet import Fernet
+from mcp_http_helpers import PUBLIC_URL, http_client, network_server
 
 from pynteracta.mcp_server.keys import ServerKeys
 
@@ -41,3 +47,18 @@ class TestServerKeys:
         for secret in (keys.jwt_signing_key, keys.person_id_key, keys.storage_fernet_key):
             assert secret.hex() not in text
             assert repr(secret) not in text
+
+
+class TestHealth:
+    # criterio: 14-C33
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_health_is_minimal_and_unauthenticated(self, tmp_path: Path) -> None:
+        interacta = respx.route().mock(return_value=httpx.Response(500))
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            response = await http.get("/health")
+        assert response.status_code == 200  # noqa: PLR2004
+        assert json.loads(response.content) == {"status": "ok"}
+        assert net.google.calls == []
+        assert interacta.call_count == 0

@@ -18,9 +18,14 @@ from pynteracta.logging import setup_default_logging
 from pynteracta.mcp_server._fastmcp_env import force_fastmcp_settings
 
 if TYPE_CHECKING:
+    import httpx2
     from fastmcp import FastMCP
+    from starlette.types import ASGIApp
 
-__all__ = ["build_server", "serve"]
+    from pynteracta.config import Profile
+    from pynteracta.mcp_server.http_settings import HttpSecrets, HttpSettings
+
+__all__ = ["build_asgi_app", "build_http_server", "build_server", "serve"]
 
 MISSING_EXTRA_MESSAGE = (
     "The MCP server needs the optional 'mcp' extra. Install it with: pip install 'pynteracta[mcp]'"
@@ -41,6 +46,42 @@ def _server_module() -> ModuleType:
     from pynteracta.mcp_server import server  # noqa: PLC0415
 
     return server
+
+
+def _http_module() -> ModuleType:
+    """Come :func:`_server_module`, per il modulo del server di rete."""
+    _server_module()
+    from pynteracta.mcp_server import http_server  # noqa: PLC0415
+
+    return http_server
+
+
+def build_http_server(
+    settings: HttpSettings,
+    profile_name: str,
+    profile: Profile,
+    secrets: HttpSecrets,
+    *,
+    google_transport: httpx2.AsyncBaseTransport | None = None,
+) -> FastMCP[Any]:
+    """Costruisce il server di rete senza avviarlo: nessuna richiesta di rete, nessun logging.
+
+    Lo usano :func:`serve` e i test. ``google_transport`` è interno: sostituisce la rete verso
+    Google nei test.
+
+    Raises:
+        ImportError: se manca l'extra ``pynteracta[mcp]``.
+    """
+    server: FastMCP[Any] = _http_module().build_http_server(
+        settings, profile_name, profile, secrets, google_transport=google_transport
+    )
+    return server
+
+
+def build_asgi_app(server: FastMCP[Any], settings: HttpSettings) -> ASGIApp:
+    """L'app ASGI del server di rete, come la serve :func:`serve`."""
+    app: ASGIApp = _http_module().build_asgi_app(server, settings)
+    return app
 
 
 def build_server(

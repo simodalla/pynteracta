@@ -172,7 +172,7 @@ Regole comuni a ogni task con codice:
   3. Controlli bloccanti. Commit: `feat(mcp): chiavi derivate e identificativo opaco del server
      di rete (14-T07)`.
 
-### [ ] T08 – Server di rete: login, metadati, registrazione, consenso, `/health`
+### [x] T08 – Server di rete: login, metadati, registrazione, consenso, `/health`
 
 - Criteri: 14-C02, 14-C15, 14-C16, 14-C25, 14-C26, 14-C33
 - Dipende da: T02, T05, T06, T07

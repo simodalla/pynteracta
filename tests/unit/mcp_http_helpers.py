@@ -16,6 +16,7 @@ import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
 
@@ -278,3 +279,82 @@ async def refresh(http: httpx2.AsyncClient, client_id: str, refresh_token: str) 
 def json_of(response: httpx2.Response) -> Any:
     """Il corpo JSON di una risposta."""
     return json.loads(response.content)
+
+
+# --- Server di rete di pynteracta (spec 14, T08) --------------------------------------------
+
+PUBLIC_URL = "http://127.0.0.1:8765"
+RESOURCE = f"{PUBLIC_URL}/mcp"
+SERVER_KEY = b"chiave-del-server-finta-di-32-by"
+OTHER_SERVER_KEY = b"un-altra-chiave-del-server-32-by"
+TENANT = "https://api.example.com"
+
+
+def write_secret(path: Path, content: bytes) -> Path:
+    """Scrive un file segreto riservato (``0o600``)."""
+    path.write_bytes(content)
+    path.chmod(0o600)
+    return path
+
+
+def network_settings(tmp_path: Path, **overrides: Any) -> Any:
+    """Impostazioni di prova del server di rete, con i file segreti in ``tmp_path``."""
+    from pynteracta.mcp_server.http_settings import resolve_http_settings  # noqa: PLC0415
+
+    secrets_dir = tmp_path / "secrets"
+    secrets_dir.mkdir(exist_ok=True)
+    options: dict[str, Any] = {
+        "public_url": PUBLIC_URL,
+        "web_client_id": WEB_CLIENT_ID,
+        "client_secret_file": write_secret(
+            secrets_dir / "client_secret", overrides.pop("client_secret", CLIENT_SECRET).encode()
+        ),
+        "server_key_file": write_secret(
+            secrets_dir / "server.key", overrides.pop("server_key", SERVER_KEY)
+        ),
+        "state_dir": tmp_path / "state",
+        **overrides,
+    }
+    return resolve_http_settings(options, {}, {})
+
+
+@dataclass
+class NetworkServer:
+    """Un server di rete costruito per un test, con il suo Google finto."""
+
+    mcp: Any
+    app: ASGIApp
+    google: FakeGoogle
+    settings: Any
+
+    def bearer_client(self, token: str) -> Any:
+        """Un ``Client`` MCP che presenta ``token`` come bearer."""
+        from fastmcp import Client  # noqa: PLC0415
+        from fastmcp.client.transports.http import StreamableHttpTransport  # noqa: PLC0415
+
+        transport = StreamableHttpTransport(
+            RESOURCE, auth=token, httpx_client_factory=asgi_client_factory(self.app)
+        )
+        return Client(transport)
+
+
+def network_server(
+    tmp_path: Path, *, google: FakeGoogle | None = None, **overrides: Any
+) -> NetworkServer:
+    """Costruisce il server di rete di pynteracta con Google finto e un profilo del tenant."""
+    from pynteracta import mcp_server  # noqa: PLC0415
+    from pynteracta.config import Profile  # noqa: PLC0415
+    from pynteracta.mcp_server.http_settings import (  # noqa: PLC0415
+        load_secrets,
+        prepare_state_dir,
+    )
+
+    google = google or FakeGoogle()
+    settings = network_settings(tmp_path, **overrides)
+    prepare_state_dir(settings.state_dir)
+    profile = Profile(base_url=TENANT, auth_method="google_oauth2", token_cache="memory")
+    mcp = mcp_server.build_http_server(
+        settings, "rete", profile, load_secrets(settings), google_transport=google.transport()
+    )
+    app = mcp_server.build_asgi_app(mcp, settings)
+    return NetworkServer(mcp, app, google, settings)

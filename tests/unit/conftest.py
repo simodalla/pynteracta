@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 import time
+import webbrowser
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -59,6 +60,20 @@ def _no_system_keychain(monkeypatch: pytest.MonkeyPatch) -> None:
     senza portachiavi. I test che servono un portachiavi usano ``memory_keychain``.
     """
     monkeypatch.setattr(keyring, "get_keyring", fail.Keyring)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_browser(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nessun test apre il browser vero (spec 14, 14-C40).
+
+    Un test che deve vedere l'apertura del browser (login Google, ponte) sostituisce a sua volta
+    ``webbrowser.open`` con una sonda; senza, la chiamata fa fallire il test.
+    """
+
+    def forbidden(*_args: object, **_kwargs: object) -> bool:
+        pytest.fail("a test tried to open the real browser")
+
+    monkeypatch.setattr(webbrowser, "open", forbidden)
 
 
 @pytest.fixture(autouse=True)
