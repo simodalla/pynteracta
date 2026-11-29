@@ -2179,9 +2179,6 @@ stdio, letture curate, scrittura dei task dietro un flag. Minor **0.17.0**.
 ### Follow-up
 
 - Release **0.17.0** con la skill `release` dopo il merge; la riga in ROADMAP passa a ✅.
-- Bug della spec 10 trovato in T17 (logout che non cancellava il token in cache su un profilo
-  `google_oauth2` con `service_account_key` residua): corretto dalla spec 12, già su `main`; la
-  sua verifica è ancora da fare.
 - Valutare la conferma imposta dal server (`requiresUserInteraction`) se servisse anche senza
   configurare il client; vale solo per Claude Code.
 - Matrice Python 3.12 e 3.13 non provata in locale: la controlla la CI.
