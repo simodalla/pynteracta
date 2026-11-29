@@ -428,3 +428,55 @@ class FakeInteracta:
             "exchange": respx.post(GOOGLE_EXCHANGE_URL).mock(side_effect=exchange),
             "identity": respx.get(IDENTITY_URL).mock(side_effect=identity),
         }
+
+
+# --- Browser simulato per il ponte (spec 14, T16) --------------------------------------------
+
+
+@dataclass
+class HeadlessBrowser:
+    """Sostituisce ``webbrowser.open``: fa il login della persona sul server in processo.
+
+    ``outcome`` decide che cosa fa il "browser": ``"login"`` completa consenso e Google finto e
+    consegna il codice al client; ``"deny"`` consegna ``error=access_denied``; ``"ignore"`` non
+    fa nulla (login che scade).
+    """
+
+    http: httpx2.AsyncClient
+    person: Person
+    outcome: str = "login"
+    opened: list[str] = field(default_factory=list)
+
+    def __call__(self, url: str, *_args: Any, **_kwargs: Any) -> bool:
+        import asyncio  # noqa: PLC0415
+
+        self.opened.append(url)
+        if self.outcome != "ignore":
+            asyncio.get_running_loop().create_task(self._act(url))
+        return True
+
+    async def _deliver(self, url: str) -> None:
+        async with httpx2.AsyncClient() as local:
+            await local.get(url)
+
+    async def _act(self, url: str) -> None:
+        query = parse_qs(urlparse(url).query)
+        if self.outcome == "deny":
+            params = {"error": "access_denied", "state": query["state"][0]}
+            await self._deliver(query["redirect_uri"][0] + "?" + urlencode(params))
+            return
+        response = await self.http.get(url, headers=NAVIGATION)
+        response = await self.http.get(response.headers["location"], headers=NAVIGATION)
+        if response.status_code == 200:  # noqa: PLR2004
+            response = await self.http.post(
+                "/consent",
+                data={
+                    "txn_id": _form_value(response.text, "txn_id"),
+                    "csrf_token": _form_value(response.text, "csrf_token"),
+                    "action": "approve",
+                },
+                headers=NAVIGATION,
+            )
+        state = parse_qs(urlparse(response.headers["location"]).query)["state"][0]
+        response = await self.http.get(f"/auth/callback?code={self.person.code}&state={state}")
+        await self._deliver(response.headers["location"])

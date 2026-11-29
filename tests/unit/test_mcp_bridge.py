@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+import socket
+import webbrowser
 from pathlib import Path
 from typing import Any
 
@@ -11,13 +13,43 @@ import httpx
 import keyring
 import pytest
 import respx
+from fastmcp import Client
 from google_fakes import MemoryKeychain
+from mcp.shared.exceptions import MCPError
+from mcp_http_helpers import (
+    OTHER_SERVER_KEY,
+    PERSON_A,
+    PUBLIC_URL,
+    RESOURCE,
+    USER_IDS,
+    FakeGoogle,
+    FakeInteracta,
+    HeadlessBrowser,
+    asgi_client_factory,
+    http_client,
+    network_server,
+)
 
 from pynteracta import keychain, mcp_server
 from pynteracta.exceptions import ConfigurationError
-from pynteracta.mcp_server.bridge_client import KeychainTokenStore, bridge_entry, logout_bridge
+from pynteracta.mcp_server.bridge_client import (
+    KeychainTokenStore,
+    bridge_entry,
+    build_bridge_proxy,
+    logout_bridge,
+)
 
 _URL = "https://mcp.example.org/mcp"
+
+
+@pytest.fixture
+def isolated_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """La cartella cache utente (file di lock del ponte) dentro ``tmp_path``."""
+    cache = tmp_path / "cache"
+    monkeypatch.setattr("platformdirs.user_cache_dir", lambda *_a, **_k: str(cache))
+    return cache
+
+
 _WINDOWS_MAX_ENTRY = 2560
 
 
@@ -148,3 +180,120 @@ class TestKeychainRequired:
         assert capsys.readouterr().out == ""
         assert [path for path in tmp_path.rglob("*") if path.is_file()] == []
         assert keychain.open_keychain  # il portachiavi è l'unico posto dei token
+
+
+def _collections(kc: MemoryKeychain, url: str) -> set[str]:
+    raw = kc.entries.get(bridge_entry(url))
+    return {key.split("::")[0] for key in json.loads(raw)} if raw else set()
+
+
+async def _use_bridge(
+    kc: MemoryKeychain, url: str, app: Any, *, login_timeout: float = 20
+) -> tuple[list[Any], Any]:
+    store = KeychainTokenStore(kc, bridge_entry(url))
+    factory = asgi_client_factory(app) if app is not None else None
+    proxy = build_bridge_proxy(
+        url, store, login_timeout=login_timeout, httpx_client_factory=factory
+    )
+    # Come Claude Desktop su stdio: stretta di mano ``initialize`` (era "legacy").
+    async with Client(proxy, mode="legacy") as client:
+        tools = await client.list_tools()
+        result = await client.call_tool("get_current_identity", {})
+    return tools, result
+
+
+@pytest.mark.usefixtures("isolated_cache")
+class TestForwarding:
+    # criterio: 14-C35
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_first_start_signs_in_and_later_starts_reuse_the_tokens(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        FakeInteracta().install()
+        kc = MemoryKeychain()
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            browser = HeadlessBrowser(http, PERSON_A)
+            monkeypatch.setattr(webbrowser, "open", browser)
+            tools, result = await _use_bridge(kc, RESOURCE, net.app)
+            assert len(browser.opened) == 1
+            assert browser.opened[0].startswith(f"{PUBLIC_URL}/authorize?")
+            assert "mcp-oauth-token" in _collections(kc, RESOURCE)
+            assert len(tools) == 12  # noqa: PLR2004
+            assert result.structured_content["user"]["id"] == USER_IDS["A"]
+            _tools, again = await _use_bridge(kc, RESOURCE, net.app)
+            assert len(browser.opened) == 1
+            assert again.structured_content["user"]["id"] == USER_IDS["A"]
+
+    # criterio: 14-C35
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_rejected_renewal_opens_the_browser_again(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        FakeInteracta().install()
+        kc = MemoryKeychain()
+        google = FakeGoogle()
+        first = network_server(tmp_path, google=google)
+        async with http_client(first.app, PUBLIC_URL) as http:
+            browser = HeadlessBrowser(http, PERSON_A)
+            monkeypatch.setattr(webbrowser, "open", browser)
+            await _use_bridge(kc, RESOURCE, first.app)
+        # Il gestore cambia la chiave del server: token e rinnovo del ponte non valgono più.
+        second = network_server(tmp_path, google=google, server_key=OTHER_SERVER_KEY)
+        async with http_client(second.app, PUBLIC_URL) as http:
+            browser = HeadlessBrowser(http, PERSON_A)
+            monkeypatch.setattr(webbrowser, "open", browser)
+            _tools, result = await _use_bridge(kc, RESOURCE, second.app)
+        assert len(browser.opened) == 1
+        assert result.structured_content["user"]["id"] == USER_IDS["A"]
+
+
+@pytest.mark.usefixtures("isolated_cache")
+class TestBridgeErrors:
+    # criterio: 14-C38
+    @pytest.mark.asyncio
+    async def test_unreachable_server(self) -> None:
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        url = f"http://127.0.0.1:{port}/mcp"
+        kc = MemoryKeychain()
+        with pytest.raises(MCPError, match="not reachable"):
+            await _use_bridge(kc, url, None)
+        assert kc.entries == {}
+
+    # criterio: 14-C38
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("outcome", "message"), [("deny", "cancelled"), ("ignore", "did not complete")]
+    )
+    async def test_sign_in_cancelled_or_expired(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: str, message: str
+    ) -> None:
+        kc = MemoryKeychain()
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            monkeypatch.setattr(webbrowser, "open", HeadlessBrowser(http, PERSON_A, outcome))
+            with pytest.raises(MCPError, match=message):
+                await _use_bridge(kc, RESOURCE, net.app, login_timeout=1)
+        # Nessun token salvato: resta al più la registrazione del client.
+        assert "mcp-oauth-token" not in _collections(kc, RESOURCE)
+
+
+class TestPublicBridge:
+    # criterio: 14-C41
+    def test_bridge_opens_the_keychain_then_starts_the_proxy(
+        self, memory_keychain: MemoryKeychain, monkeypatch: pytest.MonkeyPatch, clean_logging: None
+    ) -> None:
+        started: list[tuple[str, Any, float]] = []
+        monkeypatch.setattr(
+            "pynteracta.mcp_server.bridge_client._run_proxy",
+            lambda url, store, *, login_timeout: started.append((url, store, login_timeout)),
+        )
+        mcp_server.bridge(_URL, login_timeout=42)
+        ((url, store, timeout),) = started
+        assert url == _URL
+        assert isinstance(store, KeychainTokenStore)
+        assert timeout == 42  # noqa: PLR2004

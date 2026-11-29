@@ -22,15 +22,21 @@ from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 import anyio.to_thread
+import httpx2
 import platformdirs
 import structlog
-from fastmcp import Client
+from fastmcp import Client, FastMCP
 from fastmcp.client.auth import OAuth
+from fastmcp.client.auth.oauth import ClientNotFoundError
+from fastmcp.client.transports.http import StreamableHttpTransport
 from fastmcp.server import create_proxy
+from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from filelock import FileLock, Timeout
 from key_value.aio._utils.compound import compound_key
 from key_value.aio._utils.managed_entry import ManagedEntry
 from key_value.aio.stores.base import BaseStore
+from mcp.shared.exceptions import MCPError
+from mcp.types import INTERNAL_ERROR
 
 from pynteracta import keychain
 from pynteracta.exceptions import ConfigurationError
@@ -42,6 +48,85 @@ SCOPES = ["openid", "email"]
 CLIENT_NAME = "pynteracta MCP bridge"
 DEFAULT_LOGIN_TIMEOUT = 300.0
 _ENTRY_PREFIX = "mcp-bridge:"
+
+
+class FailureLog:
+    """Ultimo errore di collegamento al server, condiviso tra il client del ponte e il middleware.
+
+    Il proxy di fastmcp trasforma un collegamento fallito in un elenco vuoto o in "Unknown tool":
+    il client del ponte annota qui il messaggio leggibile e il middleware lo restituisce al
+    client MCP (RF-029b).
+    """
+
+    def __init__(self) -> None:
+        self.count = 0
+        self.message = ""
+
+    def record(self, message: str) -> None:
+        """Annota un errore di collegamento."""
+        self.count += 1
+        self.message = message
+
+
+def _chain(exc: BaseException) -> list[BaseException]:
+    """L'eccezione con le sue cause, i contesti e le eccezioni dei gruppi."""
+    seen: list[BaseException] = []
+    pending: list[BaseException] = [exc]
+    while pending:
+        current = pending.pop()
+        if any(current is item for item in seen):
+            continue
+        seen.append(current)
+        pending.extend(item for item in (current.__cause__, current.__context__) if item)
+        if isinstance(current, BaseExceptionGroup):
+            pending.extend(current.exceptions)
+    return seen
+
+
+def _contains(exc: BaseException, kind: type[BaseException]) -> bool:
+    return any(isinstance(item, kind) for item in _chain(exc))
+
+
+def describe_failure(exc: BaseException, url: str, login_timeout: float) -> str:
+    """Un messaggio leggibile per un collegamento fallito, senza token né dettagli interni."""
+    server = normalize_url(url)
+    chain = _chain(exc)
+    text = " ".join(str(item) for item in chain).lower()
+    if "oauth callback timed out" in text:
+        return (
+            f"Sign-in to the Interacta MCP server did not complete within {login_timeout:g} "
+            "seconds. Retry, then complete the sign-in in the browser."
+        )
+    if "access was denied" in text or "access_denied" in text:
+        return "Sign-in to the Interacta MCP server was cancelled or denied. Retry to sign in."
+    if any(isinstance(item, (httpx2.TransportError, OSError)) for item in chain):
+        return (
+            f"The Interacta MCP server at {server} is not reachable. Check the address and the "
+            "network, then retry."
+        )
+    return f"Cannot connect to the Interacta MCP server at {server} ({type(exc).__name__})."
+
+
+class BridgeErrorMiddleware(Middleware):
+    """Errori del collegamento al server, leggibili dal client MCP (RF-029b)."""
+
+    def __init__(self, failures: FailureLog) -> None:
+        self._failures = failures
+
+    async def on_request(
+        self, context: MiddlewareContext[Any], call_next: CallNext[Any, Any]
+    ) -> Any:
+        before = self._failures.count
+        try:
+            result = await call_next(context)
+        except Exception:
+            if self._failures.count != before:
+                raise MCPError(INTERNAL_ERROR, self._failures.message) from None
+            raise
+        if self._failures.count != before:
+            raise MCPError(INTERNAL_ERROR, self._failures.message)
+        return result
+
 
 _NO_KEYCHAIN = (
     "The MCP bridge keeps its sign-in tokens in the system keychain, which is not available "
@@ -156,10 +241,19 @@ class LockedClient(Client[Any]):
     avviato insieme aspetta e trova i token salvati dal primo.
     """
 
-    def __init__(self, url: str, *, login_timeout: float, **kwargs: Any) -> None:
-        super().__init__(url, **kwargs)
-        self._bridge_url = url
+    def __init__(
+        self,
+        transport: Any,
+        *,
+        bridge_url: str,
+        login_timeout: float,
+        failures: FailureLog,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(transport, **kwargs)
+        self._bridge_url = bridge_url
         self._login_timeout = login_timeout
+        self._failures = failures
 
     async def __aenter__(self) -> LockedClient:
         path = lock_path(self._bridge_url)
@@ -171,22 +265,63 @@ class LockedClient(Client[Any]):
             msg = "Another MCP bridge is still signing in to this server: try again later."
             raise ConnectionError(msg) from None
         try:
-            await super().__aenter__()  # type: ignore[no-untyped-call]
+            try:
+                await super().__aenter__()  # type: ignore[no-untyped-call]
+            except Exception as exc:
+                if not _contains(exc, ClientNotFoundError):
+                    raise
+                # La registrazione salvata non vale più (chiave del server cambiata, stato
+                # cancellato): fastmcp 4.2.4 non riprova da sé, perché l'SDK MCP avvolge
+                # l'errore in un ExceptionGroup. Si dimentica e si rifà il login una volta.
+                await self._forget_registration()
+                await super().__aenter__()  # type: ignore[no-untyped-call]
+        except Exception as exc:
+            self._failures.record(describe_failure(exc, self._bridge_url, self._login_timeout))
+            raise
         finally:
             lock.release()
         return self
 
+    async def _forget_registration(self) -> None:
+        oauth = getattr(self.transport, "auth", None)
+        if isinstance(oauth, OAuth):
+            await oauth.token_storage_adapter.clear()
+            # Al prossimo flusso l'OAuth rilegge dall'archivio, ora vuoto (lo fa anche fastmcp
+            # nel suo nuovo tentativo).
+            oauth._initialized = False
 
-def _run_proxy(url: str, store: KeychainTokenStore, *, login_timeout: float) -> None:
-    """Avvia il proxy stdio verso ``url``; resta in ascolto finché il client chiude."""
+
+def build_bridge_proxy(
+    url: str,
+    store: KeychainTokenStore,
+    *,
+    login_timeout: float,
+    httpx_client_factory: Any = None,
+) -> FastMCP[Any]:
+    """Il proxy del ponte verso ``url``, senza avviarlo.
+
+    ``httpx_client_factory`` è interno: nei test porta le richieste al server in processo.
+    """
     oauth = OAuth(
         scopes=SCOPES,
         client_name=CLIENT_NAME,
         token_storage=store,
         callback_timeout=login_timeout,
+        httpx_client_factory=httpx_client_factory,
     )
-    client = LockedClient(url, auth=oauth, login_timeout=login_timeout)
+    transport = StreamableHttpTransport(url, auth=oauth, httpx_client_factory=httpx_client_factory)
+    failures = FailureLog()
+    client = LockedClient(transport, bridge_url=url, login_timeout=login_timeout, failures=failures)
     proxy = create_proxy(client, name="interacta")
+    # Per primo, così copre anche ``initialize``: il proxy di fastmcp vi legge i metadati del
+    # server con un suo middleware, che si collega già lì.
+    proxy.middleware.insert(0, BridgeErrorMiddleware(failures))
+    return proxy
+
+
+def _run_proxy(url: str, store: KeychainTokenStore, *, login_timeout: float) -> None:
+    """Avvia il proxy stdio verso ``url``; resta in ascolto finché il client chiude."""
+    proxy = build_bridge_proxy(url, store, login_timeout=login_timeout)
     _log.info("mcp.bridge_started", server=normalize_url(url))
     proxy.run(transport="stdio", show_banner=False)
 

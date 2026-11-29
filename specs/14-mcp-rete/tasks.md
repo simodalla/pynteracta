@@ -351,7 +351,7 @@ Regole comuni a ogni task con codice:
      dall'extra.
   4. Controlli bloccanti. Commit: `feat(mcp): token del ponte nel portachiavi e logout (14-T15)`.
 
-### [ ] T16 – Ponte: inoltro, login nel browser ed errori
+### [x] T16 – Ponte: inoltro, login nel browser ed errori
 
 - Criteri: 14-C35, 14-C38, 14-C41 (funzioni del ponte)
 - Dipende da: T08, T15
