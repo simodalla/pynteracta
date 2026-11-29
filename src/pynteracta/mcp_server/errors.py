@@ -23,6 +23,7 @@ from fastmcp.exceptions import ValidationError as FastMCPValidationError
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 
 from pynteracta import exceptions as exc
+from pynteracta.auth import GOOGLE_EXCHANGE_PATH
 from pynteracta.logging import redact_string
 
 Phase = Literal["read", "write"]
@@ -182,6 +183,14 @@ def _hint(category: str, message: str, mode: Mode) -> str:
     return HINTS[category]
 
 
+def _exchange_rejected(error: Exception) -> bool:
+    """Dice se l'errore è il rifiuto dello scambio del token Google da parte di Interacta."""
+    if not isinstance(error, (exc.AuthenticationError, exc.PermissionError)):
+        return False
+    url = error.request_url or ""
+    return urlsplit(url).path.endswith("/" + GOOGLE_EXCHANGE_PATH)
+
+
 def tool_error(
     error: Exception,
     *,
@@ -195,6 +204,10 @@ def tool_error(
     login dal client MCP, su stdio a eseguire ``pynteracta auth login`` in un terminale.
     """
     category = classify(error, phase=phase, write_request=write_request)
+    if mode == "http" and _exchange_rejected(error):
+        # In rete un rifiuto dello scambio (``401`` o ``403``, per esempio un account Google
+        # non collegato a un utente Interacta) si risolve rifacendo il login (RF-028f).
+        category = AUTHENTICATION
     message = _safe_message(error)
     status = error.status_code if isinstance(error, exc.InteractaError) else None
     request_id = error.request_id if isinstance(error, exc.InteractaError) else None

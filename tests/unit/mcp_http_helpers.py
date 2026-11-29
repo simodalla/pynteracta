@@ -16,6 +16,7 @@ import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -302,7 +303,7 @@ def network_settings(tmp_path: Path, **overrides: Any) -> Any:
     from pynteracta.mcp_server.http_settings import resolve_http_settings  # noqa: PLC0415
 
     secrets_dir = tmp_path / "secrets"
-    secrets_dir.mkdir(exist_ok=True)
+    secrets_dir.mkdir(parents=True, exist_ok=True)
     options: dict[str, Any] = {
         "public_url": PUBLIC_URL,
         "web_client_id": WEB_CLIENT_ID,
@@ -358,3 +359,71 @@ def network_server(
     )
     app = mcp_server.build_asgi_app(mcp, settings)
     return NetworkServer(mcp, app, google, settings)
+
+
+# --- Interacta finta per più persone (spec 14, T09) ------------------------------------------
+
+USER_IDS = {"A": 7, "B": 8}
+
+
+def interacta_jwt(person: Person, seconds: int = 3600) -> str:
+    """Il token Interacta finto di una persona: il ``sub`` dice di chi è."""
+    import jwt  # noqa: PLC0415
+
+    exp = int((datetime.now(tz=UTC) + timedelta(seconds=seconds)).timestamp())
+    return jwt.encode({"sub": f"interacta-{person.key}", "exp": exp}, "x" * 32, algorithm="HS256")
+
+
+def person_of_interacta_token(authorization: str) -> Person:
+    """La persona del token Interacta di una richiesta."""
+    import jwt  # noqa: PLC0415
+
+    claims = jwt.decode(authorization.removeprefix("Bearer "), options={"verify_signature": False})
+    key = str(claims["sub"]).removeprefix("interacta-")
+    return next(person for person in PEOPLE if person.key == key)
+
+
+@dataclass
+class FakeInteracta:
+    """Scambio del token Google e identità corrente, distinti per persona.
+
+    ``exchanged`` registra il token Google di ogni scambio; ``seconds`` è la durata dei token
+    Interacta emessi (negativa = già scaduti).
+    """
+
+    seconds: int = 3600
+    exchanged: list[str] = field(default_factory=list)
+    identity_calls: list[str] = field(default_factory=list)
+
+    def install(self) -> dict[str, Any]:
+        """Installa le rotte ``respx``; va chiamata dentro ``respx.mock``."""
+        import httpx  # noqa: PLC0415
+        import respx  # noqa: PLC0415
+        from mcp_helpers import GOOGLE_EXCHANGE_URL, IDENTITY_URL, identity_payload  # noqa: PLC0415
+
+        def exchange(request: httpx.Request) -> httpx.Response:
+            google_token = json.loads(request.content)["googleOAuth2Token"]
+            self.exchanged.append(google_token)
+            person = next(p for p in PEOPLE if google_token.startswith(f"ya29.finto-{p.key}-"))
+            return httpx.Response(200, json={"accessToken": interacta_jwt(person, self.seconds)})
+
+        def identity(request: httpx.Request) -> httpx.Response:
+            person = person_of_interacta_token(request.headers["Authorization"])
+            self.identity_calls.append(person.key)
+            payload = identity_payload()
+            first, last = person.name.split()
+            payload["userData"].update(
+                {
+                    "id": USER_IDS[person.key],
+                    "firstName": first,
+                    "lastName": last,
+                    "caption": person.name,
+                    "contactEmail": person.email,
+                }
+            )
+            return httpx.Response(200, json=payload)
+
+        return {
+            "exchange": respx.post(GOOGLE_EXCHANGE_URL).mock(side_effect=exchange),
+            "identity": respx.get(IDENTITY_URL).mock(side_effect=identity),
+        }

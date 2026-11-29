@@ -3,9 +3,30 @@
 
 from __future__ import annotations
 
+import asyncio
 import threading
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
+
+import httpx
+import pytest
+import respx
+from mcp_helpers import COMMUNITIES, GOOGLE_EXCHANGE_URL, data_of, text_of
+from mcp_http_helpers import (
+    PERSON_A,
+    PERSON_B,
+    PUBLIC_URL,
+    RESOURCE,
+    USER_IDS,
+    FakeInteracta,
+    http_client,
+    json_of,
+    login,
+    network_server,
+    person_of_interacta_token,
+    refresh,
+)
 
 from pynteracta.mcp_server.sources import Person, PersonSessions
 
@@ -171,3 +192,134 @@ class TestPersonSessions:
 
     def test_person_repr_hides_the_token(self) -> None:
         assert "ya29" not in repr(Person("sub-A", "ya29.segreto"))
+
+
+async def _call(net: Any, token: str, tool: str, arguments: dict[str, Any] | None = None) -> Any:
+    async with net.bearer_client(token) as client:
+        return await client.call_tool(tool, arguments or {}, raise_on_error=False)
+
+
+class TestPersonPerRequest:
+    # criterio: 14-C17
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_each_person_gets_their_own_identity(self, tmp_path: Path) -> None:
+        interacta = FakeInteracta()
+        routes = interacta.install()
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            a = (await login(http, PERSON_A, resource=RESOURCE)).tokens["access_token"]
+            b = (await login(http, PERSON_B, resource=RESOURCE)).tokens["access_token"]
+            alternate = [await _call(net, token, "get_current_identity") for token in (a, b, a, b)]
+            together = await asyncio.gather(
+                *(_call(net, token, "get_current_identity") for token in (a, b, a, b))
+            )
+        for results in (alternate, together):
+            ids = [data_of(result)["user"]["id"] for result in results]
+            assert ids == [USER_IDS["A"], USER_IDS["B"], USER_IDS["A"], USER_IDS["B"]]
+        # Ogni richiesta a Interacta porta il token dello scambio della stessa persona.
+        exchanged_by = {token.split("-")[1] for token in interacta.exchanged}
+        assert exchanged_by == {"A", "B"}
+        assert len(interacta.exchanged) == 2  # noqa: PLR2004
+        for call in routes["identity"].calls:
+            person = person_of_interacta_token(call.request.headers["Authorization"])
+            assert person.key in {"A", "B"}
+        assert interacta.identity_calls.count("A") == 4  # noqa: PLR2004
+        assert interacta.identity_calls.count("B") == 4  # noqa: PLR2004
+
+    # criterio: 14-C18
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_slow_call_of_one_person_does_not_block_the_others(self, tmp_path: Path) -> None:
+        interacta = FakeInteracta()
+        interacta.install()
+        release = threading.Event()
+        started: list[str] = []
+
+        def slow_communities(request: httpx.Request) -> httpx.Response:
+            person = person_of_interacta_token(request.headers["Authorization"])
+            started.append(person.key)
+            if person.key == "A":
+                release.wait(10)
+            return httpx.Response(200, json={"communities": []})
+
+        respx.get(f"{COMMUNITIES}/view-post").mock(side_effect=slow_communities)
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            a = (await login(http, PERSON_A, resource=RESOURCE)).tokens["access_token"]
+            b = (await login(http, PERSON_B, resource=RESOURCE)).tokens["access_token"]
+            first_a = asyncio.create_task(_call(net, a, "list_communities"))
+            while "A" not in started:
+                await asyncio.sleep(0.01)
+            second_a = asyncio.create_task(_call(net, a, "list_communities"))
+            other = await asyncio.wait_for(_call(net, b, "list_communities"), 10)
+            health = await http.get("/health")
+            await asyncio.sleep(0.2)
+            assert started.count("A") == 1, "the second call of A did not wait"
+            release.set()
+            results = await asyncio.wait_for(asyncio.gather(first_a, second_a), 10)
+        assert data_of(other) == {"items": []}
+        assert health.status_code == 200  # noqa: PLR2004
+        assert started.count("A") == 2  # noqa: PLR2004
+        assert all(data_of(result) == {"items": []} for result in results)
+
+    # criterio: 14-C19
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_renewed_google_token_is_used_for_the_next_exchange(self, tmp_path: Path) -> None:
+        interacta = FakeInteracta(seconds=-60)  # token Interacta già scaduti
+        interacta.install()
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            trace = await login(http, PERSON_A, resource=RESOURCE)
+            first = await _call(net, trace.tokens["access_token"], "get_current_identity")
+            renewed = await refresh(http, trace.client_id, trace.tokens["refresh_token"])
+            second = await _call(net, json_of(renewed)["access_token"], "get_current_identity")
+        assert data_of(first)["user"]["id"] == USER_IDS["A"]
+        assert data_of(second)["user"]["id"] == USER_IDS["A"]
+        assert interacta.exchanged[0] == PERSON_A.access_token(1)
+        assert interacta.exchanged[-1] == PERSON_A.access_token(2)
+        assert not any("/authorize" in call for call in net.google.calls)
+
+    # criterio: 14-C20
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status", [401, 403])
+    @respx.mock
+    async def test_rejected_exchange_asks_to_sign_in_again(
+        self, tmp_path: Path, status: int
+    ) -> None:
+        respx.post(GOOGLE_EXCHANGE_URL).mock(return_value=httpx.Response(status, json={}))
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            token = (await login(http, PERSON_A, resource=RESOURCE)).tokens["access_token"]
+            first = await _call(net, token, "get_current_identity")
+            second = await _call(net, token, "list_communities")
+        for result in (first, second):
+            assert result.is_error is True
+            text = text_of(result)
+            assert text.startswith("[authentication]"), text
+            assert "Sign in again from your MCP client" in text
+            assert "pynteracta auth login" not in text
+
+    # criterio: 14-C20
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_token_rejected_by_google_gets_401_before_the_tool(self, tmp_path: Path) -> None:
+        interacta = FakeInteracta()
+        routes = interacta.install()
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            token = (await login(http, PERSON_A, resource=RESOURCE)).tokens["access_token"]
+            net.google.revoked.add(PERSON_A.access_token(1))
+            response = await http.post(
+                "/mcp",
+                json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "Accept": "application/json, text/event-stream",
+                },
+            )
+            health = await http.get("/health")
+        assert response.status_code == 401  # noqa: PLR2004
+        assert routes["exchange"].call_count == 0
+        assert health.status_code == 200  # noqa: PLR2004

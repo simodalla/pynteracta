@@ -202,7 +202,7 @@ Regole comuni a ogni task con codice:
   5. `--snapshot-update`, lettura del diff, controlli bloccanti. Commit: `feat(mcp): server di
      rete con login Google tramite il proxy OAuth (14-T08)`.
 
-### [ ] T09 – Identità della persona a ogni chiamata
+### [x] T09 – Identità della persona a ogni chiamata
 
 - Criteri: 14-C17, 14-C18, 14-C19, 14-C20, 14-C23 (parte rete), 14-C24
 - Dipende da: T04, T08

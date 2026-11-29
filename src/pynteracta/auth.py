@@ -36,6 +36,8 @@ _log = structlog.get_logger("pynteracta.auth")
 
 _AUTH_PATH = "core/auth/create-access-token-by-service-account"
 _GOOGLE_AUTH_PATH = "core/auth/create-access-token-by-google-oauth2-access-token-credentials"
+# Percorso dello scambio del token Google con quello di Interacta, relativo all'API.
+GOOGLE_EXCHANGE_PATH = _GOOGLE_AUTH_PATH
 _FILE_MODE = 0o600
 _DIR_MODE = 0o700
 _WINDOWS_WARNED = False
