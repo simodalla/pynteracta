@@ -156,7 +156,7 @@ Regole comuni a ogni task con codice:
   4. Controlli bloccanti. Commit: `feat(mcp): impostazioni e controlli d'avvio del server di
      rete (14-T06)`.
 
-### [ ] T07 – Chiavi derivate dalla chiave del server
+### [x] T07 – Chiavi derivate dalla chiave del server
 
 - Criteri: 14-C29 (chiavi distinte), 14-C32 (identificativo opaco)
 - Dipende da: nessuno
