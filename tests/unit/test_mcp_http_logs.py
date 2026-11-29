@@ -3,16 +3,34 @@
 
 from __future__ import annotations
 
+import ast
 import json
+import logging
 import re
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
 import respx
 from cryptography.fernet import Fernet
-from mcp_http_helpers import PUBLIC_URL, http_client, network_server
+from mcp_helpers import COMMUNITIES
+from mcp_http_helpers import (
+    CLIENT_SECRET,
+    PERSON_A,
+    PERSON_B,
+    PUBLIC_URL,
+    RESOURCE,
+    SERVER_KEY,
+    FakeInteracta,
+    http_client,
+    login,
+    network_server,
+    refresh,
+)
 
+from pynteracta.logging import setup_default_logging
+from pynteracta.mcp_server import server
 from pynteracta.mcp_server.keys import ServerKeys
 
 _KEY = b"chiave-del-server-finta-di-32-by"
@@ -62,3 +80,119 @@ class TestHealth:
         assert json.loads(response.content) == {"status": "ok"}
         assert net.google.calls == []
         assert interacta.call_count == 0
+
+
+def _all_logs(capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture) -> str:
+    captured = capsys.readouterr()
+    return captured.err + captured.out + caplog.text
+
+
+def _server_with_logging(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> Any:
+    """Il server di rete con i log come li configura ``serve()``: JSON su stderr, terze parti
+    zittite dopo la costruzione del server (fastmcp, se importato con il suo logging attivo, lo
+    riconfigura costruendo il server)."""
+    net = network_server(tmp_path)
+    caplog.set_level(logging.DEBUG)
+    setup_default_logging("DEBUG", json=True)
+    server.quiet_third_party_loggers()
+    return net
+
+
+def _access_lines(logs: str) -> list[dict[str, Any]]:
+    """Le righe di accesso, dal JSON su stderr o dal dizionario registrato da ``caplog``."""
+    lines = []
+    for line in logs.splitlines():
+        if "mcp.http.request" not in line or "{" not in line:
+            continue
+        payload = line[line.index("{") :]
+        try:
+            lines.append(json.loads(payload))
+        except json.JSONDecodeError:
+            lines.append(ast.literal_eval(payload))
+    return lines
+
+
+@pytest.mark.usefixtures("clean_logging")
+class TestAccessLog:
+    # criterio: 14-C30
+    @pytest.mark.asyncio
+    async def test_access_line_has_no_query(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        net = _server_with_logging(tmp_path, caplog)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            await http.get("/auth/callback?code=CODICE-FINTO&state=STATO-FINTO")
+            await http.get("/health?x=VALORE-FINTO")
+        logs = _all_logs(capsys, caplog)
+        lines = _access_lines(logs)
+        paths = [(line["method"], line["path"]) for line in lines]
+        assert ("GET", "/auth/callback") in paths
+        assert ("GET", "/health") in paths
+        for line in lines:
+            assert isinstance(line["status"], int)
+            assert isinstance(line["duration_ms"], (int, float))
+        for value in ("CODICE-FINTO", "STATO-FINTO", "VALORE-FINTO"):
+            assert value not in logs, value
+
+    # criterio: 14-C31
+    # criterio: 14-C32
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_full_flow_logs_no_secret_and_no_personal_data(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        FakeInteracta().install()
+        respx.get(f"{COMMUNITIES}/10/details").mock(return_value=httpx.Response(404, json={}))
+        net = _server_with_logging(tmp_path, caplog)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            a = await login(http, PERSON_A, resource=RESOURCE)
+            b = await login(http, PERSON_B, resource=RESOURCE)
+            tokens = [a.tokens["access_token"], b.tokens["access_token"]]
+            for token in tokens:
+                async with net.bearer_client(token) as client:
+                    await client.call_tool("get_current_identity", {})
+                    await client.call_tool(
+                        "get_community", {"community_id": 10}, raise_on_error=False
+                    )
+            # Errori del proxy OAuth: codice sconosciuto e refresh token sbagliato.
+            await http.get("/auth/callback?code=codice-sconosciuto&state=stato-sconosciuto")
+            await refresh(http, a.client_id, "refresh-sbagliato")
+            await http.post("/mcp", json={}, headers={"Authorization": "Bearer bearer-finto"})
+        logs = _all_logs(capsys, caplog)
+        secrets = [
+            *tokens,
+            a.tokens["refresh_token"],
+            b.tokens["refresh_token"],
+            PERSON_A.access_token(1),
+            PERSON_B.access_token(1),
+            PERSON_A.refresh_token,
+            PERSON_B.refresh_token,
+            CLIENT_SECRET,
+            SERVER_KEY.decode(),
+            "bearer-finto",
+            "codice-sconosciuto",
+            "stato-sconosciuto",
+            PERSON_A.code,
+        ]
+        personal = [
+            PERSON_A.email,
+            PERSON_B.email,
+            PERSON_A.name,
+            PERSON_B.name,
+            "Rossi",
+            "Bianchi",
+            PERSON_A.sub,
+            PERSON_B.sub,
+        ]
+        for value in secrets + personal:
+            assert value not in logs, value
+        keys = ServerKeys.derive(SERVER_KEY)
+        people = {line.get("person") for line in _access_lines(logs)}
+        assert keys.opaque_id(PERSON_A.sub) in people
+        assert keys.opaque_id(PERSON_B.sub) in people

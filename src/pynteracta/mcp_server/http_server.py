@@ -37,6 +37,7 @@ from starlette.types import ASGIApp
 from pynteracta import __version__
 from pynteracta.config import Profile
 from pynteracta.exceptions import AuthenticationError
+from pynteracta.mcp_server.access_log import AccessLogMiddleware
 from pynteracta.mcp_server.errors import ErrorTranslationMiddleware
 from pynteracta.mcp_server.http_settings import HttpSecrets, HttpSettings
 from pynteracta.mcp_server.keys import ServerKeys
@@ -219,7 +220,9 @@ def _register(mcp: FastMCP[Any], context: ServerContext, *, rate_limit: int) -> 
         return JSONResponse({"status": "ok"})
 
 
-def build_asgi_app(server: FastMCP[Any], settings: HttpSettings) -> ASGIApp:
-    """L'app ASGI del server, con la protezione dell'header ``Host`` sull'URL pubblico."""
+def build_asgi_app(server: FastMCP[Any], settings: HttpSettings, secrets: HttpSecrets) -> ASGIApp:
+    """L'app ASGI del server: protezione dell'header ``Host`` e log di accesso senza query."""
     public_host = httpx2.URL(settings.public_url).host
-    return server.http_app(path=MCP_PATH, allowed_hosts=[public_host, settings.host])
+    app = server.http_app(path=MCP_PATH, allowed_hosts=[public_host, settings.host])
+    keys = ServerKeys.derive(secrets.server_key.reveal())
+    return AccessLogMiddleware(app, keys.opaque_id)

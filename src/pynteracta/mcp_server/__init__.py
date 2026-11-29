@@ -78,9 +78,9 @@ def build_http_server(
     return server
 
 
-def build_asgi_app(server: FastMCP[Any], settings: HttpSettings) -> ASGIApp:
+def build_asgi_app(server: FastMCP[Any], settings: HttpSettings, secrets: HttpSecrets) -> ASGIApp:
     """L'app ASGI del server di rete, come la serve :func:`serve`."""
-    app: ASGIApp = _http_module().build_asgi_app(server, settings)
+    app: ASGIApp = _http_module().build_asgi_app(server, settings, secrets)
     return app
 
 

@@ -99,7 +99,16 @@ def tz_rome(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 @pytest.fixture
 def clean_logging() -> Iterator[None]:
     """Ripristina i logger che ``mcp_server.serve()`` configura (pynteracta e terze parti)."""
-    names = ("pynteracta", "pynteracta.audit", "fastmcp", "mcp", "httpx2")
+    names = (
+        "pynteracta",
+        "pynteracta.audit",
+        "fastmcp",
+        "mcp",
+        "httpx2",
+        "uvicorn",
+        "uvicorn.error",
+        "uvicorn.access",
+    )
     saved = {
         name: (lg.level, lg.propagate, list(lg.handlers))
         for name in names

@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import copy
 import logging
+import re
 import tomllib
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,6 +25,7 @@ from pynteracta import __version__
 from pynteracta.client import InteractaClient
 from pynteracta.config import Profile, config_file_path, load_config, resolve_profile
 from pynteracta.exceptions import ConfigurationError, InteractaError
+from pynteracta.logging import redact_string
 from pynteracta.mcp_server.errors import (
     ArgumentError,
     ErrorTranslationMiddleware,
@@ -53,22 +55,49 @@ SERVICE_ACCOUNT_WRITES_WARNING = "Task writes are enabled with a service account
 
 # Logger di terze parti che possono registrare argomenti e risultati degli strumenti, cioè
 # contenuti e dati personali: almeno WARNING, e senza traccia delle eccezioni.
-THIRD_PARTY_LOGGERS = ("fastmcp", "mcp", "httpx2")
+THIRD_PARTY_LOGGERS = ("fastmcp", "mcp", "httpx2", "uvicorn", "uvicorn.error", "uvicorn.access")
+
+
+# Valori che i messaggi di terze parti possono contenere già formattati: parametri OAuth nelle
+# query, token Google (non sono JWT), bearer (spec 14, RNF-014).
+_THIRD_PARTY_SECRET_RES = (
+    re.compile(
+        r"((?:code|state|access_token|refresh_token|id_token|client_secret|code_verifier)=)"
+        r"[^&\s\"']+"
+    ),
+    re.compile(r"ya29\.[\w.-]+"),
+    re.compile(r"1//[\w.-]+"),
+    re.compile(r"(?i)(bearer\s+)[\w.~+/=-]+"),
+)
+
+
+def redact_third_party(text: str) -> str:
+    """Toglie da un messaggio di terze parti token, codici e ``state``."""
+    text = redact_string(text)
+    for pattern in _THIRD_PARTY_SECRET_RES:
+        text = pattern.sub(lambda match: (match.group(1) if match.groups() else "") + "***", text)
+    return text
 
 
 class _NoTracebackHandler(logging.StreamHandler):  # type: ignore[type-arg]
-    """Scrive su stderr i record di terze parti senza la traccia dell'eccezione.
+    """Scrive su stderr i record di terze parti senza traccia, senza argomenti e redatti.
 
     Il messaggio di un'eccezione inattesa può contenere dati letti da Interacta (per esempio il
-    valore rifiutato da una validazione): resta il messaggio del record, la traccia no.
+    valore rifiutato da una validazione): resta il messaggio del record, la traccia no. Gli
+    argomenti del messaggio (``%s``) sono sostituiti da ``***``: fastmcp vi mette, per esempio,
+    l'id della transazione OAuth, che coincide con lo ``state``.
     """
 
     def emit(self, record: logging.LogRecord) -> None:
-        if record.exc_info or record.exc_text or record.stack_info:
-            record = copy.copy(record)
-            record.exc_info = None
-            record.exc_text = None
-            record.stack_info = None
+        record = copy.copy(record)
+        record.exc_info = None
+        record.exc_text = None
+        record.stack_info = None
+        if isinstance(record.args, Mapping):
+            record.args = {key: "***" for key in record.args}
+        elif record.args:
+            record.args = tuple("***" for _ in record.args)
+        record.msg = redact_third_party(str(record.msg))
         super().emit(record)
 
 

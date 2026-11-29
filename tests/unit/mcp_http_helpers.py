@@ -354,10 +354,11 @@ def network_server(
     settings = network_settings(tmp_path, **overrides)
     prepare_state_dir(settings.state_dir)
     profile = Profile(base_url=TENANT, auth_method="google_oauth2", token_cache="memory")
+    secrets = load_secrets(settings)
     mcp = mcp_server.build_http_server(
-        settings, "rete", profile, load_secrets(settings), google_transport=google.transport()
+        settings, "rete", profile, secrets, google_transport=google.transport()
     )
-    app = mcp_server.build_asgi_app(mcp, settings)
+    app = mcp_server.build_asgi_app(mcp, settings, secrets)
     return NetworkServer(mcp, app, google, settings)
 
 

@@ -260,7 +260,7 @@ Regole comuni a ogni task con codice:
   3. Controlli bloccanti. Commit: `feat(mcp): limite di frequenza per persona nel server di rete
      (14-T11)`.
 
-### [ ] T12 – Log di accesso e log senza segreti né dati personali
+### [x] T12 – Log di accesso e log senza segreti né dati personali
 
 - Criteri: 14-C30 (riga di accesso), 14-C31, 14-C32 (righe di log)
 - Dipende da: T09, T11
