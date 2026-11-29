@@ -26,6 +26,7 @@ from pynteracta import exceptions as exc
 from pynteracta.logging import redact_string
 
 Phase = Literal["read", "write"]
+Mode = Literal["stdio", "http"]
 
 AUTHENTICATION = "authentication"
 CONFIGURATION = "configuration"
@@ -36,8 +37,13 @@ CONFLICT = "conflict"
 UNKNOWN_OUTCOME = "unknown_outcome"
 NETWORK = "network"
 SERVER_ERROR = "server_error"
+RATE_LIMITED = "rate_limited"
 
 _LOGIN_HINT = "Run `pynteracta auth login --google` in a terminal, outside this server, then retry"
+# In rete il login lo fa il client MCP verso il server, non un comando nel terminale (RF-028f).
+_NETWORK_LOGIN_HINT = (
+    "Sign in again from your MCP client (reconnect or re-authenticate the server), then retry"
+)
 _REPLACE_SECRET_HINT = (
     "Run `pynteracta auth login --google --replace-client-secret` in a terminal, outside this "
     "server, then retry"
@@ -59,6 +65,7 @@ HINTS: dict[str, str] = {
     ),
     NETWORK: "Retry later; this server does not retry by itself",
     SERVER_ERROR: "Retry later",
+    RATE_LIMITED: "Wait a minute before calling again; this server does not retry by itself",
 }
 
 _URL_RE = re.compile(r"https?://[^\s\"'<>]+")
@@ -167,23 +174,33 @@ def _safe_message(error: Exception) -> str:
     return _URL_RE.sub(_origin, message) or type(error).__name__
 
 
-def _hint(category: str, message: str) -> str:
+def _hint(category: str, message: str, mode: Mode) -> str:
+    if category == AUTHENTICATION and mode == "http":
+        return _NETWORK_LOGIN_HINT
     if category == AUTHENTICATION and "invalid_client" in message:
         return _REPLACE_SECRET_HINT
     return HINTS[category]
 
 
 def tool_error(
-    error: Exception, *, phase: Phase = "read", write_request: WriteRequest | None = None
+    error: Exception,
+    *,
+    phase: Phase = "read",
+    write_request: WriteRequest | None = None,
+    mode: Mode = "stdio",
 ) -> ToolError:
-    """Il ``ToolError`` da sollevare per un errore tipizzato della libreria o degli argomenti."""
+    """Il ``ToolError`` da sollevare per un errore tipizzato della libreria o degli argomenti.
+
+    ``mode`` è il trasporto del server: in rete l'errore di autenticazione invita a rifare il
+    login dal client MCP, su stdio a eseguire ``pynteracta auth login`` in un terminale.
+    """
     category = classify(error, phase=phase, write_request=write_request)
     message = _safe_message(error)
     status = error.status_code if isinstance(error, exc.InteractaError) else None
     request_id = error.request_id if isinstance(error, exc.InteractaError) else None
     return ToolError(
         format_error(
-            category, message, _hint(category, message), status=status, request_id=request_id
+            category, message, _hint(category, message, mode), status=status, request_id=request_id
         )
     )
 

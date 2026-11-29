@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import subprocess
@@ -256,6 +257,24 @@ async def _listed_tools(tmp_path: Path, *, writes: bool) -> list[dict[str, Any]]
         ),
         key=lambda tool: str(tool["name"]),
     )
+
+
+_SPEC_11_TOOLS = Path(__file__).resolve().parent.parent / "fixtures" / "mcp_tools_spec11.json"
+
+
+class TestToolListSinceSpec11:
+    # criterio: 14-C01
+    @pytest.mark.asyncio
+    async def test_only_identity_description_changed(self, tmp_path: Path) -> None:
+        frozen = json.loads(_SPEC_11_TOOLS.read_text(encoding="utf-8"))
+        current = json.loads(json.dumps(await _listed_tools(tmp_path, writes=True)))
+        old_identity = next(t for t in frozen if t["name"] == "get_current_identity")
+        new_identity = next(t for t in current if t["name"] == "get_current_identity")
+        assert new_identity["description"] != old_identity["description"]
+        assert "profile name" in new_identity["description"]
+        assert "sign-in on the server" in new_identity["description"]
+        new_identity["description"] = old_identity["description"]
+        assert current == frozen
 
 
 class TestToolList:

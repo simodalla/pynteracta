@@ -25,7 +25,7 @@
       'annotations': dict({
         'read_only_hint': True,
       }),
-      'description': 'Who this server acts as on Interacta. Returns the authenticated user (id, name, email), the identity type (`google_oauth2` for a person, `service_account` for a technical identity), the local profile name, the tenant address, whether task writes are enabled, and any startup warnings.',
+      'description': 'Who this server acts as on Interacta. Returns the authenticated user (id, name, email), the identity type (`google_oauth2` for a person, `service_account` for a technical identity), the tenant address, whether task writes are enabled, and any startup warnings. On the local server the identity is the one of a local pynteracta profile, whose profile name is returned; on the network server the identity is personal and comes from the sign-in on the server (`origin` is `server_login`).',
       'input_schema': dict({
         'additionalProperties': False,
         'properties': dict({
@@ -852,7 +852,7 @@
       'annotations': dict({
         'read_only_hint': True,
       }),
-      'description': 'Who this server acts as on Interacta. Returns the authenticated user (id, name, email), the identity type (`google_oauth2` for a person, `service_account` for a technical identity), the local profile name, the tenant address, whether task writes are enabled, and any startup warnings.',
+      'description': 'Who this server acts as on Interacta. Returns the authenticated user (id, name, email), the identity type (`google_oauth2` for a person, `service_account` for a technical identity), the tenant address, whether task writes are enabled, and any startup warnings. On the local server the identity is the one of a local pynteracta profile, whose profile name is returned; on the network server the identity is personal and comes from the sign-in on the server (`origin` is `server_login`).',
       'input_schema': dict({
         'additionalProperties': False,
         'properties': dict({

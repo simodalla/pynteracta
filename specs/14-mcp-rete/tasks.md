@@ -108,7 +108,7 @@ Regole comuni a ogni task con codice:
      `InteractaClient(..., google_token_provider=lambda: session.google_token)`.
   3. Controlli bloccanti. Commit: `feat(mcp): sessioni per persona del server di rete (14-T04)`.
 
-### [ ] T05 – Identità ed errori secondo il modo
+### [x] T05 – Identità ed errori secondo il modo
 
 - Criteri: 14-C01 (snapshot su stdio), 14-C20 (testo del suggerimento), 14-C23 (parte stdio)
 - Dipende da: T03

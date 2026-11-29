@@ -14,7 +14,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import pydantic
 import structlog
@@ -27,6 +27,7 @@ from pynteracta.exceptions import ConfigurationError, InteractaError
 from pynteracta.mcp_server.errors import (
     ArgumentError,
     ErrorTranslationMiddleware,
+    Mode,
     Phase,
     WritePhase,
     tool_error,
@@ -91,9 +92,6 @@ def quiet_third_party_loggers() -> None:
         logger.addHandler(handler)
 
 
-Mode = Literal["stdio", "http"]
-
-
 @dataclass
 class ServerContext:
     """Ciò che gli strumenti condividono: profilo, avvisi, modo e sorgente del client.
@@ -146,7 +144,7 @@ class ServerContext:
         except (ArgumentError, InteractaError) as error:
             request = write.request if write is not None else None
             phase: Phase = "write" if request is not None else "read"
-            raise tool_error(error, phase=phase, write_request=request) from None
+            raise tool_error(error, phase=phase, write_request=request, mode=self.mode) from None
 
 
 def resolve_server_profile(

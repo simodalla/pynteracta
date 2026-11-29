@@ -44,8 +44,10 @@ _PAGING = (
 _IDENTITY = (
     "Who this server acts as on Interacta. Returns the authenticated user (id, name, email), "
     "the identity type (`google_oauth2` for a person, `service_account` for a technical "
-    "identity), the local profile name, the tenant address, whether task writes are enabled, "
-    "and any startup warnings."
+    "identity), the tenant address, whether task writes are enabled, and any startup "
+    "warnings. On the local server the identity is the one of a local pynteracta profile, "
+    "whose profile name is returned; on the network server the identity is personal and "
+    "comes from the sign-in on the server (`origin` is `server_login`)."
 )
 _LIST_COMMUNITIES = (
     "List the communities whose posts the current identity can read. Returns id, name and web "
@@ -123,12 +125,7 @@ def register_read_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
     def get_current_identity() -> dict[str, Any]:
         with ctx.session() as client:
             return results.identity(
-                client.users.me(),
-                identity_type=ctx.profile.auth_method,
-                profile_name=ctx.profile_name,
-                tenant=ctx.tenant,
-                task_writes_enabled=ctx.enable_task_writes,
-                warnings=ctx.warnings,
+                client.users.me(), tenant=ctx.tenant, fields=ctx.source.identity_fields()
             )
 
     @mcp.tool(description=_LIST_COMMUNITIES, annotations=READ_ONLY)

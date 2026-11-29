@@ -80,24 +80,24 @@ def person(value: Any) -> dict[str, Any] | None:
     return {"id": data.get("id"), "name": name or None, "email": data.get("contactEmail")}
 
 
-def identity(  # noqa: PLR0913
-    me: CurrentUserResponse,
-    *,
-    identity_type: str,
-    profile_name: str,
-    tenant: str,
-    task_writes_enabled: bool,
-    warnings: tuple[str, ...],
-) -> dict[str, Any]:
-    """L'identità corrente, con il profilo, il tenant e gli avvisi dell'avvio."""
-    return {
+def identity(me: CurrentUserResponse, *, tenant: str, fields: dict[str, Any]) -> dict[str, Any]:
+    """L'identità corrente: l'utente, il tenant e i campi della sorgente del client.
+
+    Su stdio la sorgente dà tipo di identità, nome del profilo, scritture e avvisi; in rete dà
+    l'origine ``server_login`` al posto del nome del profilo (RF-028f).
+    """
+    result: dict[str, Any] = {
         "user": person(me.raw.userData),
-        "identity_type": identity_type,
-        "profile": profile_name,
-        "tenant": tenant,
-        "task_writes_enabled": task_writes_enabled,
-        "warnings": list(warnings),
+        "identity_type": fields["identity_type"],
     }
+    if "profile_name" in fields:
+        result["profile"] = fields["profile_name"]
+    if "origin" in fields:
+        result["origin"] = fields["origin"]
+    result["tenant"] = tenant
+    result["task_writes_enabled"] = fields["task_writes_enabled"]
+    result["warnings"] = list(fields["warnings"])
+    return result
 
 
 def _community_url(community_id: Any, web_urls: WebUrls) -> str | None:

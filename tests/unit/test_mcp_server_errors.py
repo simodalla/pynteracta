@@ -6,6 +6,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -42,9 +44,12 @@ from mcp_helpers import (
 
 from pynteracta import exceptions as exc
 from pynteracta import mcp_server
+from pynteracta.config import Profile
 from pynteracta.logging import setup_default_logging
 from pynteracta.mcp_server import results, server
 from pynteracta.mcp_server.errors import (
+    HINTS,
+    RATE_LIMITED,
     ArgumentError,
     WriteRequest,
     classify,
@@ -208,6 +213,54 @@ class TestFormat:
     def test_authentication_text_exact(self, message: str, expected: str) -> None:
         # Caratterizzazione (14-T01): su stdio il testo resta questo anche dopo la spec 14.
         assert str(tool_error(exc.AuthenticationError(message))) == expected
+
+    # criterio: 14-C20
+    @pytest.mark.parametrize(
+        "message",
+        ["Interacta rejected the Google token.", "Google rejected the client (invalid_client)."],
+    )
+    def test_network_authentication_hint(self, message: str) -> None:
+        text = str(tool_error(exc.AuthenticationError(message), mode="http"))
+        assert text.startswith("[authentication]")
+        assert "Sign in again from your MCP client" in text
+        assert "pynteracta auth login" not in text
+        assert "--replace-client-secret" not in text
+
+    def test_stdio_is_the_default_mode(self) -> None:
+        error = exc.AuthenticationError("No saved Google session for this profile.")
+        assert str(tool_error(error)) == str(tool_error(error, mode="stdio"))
+
+    def test_rate_limited_category(self) -> None:
+        text = format_error(RATE_LIMITED, "Too many calls", HINTS[RATE_LIMITED])
+        assert text == (
+            "[rate_limited] Too many calls — What to do: Wait a minute before calling again; "
+            "this server does not retry by itself."
+        )
+
+    # criterio: 14-C20
+    def test_session_in_network_mode_uses_the_network_hint(self) -> None:
+        class _Failing:
+            @contextmanager
+            def acquire(self) -> Iterator[Any]:
+                raise exc.AuthenticationError("Interacta rejected the Google token.")
+                yield
+
+            def identity_fields(self) -> dict[str, Any]:
+                return {}
+
+        context = server.ServerContext(
+            profile=Profile(base_url="https://api.example.com"),
+            profile_name="p",
+            enable_task_writes=False,
+            warnings=(),
+            mode="http",
+            source=_Failing(),
+        )
+        with (
+            pytest.raises(ToolError, match="Sign in again from your MCP client"),
+            context.session(),
+        ):
+            pass
 
     def test_unknown_outcome_hint(self) -> None:
         error = exc.TransportError("timed out", request_method="POST", request_url=_WRITE_URL)
