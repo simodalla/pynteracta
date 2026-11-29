@@ -31,7 +31,7 @@ The project separates *history*, *forward plans*, *build log* and *changelog* in
 ## Continuous integration
 
 The project is hosted on [GitHub](https://github.com/simodalla/pynteracta). Every push and pull
-request runs lint, strict type-checking, the unit-test matrix (Python 3.12 and 3.13) with the 85%
+request runs lint, strict type-checking, the unit-test matrix (Python 3.12 to 3.15) with the 85%
 coverage gate, the contract tests, a distribution build and a strict docs build. Merges to `main`
 publish this site to GitHub Pages; pushing a `v*` tag builds the distribution once and publishes
 it both as a GitHub release (wheel + sdist attached) and to
