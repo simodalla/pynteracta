@@ -345,7 +345,9 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     (`pynteracta.google_login`). *(Spec 10, 2026-11-21.)*
   - RF-026g. Extra `pynteracta[google]` (porta `keyring`); senza, il login integrato fallisce
     nominando l'extra. Anche l'extra `pynteracta[mcp]` porta `keyring`. *(Spec 10,
-    2026-11-21; precisato dalla spec 11, 2026-11-28.)*
+    2026-11-21; precisato dalla spec 11, 2026-11-28.)* L'extra `pynteracta[mcp]` porta anche
+    il trasporto di rete (RF-028) e il ponte (RF-029): nessun extra distinto. *(ADR 0004,
+    2026-11-29; da realizzare.)*
 - RF-027. Server MCP locale: `pynteracta mcp serve` avvia un server MCP sul solo trasporto
   stdio, distribuito come extra opzionale (`pynteracta[mcp]`). Agisce con l'identità del
   profilo: quella prevista è Google OAuth2 personale; un profilo con service account è
@@ -397,7 +399,8 @@ Server MCP di rete e ampliamento degli strumenti, decisi con
 spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
 
 - RF-028. Server MCP di rete: lo stesso server parla anche HTTP, accanto a stdio, con gli
-  stessi strumenti; il trasporto di rete è un extra opzionale distinto. Sta nella rete interna
+  stessi strumenti; il trasporto di rete sta nell'extra `pynteracta[mcp]`, come stdio, che
+  resta il predefinito (precisato da ADR 0004). Sta nella rete interna
   dell'ente, dietro TLS. L'identità è solo personale e arriva dalla richiesta: il server fa da
   resource server OAuth, inoltra il login a Google con un client OAuth "Web" dell'ente, scambia
   il token Google della persona con Interacta e agisce con i suoi permessi. Ogni persona ha il
@@ -662,3 +665,6 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   precisato, nuovi RNF-013b e RNF-014, §5, §6 e §7 (escono il server remoto, le scritture
   oltre i task e la consultazione di utenti e gruppi; entrano il server esposto a internet e
   il service account in rete). RF-028…RF-031, RNF-013b e RNF-014 sono decisi e da realizzare.
+- 2026-11-29: trasporto di rete nell'extra `mcp`, vedi
+  [ADR 0004](adr/0004-trasporto-di-rete-nell-extra-mcp.md) (precisa la decisione 1 di ADR
+  0003): RF-028 e RF-026g precisati; nessun extra distinto per il server di rete e il ponte.

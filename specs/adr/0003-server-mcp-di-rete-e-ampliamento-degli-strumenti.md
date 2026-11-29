@@ -3,6 +3,10 @@
 Data: 2026-11-29
 Stato: accettato
 
+> Nota del 2026-11-29: per la parte sull'extra, la decisione 1 è precisata da
+> [ADR 0004](0004-trasporto-di-rete-nell-extra-mcp.md): il trasporto di rete e il ponte stanno
+> nell'extra `mcp`, perché con fastmcp 4.2.x un extra distinto non aggiungerebbe pacchetti.
+
 ## Contesto
 
 [ADR 0002](0002-server-mcp-locale-e-login-google-integrato.md) ha portato nel pacchetto un
