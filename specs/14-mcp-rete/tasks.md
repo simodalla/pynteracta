@@ -89,7 +89,7 @@ Regole comuni a ogni task con codice:
      `create_server()` costruisce una `ProfileSource` con `mode="stdio"`.
   3. Controlli bloccanti. Commit: `refactor: sorgente del client del server MCP (14-T03)`.
 
-### [ ] T04 – Sessioni per persona
+### [x] T04 – Sessioni per persona
 
 - Criteri: 14-C21
 - Dipende da: T03

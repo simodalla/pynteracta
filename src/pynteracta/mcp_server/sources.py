@@ -12,7 +12,8 @@ Questo modulo non importa fastmcp.
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -79,4 +80,121 @@ class ProfileSource:
             "profile_name": self.profile_name,
             "task_writes_enabled": self.enable_task_writes,
             "warnings": self.warnings,
+        }
+
+
+@dataclass(frozen=True)
+class Person:
+    """La persona di una richiesta in rete: ``sub`` di Google e token Google della richiesta."""
+
+    sub: str
+    google_token: str = field(repr=False)
+
+
+@dataclass
+class PersonSession:
+    """Client Interacta e cache del token di una persona, con il suo lock."""
+
+    google_token: str = field(default="", repr=False)
+    client: Any = field(default=None, repr=False)
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    last_used: float = 0.0
+    in_use: int = 0
+
+
+ClientFactory = Callable[[Callable[[], str]], InteractaClient]
+
+
+class PersonSessions:
+    """Una sessione per persona, indicizzata dal ``sub`` di Google (RF-028d).
+
+    Ogni sessione ha un client Interacta senza profilo, con una cache del token in memoria sua
+    soltanto: il token Interacta di una persona non serve mai la richiesta di un'altra. Le
+    chiamate di una persona passano una alla volta, quelle di persone diverse in parallelo.
+    Una sessione senza chiamate per ``idle_timeout`` secondi è chiusa; oltre ``max_sessions`` è
+    chiusa quella usata meno di recente. Una sessione in uso non è mai chiusa.
+    """
+
+    def __init__(  # noqa: PLR0913
+        self,
+        *,
+        base_url: str,
+        base_path: str,
+        api_version: int,
+        timeout: float,
+        idle_timeout: float,
+        max_sessions: int,
+        current_person: Callable[[], Person],
+        clock: Callable[[], float] = time.monotonic,
+        client_factory: ClientFactory | None = None,
+    ) -> None:
+        self._base_url = base_url
+        self._base_path = base_path
+        self._api_version = api_version
+        self._timeout = timeout
+        self._idle_timeout = idle_timeout
+        self._max_sessions = max_sessions
+        self._current_person = current_person
+        self._clock = clock
+        self._client_factory = client_factory or self._build_client
+        self._sessions: dict[str, PersonSession] = {}
+        self._guard = threading.Lock()
+
+    def __len__(self) -> int:
+        with self._guard:
+            return len(self._sessions)
+
+    def _build_client(self, token_provider: Callable[[], str]) -> InteractaClient:
+        return InteractaClient(
+            self._base_url,
+            base_path=self._base_path,
+            api_version=self._api_version,
+            timeout=self._timeout,
+            google_token_provider=token_provider,
+        )
+
+    def _evict(self, now: float, *, incoming: str) -> list[PersonSession]:
+        """Toglie le sessioni inattive e, se serve, la meno recente; va chiamata con la guardia."""
+        removed = [
+            sub
+            for sub, session in self._sessions.items()
+            if session.in_use == 0 and now - session.last_used > self._idle_timeout
+        ]
+        closed = [self._sessions.pop(sub) for sub in removed]
+        if incoming not in self._sessions and len(self._sessions) >= self._max_sessions:
+            idle = [(s.last_used, sub) for sub, s in self._sessions.items() if s.in_use == 0]
+            if idle:
+                closed.append(self._sessions.pop(min(idle)[1]))
+        return closed
+
+    @contextmanager
+    def acquire(self) -> Iterator[InteractaClient]:
+        """Il client della persona della richiesta, una sua chiamata alla volta."""
+        person = self._current_person()
+        with self._guard:
+            closed = self._evict(self._clock(), incoming=person.sub)
+            session = self._sessions.setdefault(person.sub, PersonSession())
+            session.in_use += 1
+            session.last_used = self._clock()
+        for old in closed:
+            if old.client is not None:
+                old.client.close()
+        try:
+            with session.lock:
+                session.google_token = person.google_token
+                if session.client is None:
+                    session.client = self._client_factory(lambda: session.google_token)
+                yield session.client
+        finally:
+            with self._guard:
+                session.in_use -= 1
+                session.last_used = self._clock()
+
+    def identity_fields(self) -> dict[str, Any]:
+        """In rete l'identità è personale e arriva dal login sul server; scritture spente."""
+        return {
+            "identity_type": "google_oauth2",
+            "origin": "server_login",
+            "task_writes_enabled": False,
+            "warnings": (),
         }
