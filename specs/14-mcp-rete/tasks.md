@@ -388,7 +388,7 @@ Regole comuni a ogni task con codice:
   3. Controlli bloccanti. Commit: `feat(mcp): lock tra processi del ponte per un solo login
      (14-T17)`.
 
-### [ ] T18 – CLI `mcp bridge` e protocollo su processo reale
+### [x] T18 – CLI `mcp bridge` e protocollo su processo reale
 
 - Criteri: 14-C03 (`mcp bridge`), 14-C34
 - Dipende da: T17

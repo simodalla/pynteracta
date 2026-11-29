@@ -191,3 +191,48 @@ def mcp_serve(  # noqa: PLR0913
         raise _fail(str(exc)) from None
     except ConfigurationError as exc:
         raise _fail(f"Error: {exc}") from None
+
+
+@app.command("bridge")
+def mcp_bridge(
+    ctx: typer.Context,
+    url: Annotated[
+        str,
+        typer.Option("--url", help="URL of the network MCP server, e.g. https://host/mcp."),
+    ],
+    login_timeout: Annotated[
+        float,
+        typer.Option(
+            "--login-timeout", help="Seconds to wait for the sign-in in the browser (default 300)."
+        ),
+    ] = 300.0,
+    logout: Annotated[
+        bool,
+        typer.Option(
+            "--logout",
+            help=(
+                "Remove the bridge's tokens for this server from the system keychain, without "
+                "network, and exit."
+            ),
+        ),
+    ] = False,
+) -> None:
+    """Local stdio bridge to a network MCP server, for clients such as Claude Desktop.
+
+    The MCP client starts this command as a local process. On first use the bridge opens the
+    browser to sign in to the server with your Google account; its tokens stay in the system
+    keychain. Standard output carries the MCP protocol only; logs go to standard error. Needs
+    the `pynteracta[mcp]` extra.
+    """
+    state: CliState = ctx.obj
+    try:
+        if logout:
+            removed = mcp_server.bridge_logout(url)
+            note = "Removed the bridge sign-in for" if removed else "Nothing to remove for"
+            typer.echo(f"{note} {url}.", err=True)
+            return
+        mcp_server.bridge(url, login_timeout=login_timeout, log_level=state.log_level)
+    except ImportError as exc:
+        raise _fail(str(exc)) from None
+    except ConfigurationError as exc:
+        raise _fail(f"Error: {exc}") from None

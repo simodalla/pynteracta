@@ -330,3 +330,49 @@ class TestMcpServeNetwork:
         names = {opt for param in serve.params for opt in getattr(param, "opts", [])}
         assert {"--client-secret-file", "--server-key-file", "--tls-key-file"} <= names
         assert not {"--client-secret", "--server-key", "--tls-key"} & names
+
+
+_BRIDGE_URL = "https://mcp.example.org/mcp"
+
+
+class TestMcpBridge:
+    def test_bridge_calls_the_library(
+        self, runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list[tuple[str, dict[str, Any]]] = []
+        monkeypatch.setattr(mcp_server, "bridge", lambda url, **kw: calls.append((url, kw)))
+        result = runner.invoke(
+            app, ["mcp", "bridge", "--url", _BRIDGE_URL, "--login-timeout", "60"]
+        )
+        assert result.exit_code == 0, result.stderr
+        assert calls == [(_BRIDGE_URL, {"login_timeout": 60.0, "log_level": None})]
+
+    # criterio: 14-C39
+    @pytest.mark.parametrize(("removed", "note"), [(True, "Removed"), (False, "Nothing to remove")])
+    def test_logout(
+        self, runner: CliRunner, monkeypatch: pytest.MonkeyPatch, removed: bool, note: str
+    ) -> None:
+        monkeypatch.setattr(mcp_server, "bridge_logout", lambda url: removed)
+        result = runner.invoke(app, ["mcp", "bridge", "--logout", "--url", _BRIDGE_URL])
+        assert result.exit_code == 0
+        assert note in result.stderr
+        assert result.stdout == ""
+
+    # criterio: 14-C03
+    @pytest.mark.parametrize("extra", [[], ["--logout"]])
+    def test_without_the_extra_exits_2(
+        self, runner: CliRunner, monkeypatch: pytest.MonkeyPatch, extra: list[str]
+    ) -> None:
+        monkeypatch.setitem(sys.modules, "fastmcp", None)
+        result = runner.invoke(app, ["mcp", "bridge", "--url", _BRIDGE_URL, *extra])
+        assert result.exit_code == EXIT_CONFIG
+        assert "pynteracta[mcp]" in result.stderr
+        assert result.stdout == ""
+
+    # criterio: 14-C37
+    @pytest.mark.parametrize("extra", [[], ["--logout"]])
+    def test_without_keychain_exits_2(self, runner: CliRunner, extra: list[str]) -> None:
+        result = runner.invoke(app, ["mcp", "bridge", "--url", _BRIDGE_URL, *extra])
+        assert result.exit_code == EXIT_CONFIG
+        assert "keychain" in result.stderr
+        assert result.stdout == ""
