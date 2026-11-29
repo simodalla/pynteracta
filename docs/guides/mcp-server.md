@@ -7,9 +7,11 @@ permissions and, if you enable it, create, edit and delete tasks.
 
 The typical request is: *"read this post and create the tasks that follow from it"*.
 
-The server is local and personal: it runs over stdio only, it is started by the client on your
-machine, and it acts with the identity of one `pynteracta` profile. There is no remote (HTTP)
-server.
+This server is local and personal: it runs over stdio, it is started by the client on your
+machine, and it acts with the identity of one `pynteracta` profile. Your organisation can also
+run the same tools, read-only, as a [network MCP server](mcp-network-server.md) where each
+person signs in with their Google account; colleagues connect to it as described in
+[Connecting to the network MCP server](mcp-bridge.md).
 
 ---
 

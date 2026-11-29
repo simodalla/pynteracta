@@ -407,7 +407,7 @@ Regole comuni a ogni task con codice:
      `ImportError` e `ConfigurationError`; help del gruppo "MCP server and bridge commands.".
   3. Controlli bloccanti. Commit: `feat(cli): comando mcp bridge (14-T18)`.
 
-### [ ] T19 – Documentazione pubblica
+### [x] T19 – Documentazione pubblica
 
 - Criteri: nessuno. Si verifica con `uv run mkdocs build --strict`, `uv run pre-commit run
   --all-files` e `test_docs_snippets.py`.

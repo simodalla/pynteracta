@@ -40,6 +40,11 @@ that grows one resource group at a time; the current version and its contents ar
   client such as Claude Desktop or Claude Code search and read posts, communities and catalogs
   with your own permissions and, only with `--enable-task-writes`, create, edit and delete
   tasks. It runs on your machine over stdio; see the [guide](guides/mcp-server.md).
+- **Network MCP server** — the same read tools over HTTP in your organisation's network
+  (`pynteracta mcp serve --transport http`): each person signs in with their own Google account
+  through the server, which acts with their permissions; Claude Code connects directly, Claude
+  Desktop through the local `pynteracta mcp bridge`. See the
+  [operator guide](guides/mcp-network-server.md) and the [guide for colleagues](guides/mcp-bridge.md).
 - **Filtering & sorting** — curated kwargs and CLI flags for posts and users, custom-field and
   workflow screen-field filters, a label-based filter builder, opt-in validation against the
   community post-definition.
@@ -53,7 +58,8 @@ that grows one resource group at a time; the current version and its contents ar
 
 ## What's out of scope for now
 
-- A remote (HTTP) MCP server, MCP writes other than tasks, and the admin area through MCP.
+- An MCP server reachable from the internet, writes through the network MCP server, MCP writes
+  other than tasks, and the admin area through MCP.
 - Async client, alternate auth methods (Microsoft OAuth2, username/password), automatic
   retry/backoff — tracked under *Deferred / future* in the roadmap, no target version.
 - Strict-semver 1.0.
@@ -64,7 +70,8 @@ that grows one resource group at a time; the current version and its contents ar
 - [CLI Reference](cli.md) — all commands, flags and exit codes.
 - Guides — [Filtering and sorting posts](guides/filtering-posts.md),
   [Filtering and sorting users](guides/filtering-users.md),
-  [Local MCP server](guides/mcp-server.md).
+  [Local MCP server](guides/mcp-server.md), [Network MCP server](guides/mcp-network-server.md),
+  [Connecting to the network MCP server](guides/mcp-bridge.md).
 - [Authentication](authentication.md), [Configuration](configuration.md),
   [Audit Logging](logging.md), [URL Construction](urls.md).
 - [API Reference](api/client.md) — auto-rendered module docs, one page per resource.

@@ -110,6 +110,14 @@ content-type: application/json
 The returned Interacta access token is cached and refreshed exactly like the service-account
 flow, and sent as `Authorization: Bearer <token>`.
 
+### Through the network MCP server
+
+When your organisation runs the [network MCP server](guides/mcp-network-server.md), you do not
+sign in with pynteracta at all: your MCP client (Claude Code directly, Claude Desktop through
+`pynteracta mcp bridge`) signs you in through the server, with the organisation's OAuth "Web"
+client and your Google account, and the server exchanges your Google token with Interacta for
+each of your requests. See [Connecting to the network MCP server](guides/mcp-bridge.md).
+
 ### Sign in from the browser
 
 **Requirements**

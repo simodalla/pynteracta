@@ -74,6 +74,10 @@ pynteracta config list
 | `PYNTERACTA_AUDIT_LOG_BACKUPS` | `audit_log_backups` — rotated file count |
 | `PYNTERACTA_CONFIG_FILE` | config file path override |
 
+The network MCP server reads its own settings from `PYNTERACTA_MCP_<NAME>` variables (for
+example `PYNTERACTA_MCP_PUBLIC_URL`) and from the `[mcp_server]` table described below; they are
+not profile fields.
+
 ## Profile fields
 
 | Field | Type | Default | Description |
@@ -95,3 +99,26 @@ pynteracta config list
 | `audit_log_raw` | `bool` | `false` | Bypass redaction — **unsafe, never use in production** |
 | `audit_log_max_bytes` | `int` | `10000000` | Max bytes per audit log file before rotation |
 | `audit_log_backups` | `int` | `5` | Number of rotated backup files to keep |
+
+## Network MCP server: `[mcp_server]`
+
+The settings of `pynteracta mcp serve --transport http` can live in a dedicated table of
+`config.toml`; the option of the command wins over the `PYNTERACTA_MCP_<NAME>` variable, which
+wins over the table. Secrets are given only as paths of files readable by the service user
+alone: no key accepts a secret's value.
+
+```toml
+[mcp_server]
+profile = "tenant"
+public_url = "https://mcp.example.org"
+web_client_id = "000000000000-example.apps.googleusercontent.com"
+client_secret_file = "/etc/pynteracta/client_secret"
+server_key_file = "/etc/pynteracta/server.key"
+state_dir = "/var/lib/pynteracta/mcp-server"
+rate_limit = 60
+```
+
+Accepted keys: `profile`, `host`, `port`, `public_url`, `web_client_id`, `client_secret_file`,
+`server_key_file`, `state_dir`, `tls_cert_file`, `tls_key_file`, `session_idle_timeout`,
+`max_sessions`, `rate_limit`. An unknown key stops the network server at startup; the other
+commands ignore the table. See the [Network MCP server](guides/mcp-network-server.md) guide.
