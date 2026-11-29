@@ -130,7 +130,7 @@ Regole comuni a ogni task con codice:
   5. `--snapshot-update`, lettura del diff, controlli bloccanti. Commit: `feat(mcp): identità ed
      errori del server secondo il trasporto (14-T05)`.
 
-### [ ] T06 – Impostazioni del server di rete
+### [x] T06 – Impostazioni del server di rete
 
 - Criteri: 14-C08, 14-C09, 14-C10, 14-C11, 14-C12 (certificato senza chiave e viceversa),
   14-C13, 14-C14 (tabella e variabili)
