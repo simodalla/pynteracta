@@ -11,19 +11,24 @@ impostazioni di fastmcp sono state forzate.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import httpx2
+import structlog
 from cryptography.fernet import Fernet
 from fastmcp import FastMCP
 from fastmcp.server.auth.oauth_proxy.upstream import AsyncOAuth2Client
 from fastmcp.server.auth.providers.google import GoogleProvider
 from fastmcp.server.dependencies import get_access_token
+from key_value.aio.errors import DeserializationError
+from key_value.aio.protocols.key_value import AsyncKeyValue
 from key_value.aio.stores.filetree import (
     FileTreeStore,
     FileTreeV1CollectionSanitizationStrategy,
     FileTreeV1KeySanitizationStrategy,
 )
+from key_value.aio.wrappers.base import BaseWrapper
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -49,6 +54,8 @@ SCOPES = ["openid", "email"]
 # Solo client sulla postazione della persona: il ponte e Claude Code (RF-028c).
 LOOPBACK_REDIRECTS = ["http://localhost:*", "http://127.0.0.1:*"]
 MCP_PATH = "/mcp"
+
+_log = structlog.get_logger("pynteracta.mcp_server.http")
 
 _NO_PERSON = "No signed-in person in this request: sign in again from your MCP client."
 
@@ -89,11 +96,50 @@ def current_person() -> Person:
     return Person(sub=token.subject, google_token=token.token)
 
 
-def _state_store(settings: HttpSettings, keys: ServerKeys) -> FernetEncryptionWrapper:
+class _UnreadableAsMissing(BaseWrapper):
+    """Una voce dell'archivio che non si riesce a leggere vale come assente.
+
+    Una voce rovinata (scrittura interrotta, formato di un'altra versione) fa fallire la
+    lettura; trattarla come assente porta la persona a rifare il login invece di un errore
+    ``500`` (caso limite della spec 14). Nel log va solo il nome della collezione.
+    """
+
+    def __init__(self, key_value: AsyncKeyValue) -> None:
+        self.key_value = key_value
+        super().__init__()
+
+    async def get(self, key: str, *, collection: str | None = None) -> dict[str, Any] | None:
+        try:
+            return await self.key_value.get(key, collection=collection)
+        except DeserializationError:
+            _log.warning("mcp.state_entry_unreadable", collection=collection)
+            return None
+
+    async def get_many(
+        self, keys: Sequence[str], *, collection: str | None = None
+    ) -> list[dict[str, Any] | None]:
+        return [await self.get(key, collection=collection) for key in keys]
+
+    async def ttl(
+        self, key: str, *, collection: str | None = None
+    ) -> tuple[dict[str, Any] | None, float | None]:
+        try:
+            return await self.key_value.ttl(key, collection=collection)
+        except DeserializationError:
+            _log.warning("mcp.state_entry_unreadable", collection=collection)
+            return None, None
+
+    async def ttl_many(
+        self, keys: Sequence[str], *, collection: str | None = None
+    ) -> list[tuple[dict[str, Any] | None, float | None]]:
+        return [await self.ttl(key, collection=collection) for key in keys]
+
+
+def _state_store(settings: HttpSettings, keys: ServerKeys) -> AsyncKeyValue:
     """Archivio dello stato del proxy OAuth: file nella cartella dello stato, cifrati.
 
-    Un archivio scritto con un'altra chiave, o corrotto, vale come assente: chi si collega
-    rifà il login (RNF-014a).
+    Una voce scritta con un'altra chiave, o rovinata, vale come assente: chi si collega rifà il
+    login (RNF-014a).
     """
     directory = settings.state_dir
     files = FileTreeStore(
@@ -101,9 +147,10 @@ def _state_store(settings: HttpSettings, keys: ServerKeys) -> FernetEncryptionWr
         key_sanitization_strategy=FileTreeV1KeySanitizationStrategy(directory),
         collection_sanitization_strategy=FileTreeV1CollectionSanitizationStrategy(directory),
     )
-    return FernetEncryptionWrapper(
+    encrypted = FernetEncryptionWrapper(
         key_value=files, fernet=Fernet(keys.storage_fernet_key), raise_on_decryption_error=False
     )
+    return _UnreadableAsMissing(encrypted)
 
 
 def build_http_server(

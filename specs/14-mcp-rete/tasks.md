@@ -226,7 +226,7 @@ Regole comuni a ogni task con codice:
   4. Controlli bloccanti. Commit: `feat(mcp): identità della persona a ogni chiamata in rete
      (14-T09)`.
 
-### [ ] T10 – Archivio cifrato e riavvio del server
+### [x] T10 – Archivio cifrato e riavvio del server
 
 - Criteri: 14-C27, 14-C28, 14-C29 (cambio del client secret)
 - Dipende da: T08

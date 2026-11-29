@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import logging
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -13,16 +14,21 @@ import respx
 from fastmcp.server.auth import cimd
 from fastmcp.server.auth.ssrf import SSRFFetchResponse
 from mcp_http_helpers import (
+    CLIENT_SECRET,
     EMAIL_SCOPE,
+    OTHER_SERVER_KEY,
     PERSON_A,
     PUBLIC_URL,
     RESOURCE,
+    FakeGoogle,
+    FakeInteracta,
     _pkce,
     authorize,
     http_client,
     json_of,
     login,
     network_server,
+    refresh,
     register,
 )
 
@@ -144,3 +150,91 @@ def json_dumps(value: Any) -> bytes:
     import json  # noqa: PLC0415
 
     return json.dumps(value).encode()
+
+
+def _state_bytes(state_dir: Path) -> bytes:
+    return b"".join(path.read_bytes() for path in state_dir.rglob("*") if path.is_file())
+
+
+class TestState:
+    # criterio: 14-C27
+    @pytest.mark.asyncio
+    async def test_state_files_hold_no_clear_secret(self, tmp_path: Path) -> None:
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            trace = await login(http, PERSON_A, resource=RESOURCE)
+        content = _state_bytes(net.settings.state_dir)
+        assert content, "the proxy wrote nothing to the state directory"
+        for secret in (
+            PERSON_A.refresh_token,
+            PERSON_A.access_token(1),
+            CLIENT_SECRET,
+            trace.tokens["access_token"],
+            trace.tokens["refresh_token"],
+            PERSON_A.email,
+        ):
+            assert secret.encode() not in content, secret
+
+    # criterio: 14-C28
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_restart_with_the_same_key_keeps_the_login(self, tmp_path: Path) -> None:
+        FakeInteracta().install()
+        google = FakeGoogle()
+        before = network_server(tmp_path, google=google)
+        async with http_client(before.app, PUBLIC_URL) as http:
+            trace = await login(http, PERSON_A, resource=RESOURCE)
+        after = network_server(tmp_path, google=google)
+        async with http_client(after.app, PUBLIC_URL) as http:
+            renewed = await refresh(http, trace.client_id, trace.tokens["refresh_token"])
+            assert renewed.status_code == 200, renewed.text  # noqa: PLR2004
+            async with after.bearer_client(json_of(renewed)["access_token"]) as client:
+                result = await client.call_tool("get_current_identity", {})
+        assert result.structured_content["origin"] == "server_login"
+        assert not any("authorize" in call for call in google.calls)
+
+    # criterio: 14-C28
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("damage", ["other_key", "corrupted"])
+    async def test_unreadable_state_means_signing_in_again(
+        self, tmp_path: Path, damage: str, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        google = FakeGoogle()
+        before = network_server(tmp_path, google=google)
+        async with http_client(before.app, PUBLIC_URL) as http:
+            trace = await login(http, PERSON_A, resource=RESOURCE)
+        overrides: dict[str, Any] = {}
+        if damage == "other_key":
+            overrides["server_key"] = OTHER_SERVER_KEY
+        else:
+            # Voci rovinate (scrittura interrotta, altro formato); i file ``-info.json`` sono i
+            # metadati interni dell'archivio e restano intatti.
+            for path in before.settings.state_dir.rglob("*.json"):
+                if not path.name.endswith("-info.json"):
+                    path.write_bytes(b'{"value": "rovinato"}')
+        after = network_server(tmp_path, google=google, **overrides)
+        async with http_client(after.app, PUBLIC_URL) as http:
+            renewed = await refresh(http, trace.client_id, trace.tokens["refresh_token"])
+            health = await http.get("/health")
+            fresh = await login(http, PERSON_A, resource=RESOURCE)
+        assert renewed.status_code in (400, 401)
+        assert json_of(renewed)["error"] in ("invalid_grant", "invalid_client")
+        assert health.status_code == 200  # noqa: PLR2004
+        assert fresh.tokens["access_token"]
+        assert not [
+            r
+            for r in caplog.records
+            if r.name.startswith("pynteracta") and r.levelno >= logging.ERROR
+        ]
+
+    # criterio: 14-C29
+    @pytest.mark.asyncio
+    async def test_new_client_secret_keeps_the_state_readable(self, tmp_path: Path) -> None:
+        google = FakeGoogle()
+        before = network_server(tmp_path, google=google)
+        async with http_client(before.app, PUBLIC_URL) as http:
+            trace = await login(http, PERSON_A, resource=RESOURCE)
+        after = network_server(tmp_path, google=google, client_secret="altro-segreto-finto")
+        async with http_client(after.app, PUBLIC_URL) as http:
+            renewed = await refresh(http, trace.client_id, trace.tokens["refresh_token"])
+        assert renewed.status_code == 200, renewed.text  # noqa: PLR2004
