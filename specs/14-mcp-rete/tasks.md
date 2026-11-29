@@ -244,7 +244,7 @@ Regole comuni a ogni task con codice:
   3. Controlli bloccanti. Commit: `test: archivio cifrato e riavvio del server di rete (14-T10)`,
      oppure `feat(mcp): …` se è servito codice.
 
-### [ ] T11 – Limite di frequenza per persona
+### [x] T11 – Limite di frequenza per persona
 
 - Criteri: 14-C22
 - Dipende da: T09

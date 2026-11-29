@@ -40,6 +40,7 @@ from pynteracta.exceptions import AuthenticationError
 from pynteracta.mcp_server.errors import ErrorTranslationMiddleware
 from pynteracta.mcp_server.http_settings import HttpSecrets, HttpSettings
 from pynteracta.mcp_server.keys import ServerKeys
+from pynteracta.mcp_server.rate_limit import PersonRateLimitMiddleware
 from pynteracta.mcp_server.server import SERVER_NAME, ServerContext
 from pynteracta.mcp_server.sources import Person, PersonSessions
 
@@ -201,15 +202,16 @@ def build_http_server(
         mask_error_details=True,
         auth=provider,
     )
-    _register(mcp, context)
+    _register(mcp, context, rate_limit=settings.rate_limit)
     return mcp
 
 
-def _register(mcp: FastMCP[Any], context: ServerContext) -> None:
+def _register(mcp: FastMCP[Any], context: ServerContext, *, rate_limit: int) -> None:
     from pynteracta.mcp_server.tools_read import register_read_tools  # noqa: PLC0415
 
     register_read_tools(mcp, context)
     mcp.add_middleware(ErrorTranslationMiddleware())
+    mcp.add_middleware(PersonRateLimitMiddleware(rate_limit))
 
     @mcp.custom_route("/health", methods=["GET"])
     async def health(_request: Request) -> JSONResponse:

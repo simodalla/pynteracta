@@ -28,6 +28,7 @@ from mcp_http_helpers import (
     refresh,
 )
 
+from pynteracta.mcp_server.rate_limit import PersonRateLimitMiddleware
 from pynteracta.mcp_server.sources import Person, PersonSessions
 
 _TENANT = "https://api.example.com"
@@ -323,3 +324,33 @@ class TestPersonPerRequest:
         assert response.status_code == 401  # noqa: PLR2004
         assert routes["exchange"].call_count == 0
         assert health.status_code == 200  # noqa: PLR2004
+
+
+class TestRateLimit:
+    # criterio: 14-C22
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_third_call_in_a_minute_is_rate_limited(self, tmp_path: Path) -> None:
+        interacta = FakeInteracta()
+        interacta.install()
+        net = network_server(tmp_path, rate_limit=2)
+        (limiter,) = [m for m in net.mcp.middleware if isinstance(m, PersonRateLimitMiddleware)]
+        clock = _Clock()
+        limiter.clock = clock
+        async with http_client(net.app, PUBLIC_URL) as http:
+            a = (await login(http, PERSON_A, resource=RESOURCE)).tokens["access_token"]
+            b = (await login(http, PERSON_B, resource=RESOURCE)).tokens["access_token"]
+            first = [await _call(net, a, "get_current_identity") for _ in range(2)]
+            calls_before = interacta.identity_calls.count("A")
+            limited = await _call(net, a, "get_current_identity")
+            calls_after = interacta.identity_calls.count("A")
+            other = await _call(net, b, "get_current_identity")
+            clock.now += 61
+            later = await _call(net, a, "get_current_identity")
+        assert all(result.is_error is False for result in first)
+        assert limited.is_error is True
+        assert text_of(limited).startswith("[rate_limited]")
+        assert "Wait a minute" in text_of(limited)
+        assert calls_after == calls_before
+        assert data_of(other)["user"]["id"] == USER_IDS["B"]
+        assert data_of(later)["user"]["id"] == USER_IDS["A"]
