@@ -32,7 +32,7 @@ from mcp_http_helpers import (
     register,
 )
 
-from pynteracta import keychain
+from pynteracta import keychain, mcp_server
 
 _CLAUDE_CODE_METADATA = "https://claude.ai/oauth/claude-code-client-metadata"
 
@@ -238,3 +238,30 @@ class TestState:
         async with http_client(after.app, PUBLIC_URL) as http:
             renewed = await refresh(http, trace.client_id, trace.tokens["refresh_token"])
         assert renewed.status_code == 200, renewed.text  # noqa: PLR2004
+
+
+class TestNoBrowser:
+    # criterio: 14-C40
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_server_never_opens_the_browser(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        opened: list[Any] = []
+        monkeypatch.setattr(webbrowser, "open", lambda *a, **k: opened.append(a))
+        exchange = FakeInteracta().install()["exchange"]
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            trace = await login(http, PERSON_A, resource=RESOURCE)
+            async with net.bearer_client(trace.tokens["access_token"]) as client:
+                await client.call_tool("get_current_identity", {})
+                exchange.mock(return_value=httpx.Response(401, json={}))
+                await client.call_tool("list_communities", {}, raise_on_error=False)
+            await refresh(http, trace.client_id, trace.tokens["refresh_token"])
+        assert opened == []
+
+    # criterio: 14-C40
+    def test_server_modules_do_not_use_the_browser(self) -> None:
+        package = Path(mcp_server.__file__).parent
+        for name in ("__init__", "server", "http_server", "sources", "tools_read", "errors"):
+            assert "webbrowser" not in (package / f"{name}.py").read_text(encoding="utf-8")

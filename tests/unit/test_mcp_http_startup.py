@@ -10,7 +10,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastmcp import FastMCP
+from mcp_helpers import GOOGLE_PROFILE, SA_PROFILE, write_config
 
+from pynteracta import mcp_server
 from pynteracta.config import load_config
 from pynteracta.exceptions import ConfigurationError
 from pynteracta.mcp_server.http_settings import (
@@ -269,3 +272,124 @@ def test_config_keeps_the_mcp_server_table_raw(tmp_path: Path) -> None:
     )
     assert load_config(path).mcp_server == {"public_url": "https://mcp.example.org", "foo": 1}
     assert load_config(tmp_path / "missing.toml").mcp_server == {}
+
+
+def _serve_options(tmp_path: Path) -> dict[str, Any]:
+    secrets = tmp_path / "segreti"
+    secrets.mkdir()
+    return {
+        "public_url": "http://localhost:8765",
+        "web_client_id": "web-client.apps.googleusercontent.com",
+        "client_secret_file": str(_secret(secrets, "client_secret", _SECRET_VALUE.encode())),
+        "server_key_file": str(_secret(secrets, "server.key", _SERVER_KEY)),
+        "state_dir": str(tmp_path / "stato"),
+    }
+
+
+@pytest.fixture
+def run_probe(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """Sostituisce l'avvio di uvicorn: registra app e impostazioni, non apre porte."""
+    from pynteracta.mcp_server import http_server  # noqa: PLC0415
+
+    calls: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        http_server, "run_http", lambda app, settings: calls.append({"settings": settings})
+    )
+    return calls
+
+
+@pytest.mark.usefixtures("clean_logging")
+class TestServe:
+    # criterio: 14-C05
+    def test_service_account_profile_is_rejected(
+        self, tmp_path: Path, run_probe: list[dict[str, Any]]
+    ) -> None:
+        with pytest.raises(ConfigurationError, match="personal identity"):
+            mcp_server.serve(
+                SA_PROFILE,
+                transport="http",
+                http=_serve_options(tmp_path),
+                config_file=write_config(tmp_path),
+            )
+        assert run_probe == []
+
+    # criterio: 14-C06
+    def test_task_writes_are_rejected(
+        self, tmp_path: Path, run_probe: list[dict[str, Any]]
+    ) -> None:
+        with pytest.raises(ConfigurationError, match="read-only"):
+            mcp_server.serve(
+                GOOGLE_PROFILE,
+                enable_task_writes=True,
+                transport="http",
+                http=_serve_options(tmp_path),
+                config_file=write_config(tmp_path),
+            )
+        assert run_probe == []
+
+    # criterio: 14-C07
+    @pytest.mark.parametrize("setting", ["audit_log_bodies", "audit_log_raw"])
+    def test_audit_with_bodies_or_raw_is_rejected(
+        self, tmp_path: Path, run_probe: list[dict[str, Any]], setting: str
+    ) -> None:
+        config = write_config(tmp_path, extra=f"audit_log = true\n{setting} = true\n")
+        with pytest.raises(ConfigurationError, match=setting):
+            mcp_server.serve(
+                GOOGLE_PROFILE, transport="http", http=_serve_options(tmp_path), config_file=config
+            )
+        assert run_probe == []
+
+    # criterio: 14-C08
+    def test_valid_settings_reach_the_listener(
+        self, tmp_path: Path, run_probe: list[dict[str, Any]]
+    ) -> None:
+        mcp_server.serve(
+            GOOGLE_PROFILE,
+            transport="http",
+            http=_serve_options(tmp_path),
+            config_file=write_config(tmp_path),
+        )
+        (call,) = run_probe
+        assert call["settings"].public_url == "http://localhost:8765"
+        assert stat.S_IMODE((tmp_path / "stato").stat().st_mode) == 0o700  # noqa: PLR2004
+
+    def test_profile_comes_from_the_mcp_server_table(
+        self, tmp_path: Path, run_probe: list[dict[str, Any]]
+    ) -> None:
+        config = write_config(tmp_path, current=SA_PROFILE)
+        config.write_text(
+            config.read_text(encoding="utf-8") + f'\n[mcp_server]\nprofile = "{GOOGLE_PROFILE}"\n',
+            encoding="utf-8",
+        )
+        mcp_server.serve(transport="http", http=_serve_options(tmp_path), config_file=config)
+        assert run_probe[0]["settings"].profile == GOOGLE_PROFILE
+
+    def test_network_options_with_stdio_are_rejected(self, tmp_path: Path) -> None:
+        with pytest.raises(ConfigurationError, match="--transport http"):
+            mcp_server.serve(
+                GOOGLE_PROFILE, http=_serve_options(tmp_path), config_file=write_config(tmp_path)
+            )
+
+
+@pytest.fixture
+def fake_stdio_run(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    calls: list[Any] = []
+
+    def run(self: Any, transport: Any = None, **_kwargs: Any) -> None:
+        calls.append(transport)
+
+    monkeypatch.setattr(FastMCP, "run", run)
+    return calls
+
+
+@pytest.mark.usefixtures("clean_logging")
+class TestServeStdio:
+    # criterio: 14-C01
+    # criterio: 14-C41
+    @pytest.mark.parametrize("transport", [None, "stdio"])
+    def test_stdio_is_the_default(
+        self, tmp_path: Path, fake_stdio_run: list[Any], transport: str | None
+    ) -> None:
+        kwargs = {} if transport is None else {"transport": transport}
+        mcp_server.serve(SA_PROFILE, config_file=write_config(tmp_path), **kwargs)
+        assert fake_stdio_run == ["stdio"]

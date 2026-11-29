@@ -16,6 +16,7 @@ from typing import Any
 
 import httpx2
 import structlog
+import uvicorn
 from cryptography.fernet import Fernet
 from fastmcp import FastMCP
 from fastmcp.server.auth.oauth_proxy.upstream import AsyncOAuth2Client
@@ -226,3 +227,28 @@ def build_asgi_app(server: FastMCP[Any], settings: HttpSettings, secrets: HttpSe
     app = server.http_app(path=MCP_PATH, allowed_hosts=[public_host, settings.host])
     keys = ServerKeys.derive(secrets.server_key.reveal())
     return AccessLogMiddleware(app, keys.opaque_id)
+
+
+def make_uvicorn_server(app: ASGIApp, settings: HttpSettings) -> uvicorn.Server:
+    """Il server uvicorn: log di accesso spento, nessuna configurazione dei log, TLS facoltativo.
+
+    Il log di accesso di uvicorn registrerebbe la query (authorization code e ``state``): al
+    suo posto c'è :class:`~pynteracta.mcp_server.access_log.AccessLogMiddleware` (RNF-014b).
+    """
+    config = uvicorn.Config(
+        app,
+        host=settings.host,
+        port=settings.port,
+        access_log=False,
+        log_config=None,
+        server_header=False,
+        ssl_certfile=None if settings.tls_cert_file is None else str(settings.tls_cert_file),
+        ssl_keyfile=None if settings.tls_key_file is None else str(settings.tls_key_file),
+        lifespan="on",
+    )
+    return uvicorn.Server(config)
+
+
+def run_http(app: ASGIApp, settings: HttpSettings) -> None:
+    """Apre la porta e resta in ascolto finché il processo non viene fermato."""
+    make_uvicorn_server(app, settings).run()

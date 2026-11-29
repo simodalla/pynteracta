@@ -23,7 +23,7 @@ from fastmcp import FastMCP
 
 from pynteracta import __version__
 from pynteracta.client import InteractaClient
-from pynteracta.config import Profile, config_file_path, load_config, resolve_profile
+from pynteracta.config import Config, Profile, config_file_path, load_config, resolve_profile
 from pynteracta.exceptions import ConfigurationError, InteractaError
 from pynteracta.logging import redact_string
 from pynteracta.mcp_server.errors import (
@@ -176,6 +176,40 @@ class ServerContext:
             raise tool_error(error, phase=phase, write_request=request, mode=self.mode) from None
 
 
+def load_server_config(config_file: Path | None) -> Config:
+    """``config.toml`` senza rete; ogni problema diventa ``ConfigurationError``."""
+    path = config_file_path(config_file)
+    try:
+        return load_config(config_file)
+    except (tomllib.TOMLDecodeError, OSError) as exc:
+        msg = f"Cannot read the configuration file {path}: {type(exc).__name__}."
+        raise ConfigurationError(msg) from None
+    except pydantic.ValidationError as exc:
+        msg = f"Invalid configuration file {path}: {_validation_summary(exc)}."
+        raise ConfigurationError(msg) from None
+
+
+def check_network_profile(profile_name: str, profile: Profile) -> None:
+    """Rifiuta un profilo che il server di rete non accetta (RF-028a, RNF-014).
+
+    Raises:
+        ConfigurationError: service account, oppure audit log con i body o senza redazione.
+    """
+    if profile.auth_method == "service_account":
+        msg = (
+            f"Profile '{profile_name}' uses a service account: the network MCP server acts only "
+            "with the personal identity of whoever signs in through it."
+        )
+        raise ConfigurationError(msg)
+    for setting in ("audit_log_bodies", "audit_log_raw"):
+        if getattr(profile, setting):
+            msg = (
+                f"Setting '{setting}' of profile '{profile_name}' is not accepted by the network "
+                "MCP server: it would log personal data or unredacted tokens."
+            )
+            raise ConfigurationError(msg)
+
+
 def resolve_server_profile(
     profile_name: str | None,
     config_file: Path | None,
@@ -187,15 +221,7 @@ def resolve_server_profile(
     corrente, che può anche venire dalle sole variabili d'ambiente.
     """
     path = config_file_path(config_file)
-    try:
-        config = load_config(config_file)
-    except (tomllib.TOMLDecodeError, OSError) as exc:
-        msg = f"Cannot read the configuration file {path}: {type(exc).__name__}."
-        raise ConfigurationError(msg) from None
-    except pydantic.ValidationError as exc:
-        msg = f"Invalid configuration file {path}: {_validation_summary(exc)}."
-        raise ConfigurationError(msg) from None
-
+    config = load_server_config(config_file)
     if profile_name is not None and profile_name not in config.profiles:
         msg = f"Profile '{profile_name}' not found in {path}."
         raise ConfigurationError(msg)

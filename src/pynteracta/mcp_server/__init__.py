@@ -10,10 +10,13 @@ il logging: lo fa :func:`serve`, quando viene chiamata.
 
 from __future__ import annotations
 
+import os
+from collections.abc import Mapping
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
+from pynteracta.exceptions import ConfigurationError
 from pynteracta.logging import setup_default_logging
 from pynteracta.mcp_server._fastmcp_env import force_fastmcp_settings
 
@@ -108,37 +111,65 @@ def build_server(
     return server
 
 
-def serve(
+Transport = Literal["stdio", "http"]
+
+
+def serve(  # noqa: PLR0913
     profile_name: str | None = None,
     *,
     enable_task_writes: bool = False,
     log_level: str | None = None,
     config_file: Path | None = None,
     overrides: dict[str, Any] | None = None,
+    transport: Transport = "stdio",
+    http: Mapping[str, Any] | None = None,
 ) -> None:
-    """Avvia il server MCP sullo standard input/output e resta in ascolto finché il client chiude.
+    """Avvia il server MCP e resta in ascolto: su stdio (predefinito) o in rete (HTTP).
 
-    Lo standard output porta solo messaggi del protocollo: prima di ogni altra cosa la funzione
-    porta i log di pynteracta sullo standard error (``setup_default_logging``) e zittisce i
-    logger di fastmcp. L'avvio non fa richieste di rete e non apre il browser: la prima
-    richiesta parte alla prima chiamata di uno strumento.
+    Su stdio lo standard output porta solo messaggi del protocollo: prima di ogni altra cosa la
+    funzione porta i log di pynteracta sullo standard error (``setup_default_logging``) e
+    zittisce i logger di fastmcp. L'avvio non fa richieste di rete e non apre il browser: la
+    prima richiesta parte alla prima chiamata di uno strumento.
+
+    In rete il server agisce con l'identità di chi fa il login tramite il server, in sola
+    lettura; dal profilo prende solo indirizzo, percorso, versione dell'API e timeout del
+    tenant. Tutti i controlli d'avvio avvengono prima di aprire la porta.
 
     Args:
-        profile_name: Profilo di ``config.toml``; ``None`` usa il profilo corrente.
-        enable_task_writes: Registra anche ``create_task``, ``edit_task`` e ``delete_task``.
-            Senza, il server espone solo le letture.
+        profile_name: Profilo di ``config.toml``; ``None`` usa, in rete, ``profile`` delle
+            impostazioni di rete e poi il profilo corrente.
+        enable_task_writes: Registra anche ``create_task``, ``edit_task`` e ``delete_task``
+            (solo su stdio). Senza, il server espone solo le letture.
         log_level: Livello dei log su standard error; ``None`` usa quello del profilo.
         config_file: Percorso di ``config.toml``; ``None`` usa quello predefinito.
         overrides: Campi del profilo da sovrascrivere (li usa la CLI per le opzioni globali).
+        transport: ``"stdio"`` o ``"http"``.
+        http: Le impostazioni del server di rete date esplicitamente (nomi della tabella
+            ``[mcp_server]``); le altre arrivano da ``PYNTERACTA_MCP_*``, da ``[mcp_server]`` o
+            dai valori predefiniti.
 
     Raises:
         ImportError: se manca l'extra ``pynteracta[mcp]``.
-        pynteracta.exceptions.ConfigurationError: profilo inesistente o configurazione non
-            valida; il protocollo non parte.
+        pynteracta.exceptions.ConfigurationError: profilo inesistente, configurazione non
+            valida o rifiutata in rete; il server non parte.
     """
     setup_default_logging(level=log_level or "INFO")
     module = _server_module()
     module.quiet_third_party_loggers()
+    if transport == "http":
+        _serve_http(
+            module,
+            profile_name,
+            enable_task_writes=enable_task_writes,
+            log_level=log_level,
+            config_file=config_file,
+            overrides=overrides,
+            http=http or {},
+        )
+        return
+    if http:
+        msg = "Network server settings require --transport http."
+        raise ConfigurationError(msg)
     name, profile = module.resolve_server_profile(profile_name, config_file, overrides)
     setup_default_logging(
         level=log_level or profile.log_level,
@@ -151,3 +182,44 @@ def serve(
     )
     server = module.create_server(name, profile, enable_task_writes=enable_task_writes)
     server.run(transport="stdio", show_banner=False)
+
+
+def _serve_http(  # noqa: PLR0913
+    module: ModuleType,
+    profile_name: str | None,
+    *,
+    enable_task_writes: bool,
+    log_level: str | None,
+    config_file: Path | None,
+    overrides: dict[str, Any] | None,
+    http: Mapping[str, Any],
+) -> None:
+    """Il ramo di rete di :func:`serve`: controlli, logging, costruzione, ascolto."""
+    from pynteracta.mcp_server import http_settings  # noqa: PLC0415
+
+    if enable_task_writes:
+        msg = (
+            "The network MCP server is read-only: --enable-task-writes is not accepted with "
+            "--transport http."
+        )
+        raise ConfigurationError(msg)
+    table = module.load_server_config(config_file).mcp_server
+    options = {**http, "profile": profile_name} if profile_name is not None else dict(http)
+    settings = http_settings.resolve_http_settings(options, os.environ, table)
+    name, profile = module.resolve_server_profile(settings.profile, config_file, overrides)
+    module.check_network_profile(name, profile)
+    secrets = http_settings.load_secrets(settings)
+    http_settings.prepare_state_dir(settings.state_dir)
+    setup_default_logging(
+        level=log_level or profile.log_level,
+        audit=profile.audit_log,
+        audit_file=profile.audit_log_file,
+        audit_max_bytes=profile.audit_log_max_bytes,
+        audit_backups=profile.audit_log_backups,
+    )
+    http_module = _http_module()
+    server = http_module.build_http_server(settings, name, profile, secrets)
+    # fastmcp, se è stato importato con il suo logging attivo, lo riconfigura costruendo il
+    # server: i logger di terze parti si zittiscono di nuovo.
+    module.quiet_third_party_loggers()
+    http_module.run_http(http_module.build_asgi_app(server, settings, secrets), settings)

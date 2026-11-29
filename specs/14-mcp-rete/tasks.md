@@ -281,7 +281,7 @@ Regole comuni a ogni task con codice:
   4. Controlli bloccanti. Commit: `feat(mcp): log di accesso senza query e redazione dei log del
      server di rete (14-T12)`.
 
-### [ ] T13 – Avvio in rete: `serve(transport="http")`, uvicorn, TLS, rifiuti, browser
+### [x] T13 – Avvio in rete: `serve(transport="http")`, uvicorn, TLS, rifiuti, browser
 
 - Criteri: 14-C01 (`serve()` stdio), 14-C05, 14-C06, 14-C07, 14-C12 (HTTPS), 14-C30 (uvicorn),
   14-C40, 14-C41 (parte `serve()`)
