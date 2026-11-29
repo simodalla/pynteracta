@@ -52,7 +52,7 @@ Regole comuni a ogni task con codice:
   2. Controlli bloccanti. Commit: `test: caratterizzazione del server MCP su stdio e della
      configurazione (14-T01)`.
 
-### [ ] T02 – Dipendenza filelock e garanzie di fastmcp
+### [x] T02 – Dipendenza filelock e garanzie di fastmcp
 
 - Criteri: nessuno direttamente. Fissa le ipotesi (a)–(h) del piano.
 - Dipende da: nessuno
