@@ -1,0 +1,377 @@
+# Prompt per le spec dell'ADR 0003 – server MCP di rete e ampliamento degli strumenti
+
+Tre blocchi, nell'ordine. Ogni blocco è autonomo: non presuppone la conversazione di
+brainstorming del 2026-11-29 e si incolla così com'è. I nomi di comandi, flag, extra e
+strumenti sono proposte; la spec li può cambiare.
+
+Numerazione: ADR `0003` (accettato il 2026-11-29); l'ultima spec è la 13 e l'ultimo milestone
+in `PROGRESS.md` è M37, quindi spec `14` su `m38_mcp_rete`, spec `15` su
+`m39_mcp_utenti_gruppi`, spec `16` su `m40_mcp_scritture`. L'ADR ha già assegnato i requisiti
+ombrello RF-028 (server di rete), RF-029 (ponte), RF-030 (ricerca di utenti e gruppi), RF-031
+(scritture a gruppi), RNF-013b (browser e canale stdio) e RNF-014 (segreti e log del server
+di rete): ogni spec li precisa con i sottorequisiti (`RF-028a`…), senza aprire numeri nuovi
+per le stesse funzioni.
+
+L'ordine conta. La 14 cambia il contesto su cui gli strumenti si appoggiano (`ServerContext`):
+la 15 e la 16 scrivono gli strumenti nuovi sul contesto già diviso tra stdio e rete. La 15 è
+piccola e si può anticipare alla 14 se serve prima la risoluzione dei nomi su stdio; in quel
+caso il suo blocco va riletto, perché dà la 14 per chiusa.
+
+Prima di aprire la 14 conviene chiudere la prova del rinnovo dopo un'ora con il prototipo
+(`prototipo-mcp-http/README.md`, "Da provare in un secondo giro"): il suo esito entra nei
+criteri.
+
+---
+
+## 1. Spec 14 – Server MCP di rete in sola lettura, con il ponte
+
+```
+/sddpa:specifica Server MCP di rete (HTTP) con identità Google per persona, in sola lettura, e ponte locale per Claude Desktop (ADR 0003, decisioni 1-5; RF-028, RF-029, RNF-013b, RNF-014)
+
+Scopo. I colleghi dell'ente usano Interacta da Claude con i propri permessi senza installare
+e configurare pynteracta né ricevere il client secret OAuth: un server MCP gira nella rete
+interna, ognuno fa il login con il proprio account Google e il server agisce con l'identità
+di quella persona. Chi usa Claude Code si collega direttamente; chi usa Claude Desktop passa
+da un ponte locale. Il server stdio di oggi resta com'è.
+
+Dipende da. Le spec 10 (login Google) e 11 (server MCP su stdio), chiuse, e l'ADR 0003.
+Lasciano pronto:
+- `mcp_server/`: 12 strumenti di lettura, riduzione dei risultati (`results.py`), traduzione
+  degli errori (`errors.py`), controlli sugli input (`inputs.py`). Non devono cambiare
+  comportamento su stdio.
+- `InteractaClient(base_url, google_token_provider=...)` senza profilo: scambia il token
+  Google con Interacta e usa una `MemoryTokenCache` propria.
+- `keychain.py`: portachiavi di sistema con allowlist dei backend, per il ponte.
+
+Verifiche già fatte (prototipo del 2026-11-29, `specs/bozze/prototipo-mcp-http/`).
+- Il tenant accetta token Google emessi da un client OAuth "Web", diverso dal "Desktop".
+- `GoogleProvider` di FastMCP 4.2.4 fa da proxy OAuth verso Google e consegna allo strumento
+  il token Google della persona (`get_access_token()`), con gli scope `openid` ed `email`.
+- Claude Code aggiunge il server HTTP, fa il login nel browser e chiama gli strumenti.
+- Claude Desktop rifiuta i connettori `http` ("L'URL deve iniziare con https://"); con un
+  ponte stdio costruito su `create_proxy` e sul client OAuth di FastMCP funziona.
+- Il log di accesso di uvicorn registra la query di `/auth/callback`, con l'authorization
+  code.
+- Con l'archivio del proxy in memoria ogni riavvio del server obbliga tutti a rifare il
+  login (`invalid_grant` al primo refresh).
+- Claude Desktop avvia il ponte due volte: con i token del ponte in memoria i login nel
+  browser sono due.
+- Il ponte si registra con la registrazione dinamica; Claude Code con un documento di
+  metadati (`client_id` = `https://claude.ai/oauth/claude-code-client-metadata`).
+
+Comportamento voluto: server di rete.
+- Un comando avvia lo stesso server su HTTP (per esempio `pynteracta mcp serve --transport
+  http`, con indirizzo, porta e URL pubblico), accanto a stdio, che resta il predefinito. Il
+  trasporto di rete è un extra opzionale distinto: senza, il comando esce con codice 2 e
+  nomina l'extra.
+- L'identità arriva dalla richiesta: il server inoltra il login a Google con il client "Web"
+  dell'ente, riceve il token Google della persona, lo scambia con Interacta e agisce con i
+  suoi permessi. Un client Interacta e una cache del token per persona, in memoria; il token
+  di una persona non serve mai la richiesta di un'altra. Serve un test con due persone.
+- Un profilo con service account è rifiutato all'avvio, con un messaggio che lo spiega. Dal
+  profilo il server di rete prende solo indirizzo, percorso e versione dell'API del tenant.
+- Gli stessi 12 strumenti di lettura, con gli stessi risultati. Nessuna scrittura: in rete
+  `--enable-task-writes` è rifiutato all'avvio (le scritture in rete arrivano con la spec 16).
+- Lo strumento dell'identità corrente dice che l'identità è personale e arriva dal login sul
+  server; non espone il nome di un profilo locale.
+- Token Google scaduto o revocato, rinnovo fallito, scambio rifiutato dal tenant: errori
+  leggibili che dicono di rifare il login dal client. Il server non apre mai il browser.
+- Il server resta sincrono verso Interacta (RNF-004): le chiamate girano fuori dal ciclo
+  degli eventi, una alla volta per persona.
+
+Comportamento voluto: segreti e log (RNF-014).
+- Refresh token Google delle persone e client secret del client "Web": mai in chiaro su
+  disco, mai nel repository né in `config.toml`, mai in un argomento di riga di comando, mai
+  nei log.
+- Il log di accesso non registra la query delle richieste. I bearer token MCP sono redatti.
+  `audit_log_bodies` in rete è rifiutato all'avvio. Le persone compaiono nei log con un
+  identificativo opaco, mai con nome o email. Servono test che lo dimostrino, compreso uno
+  sul percorso di callback.
+- L'avvio non fa richieste di rete oltre a quelle che il provider OAuth richiede; banner,
+  telemetria e controllo degli aggiornamenti di FastMCP restano spenti.
+
+Comportamento voluto: ponte (RF-029).
+- `pynteracta mcp bridge --url URL` è un processo stdio che inoltra al server di rete. Al
+  primo collegamento apre il browser per il login; conserva i propri token nel portachiavi
+  della postazione, così i riavvii del client non chiedono un nuovo login.
+- Lo standard output porta solo messaggi del protocollo; log sullo standard error.
+- Portachiavi non disponibile: errore chiaro, nessun ripiego su file.
+- Server irraggiungibile, login annullato o scaduto: errori leggibili dal client.
+- Due ponti avviati insieme dalla stessa persona non devono chiedere due login.
+
+Stato del codice da cui partire (verificato il 2026-11-29).
+- `serve()` in `mcp_server/__init__.py` termina con `server.run(transport="stdio")`.
+- `ServerContext` (`mcp_server/server.py`) ha un profilo, un client costruito alla prima
+  chiamata e un lock; gli strumenti usano `ctx.session()`, che restituisce sempre quel
+  client. `get_current_identity` legge dal contesto profilo, tenant e avvisi.
+- Senza profilo `InteractaClient` usa la chiave di cache `default`: innocua con una cache in
+  memoria per client, da non condividere tra persone.
+- `_fastmcp_env.py` forza `FASTMCP_LOG_ENABLED=false`: in rete va deciso che cosa si registra
+  degli errori del proxy OAuth.
+- Il provider Google di FastMCP, senza `client_storage`, crea un archivio cifrato su file
+  nella cartella dati, con la chiave derivata dal client secret; accetta
+  `allowed_client_redirect_uris`, `require_authorization_consent`, `jwt_signing_key`.
+- L'extra `mcp` porta `fastmcp>=4.2.4,<4.3` e `keyring`.
+
+Vincoli.
+- Le regole non negoziabili del `CLAUDE.md`, comprese le due dell'ADR 0003 (segreti e log
+  del server di rete; scritture a gruppi) e la regola del canale stdio estesa al ponte.
+- Il server di rete non è pensato per internet: la guida lo dice e spiega TLS, nome host e
+  reverse proxy.
+- Test senza rete: server HTTP esercitato in memoria, Google e Interacta simulati; l'elenco
+  degli strumenti in rete è coperto da snapshot e coincide con quello di stdio senza flag.
+- Ogni strumento esistente va provato nei due modi.
+
+Fuori da questa spec. Scritture in rete (spec 16); ricerca di utenti e gruppi (spec 15);
+server raggiungibile da internet; estensione Desktop che impacchetta il ponte; risorse e
+prompt MCP.
+
+Da decidere nella spec.
+- Archivio dei segreti del server: archivio cifrato o sola memoria (ADR 0003, decisione 3);
+  da dove arrivano il client secret e l'eventuale chiave di cifratura (credenziali del
+  gestore del servizio, file riservato all'utente del servizio), e che la chiave non sia
+  derivata dal client secret.
+- Come gli strumenti ricevono il client: una sorgente intercambiabile dietro `ctx.session()`
+  (profilo locale su stdio, persona della richiesta in rete), senza toccare `tools_read.py`.
+- Vita delle sessioni per persona in memoria: scadenza, tetto, chiusura dei client.
+- Quali client MCP si possono registrare (`allowed_client_redirect_uris`, documento di
+  metadati di Claude Code) e se tenere la pagina di consenso di FastMCP.
+- Forma e nome del comando, dell'extra e delle opzioni; se le impostazioni del server di
+  rete stanno in `config.toml`, in variabili d'ambiente o in entrambi.
+- Limiti di frequenza per persona verso Interacta.
+- Log di accesso: spento, o sostituito con uno senza query.
+- Se serve un endpoint di stato per chi gestisce il servizio, e che cosa può dire.
+- Chi può entrare oltre al vincolo dell'app "Internal": lista di email o gruppo, o nulla.
+
+Da verificare sul campo, con esiti in `specs/bozze/`.
+- Rinnovo dopo la scadenza dell'ora: token Google rinnovato dal proxy e nuovo scambio con
+  Interacta, senza login.
+- Due persone collegate insieme, una delle quali utente ordinario.
+- Login con nome DNS interno e certificato: Google accetta il redirect solo su `https` e su
+  un nome con dominio pubblico.
+- Connettore `https` diretto di Claude Desktop verso il nome interno: dice se il ponte è
+  necessario o solo comodo.
+
+PRD toccato. L'ADR 0003 ha già aggiornato il PRD: la spec realizza e precisa RF-028, RF-029,
+RNF-013b e RNF-014 con i sottorequisiti; tocca RF-027 (il server ha due trasporti), RNF-001
+(redazione estesa), RNF-012 (portachiavi per il ponte), RF-026g o un requisito nuovo per
+l'extra. Chiede la riconferma di §1, §2 (attori "Client MCP" e "Gestore del server MCP di
+rete"), §5 (righe "Client MCP" e "Google OAuth2, client Web"), §6 e §7, già allineati.
+`CLAUDE.md`: le regole ci sono già; la spec aggiorna la mappa dei moduli, lo "Stack" e, a
+server realizzato, l'introduzione.
+
+Documentazione. La guida al server MCP si divide in tre: uso locale (esistente), server di
+rete per chi lo gestisce (client OAuth "Web", nome host, TLS, segreti, log, riavvii), ponte
+per i colleghi (Claude Desktop e Claude Code). `docs/cli.md` per i comandi nuovi,
+`docs/authentication.md` per il login tramite il server, `docs/index.md` e `README.md` perché
+cambia lo scope, senza numeri di versione. Avvertenze su dati personali: abilitare il server
+è una scelta dell'ente. Riga ⏳ in `ROADMAP.md` (M38).
+```
+
+---
+
+## 2. Spec 15 – Ricerca di utenti e gruppi via MCP
+
+```
+/sddpa:specifica Ricerca di utenti e gruppi negli strumenti del server MCP (ADR 0003, decisione 6; RF-030)
+
+Scopo. Il modello risolve una persona o un gruppo per nome: "assegna il task a Mario Rossi",
+"chi fa parte del gruppo Ragioneria". Oggi `create_task` ed `edit_task` vogliono l'id
+dell'assegnatario e il server non offre alcun modo di trovarlo. Caso d'uso guida: "crea un
+task su questo post e assegnalo a Mario Rossi".
+
+Dipende da. La spec 11 (server MCP su stdio) e la spec 14 (server di rete), chiuse: gli
+strumenti si registrano sul contesto comune ai due trasporti e vanno provati in entrambi.
+
+Comportamento voluto.
+- `search_users`: ricerca per testo libero su nome ed email. La query è obbligatoria e ha una
+  lunghezza minima; senza query, o con una query troppo corta, lo strumento rifiuta prima di
+  chiamare Interacta. Pagina piccola, cursore per la pagina successiva, nessuna iterazione
+  automatica.
+- Ogni persona è ridotta a id, nome ed email, con il link web (`WebUrls.user`) e lo stato se
+  serve a distinguere un utente disattivato.
+- `search_groups`: stessa forma, per nome; ogni gruppo con id, nome e link web
+  (`WebUrls.group`).
+- `list_group_members`: i membri di un gruppo indicato per id, paginati, con gli stessi campi
+  delle persone.
+- Gli strumenti sono di sola lettura e sempre attivi, su stdio e in rete, con l'identità di
+  chi chiama: ognuno vede ciò che Interacta gli lascia vedere.
+- Le descrizioni dicono al modello di cercare la persona per nome e di chiedere conferma
+  quando i risultati sono più di uno, prima di usarne l'id in una scrittura.
+- Le descrizioni di `create_task` ed `edit_task` rimandano a `search_users` per
+  l'assegnatario.
+- Errori: `403` per chi non ha il permesso diventa un errore leggibile ("ricerca non
+  disponibile per questa identità"), non un errore generico.
+
+Stato del codice da cui partire (verificato il 2026-11-29).
+- `users.list` (`POST admin/data/users`) accetta `full_text_filter`, `status_filter`,
+  `page_size`, `page_token`; `groups.list_groups` (`POST admin/data/groups`) accetta
+  `full_text_filter`; `groups.list_members` (`POST admin/data/groups/{id}/members`).
+- Gli endpoint stanno sotto `admin/data/`. Prova del 2026-11-21
+  (`specs/bozze/verifiche-adr-0002.md`): `admin/data/users` risponde `200` anche a un account
+  ordinario. Per i gruppi e i loro membri la prova manca.
+- `results.person()` riduce già una persona a id, nome ed email.
+- `inputs.py` ha i controlli di pagina (predefinita 20, massima 50).
+
+Vincoli.
+- Mai elenchi completi: nessuno strumento restituisce utenti o gruppi senza una query, e
+  nessuno itera su tutte le pagine. Serve un test che lo dimostri.
+- Nessun altro endpoint `admin/*`; nessuna scrittura di utenti o gruppi.
+- Nomi ed email non entrano nei log applicativi, e la query di ricerca nemmeno (è un nome).
+- Test senza rete, nei due trasporti; snapshot dell'elenco degli strumenti aggiornato.
+
+Fuori da questa spec. Elenchi completi e filtri per stato, ruolo o community; dettaglio di
+un utente oltre i campi ridotti; creazione e modifica di utenti e gruppi; menzioni nei post.
+
+Da decidere nella spec.
+- Gruppi: entrano solo se la prova sul tenant con un utente ordinario dà esito positivo. Se
+  risponde `403`, la spec toglie `search_groups` e `list_group_members` e precisa RF-030.
+- Lunghezza minima della query e dimensione massima di pagina (più piccola di quella dei
+  post?).
+- Se escludere per default gli utenti disattivati.
+- Se l'email va sempre restituita o solo quando serve a distinguere omonimi.
+- Nomi definitivi degli strumenti.
+
+Da verificare sul campo, con esiti in `specs/bozze/`.
+- `admin/data/groups` e `admin/data/groups/{id}/members` con un utente ordinario.
+- Che cosa cerca davvero `fullTextFilter` sugli utenti: nome, cognome, email, prefisso o
+  sottostringa.
+
+PRD toccato. La spec realizza e precisa RF-030; tocca RF-005 e RF-011 (letture esistenti di
+utenti e gruppi, senza cambiarle), RF-027b (elenco degli strumenti) e §6 (nomi ed email delle
+persone cercate passano al fornitore del modello). Chiede la riconferma di §6 e §7.
+`CLAUDE.md`: la regola sulle scritture a gruppi vieta già gli elenchi completi; la spec
+aggiorna la mappa dei moduli se nasce un modulo nuovo.
+
+Documentazione. La guida al server MCP elenca i nuovi strumenti e dice che cosa arriva al
+fornitore del modello; `docs/index.md` e `README.md` se cambia lo scope, senza numeri di
+versione. Riga ⏳ in `ROADMAP.md` (M39).
+```
+
+---
+
+## 3. Spec 16 – Scritture via MCP a gruppi
+
+```
+/sddpa:specifica Scritture del server MCP accese a gruppi: commenti, post custom e workflow, con difese sul server (ADR 0003, decisioni 7 e 8; RF-031)
+
+Scopo. Oltre ai task, il modello può commentare un post, creare e modificare un post custom
+ed eseguire una transizione di workflow, ma solo dove chi avvia o gestisce il server lo ha
+deciso. Casi d'uso guida: "rispondi a questo post riassumendo i tre commenti", "apri una
+segnalazione nella community X con questi dati", "porta questa pratica allo stato
+successivo".
+
+Dipende da. Le spec 03 (scrittura dei post), 11 (server MCP su stdio), 14 (server di rete) e
+15 (ricerca di utenti e gruppi), chiuse. Lasciano pronto:
+- `posts.add_comment`, `posts.create`, `posts.edit`, `posts.edit_custom_data`,
+  `posts.get_for_create`, `posts.get_for_edit`, `posts.capabilities`,
+  `posts.get_workflow_screen`, `posts.execute_workflow_operation`.
+- La semantica verificata sul tenant (RF-021b, RF-021d): `edit-post` sostituisce il post e
+  la descrizione omessa conta come vuota; in scrittura i riferimenti a voci di catalogo,
+  utenti e gruppi nei campi custom sono id, anche se le letture li danno come oggetti.
+- Nel server: `WritePhase` e l'esito sconosciuto in `errors.py`; `_task_patch.py` come
+  modello di patch con rilettura; le annotazioni `WRITE` e `DESTRUCTIVE`.
+
+Comportamento voluto: gruppi di scrittura.
+- Quattro gruppi: `tasks` (esistente), `comments`, `posts`, `workflow`. Ogni gruppo è
+  registrato solo se acceso in modo esplicito all'avvio; senza, il client non elenca quegli
+  strumenti e una chiamata diretta risponde che lo strumento non esiste.
+- Su stdio li accende chi avvia il server, da riga di comando. `--enable-task-writes` resta
+  valido ed equivale al gruppo `tasks`.
+- In rete li accende chi gestisce il server. Fino a questa spec il server di rete è di sola
+  lettura.
+- Lo strumento dell'identità corrente dice quali gruppi sono accesi e su quali community.
+
+Comportamento voluto: strumenti.
+- `add_comment`: commento a un post, anche in risposta a un altro commento. Testo semplice;
+  niente allegati.
+- `create_post`: post custom in una community, con titolo, descrizione e campi custom. Può
+  nascere come bozza.
+- `edit_post`: patch. Cambia solo i campi indicati: rilegge il post, rimanda gli altri e usa
+  il token di concorrenza indicato dal modello, letto dal dettaglio. Il modello non deve
+  poter azzerare la descrizione per omissione.
+- `execute_workflow_operation`: esegue una transizione tra quelle che `capabilities`
+  dichiara permesse, con i dati dello screen se la transizione li chiede.
+- Letture di supporto, sempre attive: `get_post_capabilities` (che cosa la persona può fare
+  sul post, comprese le transizioni permesse) e, se serve, il form di creazione di una
+  community.
+- I campi custom sono validati contro la definizione dei post della community prima
+  dell'invio: campo sconosciuto, tipo sbagliato, voce di catalogo inesistente, obbligatorio
+  mancante tornano come errori leggibili dal modello, senza chiamata di scrittura.
+- `409` → conflitto senza rilettura; timeout, rete o `5xx` sulla richiesta di scrittura →
+  "esito sconosciuto, non ripetere", con l'indicazione di che cosa controllare (RNF-009).
+
+Comportamento voluto: difese sul server, indipendenti dal client.
+- Allowlist di community: le scritture dei gruppi `comments`, `posts` e `workflow` sono
+  permesse solo sulle community indicate all'avvio. Senza allowlist quei gruppi non si
+  accendono. Una scrittura fuori allowlist è rifiutata prima di chiamare Interacta.
+- Tetto di scritture per sessione: superato, gli strumenti rispondono con un errore che lo
+  dice, fino a una nuova sessione.
+- Modalità di prova: accesa all'avvio, ogni strumento di scrittura restituisce la richiesta
+  che invierebbe (con i campi validati) senza inviarla.
+- Le descrizioni degli strumenti dicono di chiedere conferma alla persona prima di scrivere,
+  ma nessuna difesa dipende da questo: la conferma del client è un di più (ADR 0003,
+  decisione 8; il maintainer ha scartato il 2026-11-29 la conferma imposta dal server con
+  `requiresUserInteraction`).
+- Le scritture accese sono registrate nell'audit log senza i body, quando l'audit è attivo.
+
+Stato del codice da cui partire (verificato il 2026-11-29).
+- `tools_write.py` registra i tre strumenti dei task solo con `enable_task_writes`
+  (`server.py`, `_register`); RF-027c vieta di accenderli da variabile d'ambiente o profilo.
+- La patch dei post esiste solo nella CLI (`cli/posts_write.py`, RF-021b): va portata in un
+  modulo interno condiviso, come `_task_patch.py` per i task.
+- `posts.create` accetta anche `attachments`, `watcher_user_ids`, `scheduled_publication`,
+  `visibility`, `announcement`: non tutti vanno esposti.
+- Il server di rete rifiuta all'avvio le scritture (spec 14): questa spec toglie il rifiuto
+  per i gruppi accesi.
+
+Vincoli.
+- Mai via MCP senza un nuovo ADR: eliminazione dei post, marcatura per cancellazione,
+  scritture dell'area admin. Serve un test che controlli che quegli strumenti non esistono
+  con nessuna combinazione di gruppi.
+- Nessun retry, nessuna risoluzione automatica dei conflitti.
+- Il testo di post e commenti letto dal modello è contenuto di terzi: con le scritture
+  accese il rischio di istruzioni malevole cresce, e la guida lo dice.
+- Contenuti dei post e dei commenti scritti non entrano nei log applicativi.
+- Test senza rete, nei due trasporti; snapshot dell'elenco degli strumenti per ogni
+  combinazione significativa di gruppi.
+
+Fuori da questa spec. Post evento e partecipazione; osservatori; copia; upload e modifica
+degli allegati; pubblicazione programmata; menzioni; eliminazioni. Richiedono una spec che
+citi l'ADR 0003, o un nuovo ADR per le eliminazioni.
+
+Da decidere nella spec.
+- Forma dell'accensione: un'opzione con l'elenco dei gruppi (`--enable-writes
+  comments,posts`) o un flag per gruppo; se in rete sta nella configurazione del servizio.
+- Se l'allowlist vale anche per il gruppo `tasks` (oggi senza allowlist) senza rompere
+  `--enable-task-writes`.
+- Valore predefinito del tetto per sessione e che cosa conta come sessione nei due
+  trasporti.
+- Formato del testo: solo testo semplice o anche il formato ricco dei post (delta), e come
+  evitare di perdere la formattazione esistente in una modifica.
+- Quali campi di `create_post` esporre: bozza sì o no, visibilità, annuncio.
+- Se `create_post` deve usare un `client_uid` per rendere riconoscibile una creazione dopo
+  un esito sconosciuto.
+- Transizioni con screen: quanto dei dati dello screen esporre al modello.
+- Se in rete i gruppi accesi valgono per tutti o si possono restringere a un insieme di
+  persone.
+
+Da verificare sul campo, con esiti in `specs/bozze/`.
+- Un utente ordinario può commentare, creare e modificare nelle community di prova, e che
+  errore riceve dove non può.
+- Che cosa notifica Interacta a ogni scrittura (osservatori, menzioni): serve a dire nella
+  guida quante persone raggiunge un post scritto dal modello.
+
+PRD toccato. La spec realizza e precisa RF-031; tocca RF-021 e i suoi sottorequisiti (senza
+cambiare la libreria, salvo il modulo di patch condiviso), RF-027c (accensione delle
+scritture), RF-025 e RNF-009, e §6 (contenuti scritti sul tenant per conto del modello).
+Chiede la riconferma di §2 (che cosa può fare il client MCP), §6 e §7.
+`CLAUDE.md`: la regola sulle scritture a gruppi c'è già; la spec aggiorna l'introduzione e
+la mappa dei moduli.
+
+Documentazione. La guida al server MCP spiega i gruppi, l'allowlist, il tetto e la modalità
+di prova, con un percorso consigliato (prima in prova, poi una community, poi le altre) e le
+avvertenze su contenuti non fidati e identità tecnica. `docs/cli.md` per le opzioni nuove,
+`docs/index.md` e `README.md` perché cambia lo scope, senza numeri di versione. Riga ⏳ in
+`ROADMAP.md` (M40).
+```
