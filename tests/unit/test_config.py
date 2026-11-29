@@ -336,3 +336,35 @@ class TestResolveProfileName:
     # criterio: 10-C39
     def test_default_without_file(self, tmp_path: Path) -> None:
         assert resolve_profile_name(None, tmp_path / "missing.toml") == "default"
+
+
+class TestMcpServerTableCharacterization:
+    """Comportamento di oggi che la spec 14 deve conservare (14-T01, caratterizzazione)."""
+
+    _TOML = (
+        _FULL_TOML
+        + """
+[mcp_server]
+public_url = "https://mcp.example.org"
+chiave_qualunque = 1
+"""
+    )
+
+    def test_mcp_server_table_does_not_break_loading(self, tmp_path: Path) -> None:
+        path = _write(tmp_path, self._TOML)
+        cfg = load_config(path)
+        assert list(cfg.profiles) == ["dev"]
+        assert cfg.current_profile == "dev"
+        with_table = resolve_profile("dev", config_file=path)
+        without_table = resolve_profile("dev", config_file=_write(tmp_path, _FULL_TOML))
+        assert with_table == without_table
+
+    def test_mcp_env_vars_do_not_enter_the_profile(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        path = _write(tmp_path, _FULL_TOML)
+        before = resolve_profile("dev", config_file=path)
+        monkeypatch.setenv("PYNTERACTA_MCP_PUBLIC_URL", "https://mcp.example.org")
+        monkeypatch.setenv("PYNTERACTA_MCP_PORT", "9999")
+        monkeypatch.setenv("PYNTERACTA_MCP_PROFILE", "altro")
+        assert resolve_profile("dev", config_file=path) == before

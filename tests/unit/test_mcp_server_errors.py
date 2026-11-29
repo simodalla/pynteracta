@@ -188,6 +188,27 @@ class TestFormat:
     def test_hints(self, error: Exception, expected: str) -> None:
         assert expected in str(tool_error(error))
 
+    @pytest.mark.parametrize(
+        ("message", "expected"),
+        [
+            (
+                "No saved Google session for this profile.",
+                "[authentication] No saved Google session for this profile — What to do: Run "
+                "`pynteracta auth login --google` in a terminal, outside this server, then retry.",
+            ),
+            (
+                "Google rejected the OAuth client (invalid_client).",
+                "[authentication] Google rejected the OAuth client (invalid_client) — What to do: "
+                "Run `pynteracta auth login --google --replace-client-secret` in a terminal, "
+                "outside this server, then retry.",
+            ),
+        ],
+        ids=["login", "invalid_client"],
+    )
+    def test_authentication_text_exact(self, message: str, expected: str) -> None:
+        # Caratterizzazione (14-T01): su stdio il testo resta questo anche dopo la spec 14.
+        assert str(tool_error(exc.AuthenticationError(message))) == expected
+
     def test_unknown_outcome_hint(self) -> None:
         error = exc.TransportError("timed out", request_method="POST", request_url=_WRITE_URL)
         text = str(tool_error(error, phase="write", write_request=_WRITE))

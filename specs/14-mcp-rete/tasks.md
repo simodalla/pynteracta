@@ -32,7 +32,7 @@ Regole comuni a ogni task con codice:
 
 ## Elenco
 
-### [ ] T01 – Test di caratterizzazione del server stdio e della configurazione
+### [x] T01 – Test di caratterizzazione del server stdio e della configurazione
 
 - Criteri: nessuno direttamente. Fissa il comportamento che 14-C01, 14-C20 e 14-C23 devono
   conservare su stdio.
