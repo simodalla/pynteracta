@@ -2178,8 +2178,9 @@ stdio, letture curate, scrittura dei task dietro un flag. Minor **0.17.0**.
 
 ### Follow-up
 
-- Valutare la conferma imposta dal server (`requiresUserInteraction`) se servisse anche senza
-  configurare il client; vale solo per Claude Code.
+Nessuno. La conferma imposta dal server con `requiresUserInteraction`, rimasta come evoluzione
+possibile, è stata scartata dal maintainer il 2026-11-29: la conferma delle scritture resta
+affidata al client (regola `ask` della guida).
 
 ## Fuori milestone — Chiave di cache coerente al logout (spec 12) — 2026-11-28
 
