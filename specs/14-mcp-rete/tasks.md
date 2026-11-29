@@ -75,7 +75,7 @@ Regole comuni a ogni task con codice:
   3. Controlli bloccanti. Commit: `build: filelock nell'extra mcp e garanzie di fastmcp per il
      server di rete (14-T02)`.
 
-### [ ] T03 – Sorgente del client dietro `ctx.session()`
+### [x] T03 – Sorgente del client dietro `ctx.session()`
 
 - Criteri: nessuno direttamente. Rifattorizzazione: i test di T01 e della spec 11 restano verdi
   senza modifiche.

@@ -9,19 +9,18 @@ from __future__ import annotations
 
 import copy
 import logging
-import threading
 import tomllib
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pydantic
 import structlog
 from fastmcp import FastMCP
 
-from pynteracta import __version__, keychain
+from pynteracta import __version__
 from pynteracta.client import InteractaClient
 from pynteracta.config import Profile, config_file_path, load_config, resolve_profile
 from pynteracta.exceptions import ConfigurationError, InteractaError
@@ -32,6 +31,7 @@ from pynteracta.mcp_server.errors import (
     WritePhase,
     tool_error,
 )
+from pynteracta.mcp_server.sources import ClientSource, ProfileSource
 
 _log = structlog.get_logger("pynteracta.mcp_server")
 
@@ -91,37 +91,39 @@ def quiet_third_party_loggers() -> None:
         logger.addHandler(handler)
 
 
+Mode = Literal["stdio", "http"]
+
+
 @dataclass
 class ServerContext:
-    """Ciò che gli strumenti condividono: profilo, avvisi, lock e client costruito al bisogno."""
+    """Ciò che gli strumenti condividono: profilo, avvisi, modo e sorgente del client.
+
+    Su stdio la sorgente è il profilo locale (:class:`ProfileSource`), costruita qui se non è
+    data; in rete è la sessione della persona che fa la richiesta.
+    """
 
     profile: Profile
     profile_name: str
     enable_task_writes: bool
     warnings: tuple[str, ...]
-    # Una chiamata verso Interacta alla volta: il client è sincrono e il rinnovo del token non
-    # deve sovrapporsi (RF-027a).
-    lock: threading.Lock = field(default_factory=threading.Lock)
-    _client: InteractaClient | None = field(default=None, repr=False)
+    mode: Mode = "stdio"
+    source: ClientSource = field(default=None, repr=False)  # type: ignore[assignment]
 
-    def get_client(self) -> InteractaClient:
-        """Il client del profilo, costruito alla prima chiamata e poi tenuto.
-
-        Se la costruzione fallisce (sessione Google assente, portachiavi non disponibile, chiave
-        illeggibile) l'errore risale e la chiamata successiva riprova.
-        """
-        if self._client is None:
-            if self.profile.auth_method == "google_oauth2" and not self.profile.google_oauth2_token:
-                # Portachiavi o extra ``google`` mancanti: il client li riporterebbe come errore
-                # di autenticazione; qui restano un problema di configurazione (RF-027d).
-                keychain.open_keychain()
-            self._client = InteractaClient(
+    def __post_init__(self) -> None:
+        if self.source is None:
+            self.source = ProfileSource(
                 profile=self.profile,
                 profile_name=self.profile_name,
-                audit=self.profile.audit_log,
-                audit_bodies=self.profile.audit_log_bodies,
+                enable_task_writes=self.enable_task_writes,
+                warnings=self.warnings,
             )
-        return self._client
+
+    def get_client(self) -> InteractaClient:
+        """Il client del profilo locale (solo con :class:`ProfileSource`)."""
+        if not isinstance(self.source, ProfileSource):
+            msg = "get_client() is only available with the local profile source."
+            raise TypeError(msg)
+        return self.source.get_client()
 
     @property
     def tenant(self) -> str:
@@ -130,20 +132,21 @@ class ServerContext:
 
     @contextmanager
     def session(self, write: WritePhase | None = None) -> Iterator[InteractaClient]:
-        """Il client per una chiamata di uno strumento, una alla volta.
+        """Il client per una chiamata di uno strumento, dalla sorgente.
 
-        Tiene il lock per tutta la chiamata e traduce gli errori tipizzati della libreria e
-        degli argomenti nel ``ToolError`` del server; le eccezioni inattese risalgono e fastmcp
-        le maschera. Uno strumento di scrittura passa la sua ``WritePhase``: un errore nato
-        dalla richiesta di scrittura già partita diventa un esito sconosciuto (RNF-009).
+        La sorgente tiene il suo lock per tutta la chiamata. Gli errori tipizzati della libreria e
+        degli argomenti, anche quelli nati costruendo il client, diventano il ``ToolError`` del
+        server; le eccezioni inattese risalgono e fastmcp le maschera. Uno strumento di scrittura
+        passa la sua ``WritePhase``: un errore nato dalla richiesta di scrittura già partita
+        diventa un esito sconosciuto (RNF-009).
         """
-        with self.lock:
-            try:
-                yield self.get_client()
-            except (ArgumentError, InteractaError) as error:
-                request = write.request if write is not None else None
-                phase: Phase = "write" if request is not None else "read"
-                raise tool_error(error, phase=phase, write_request=request) from None
+        try:
+            with self.source.acquire() as client:
+                yield client
+        except (ArgumentError, InteractaError) as error:
+            request = write.request if write is not None else None
+            phase: Phase = "write" if request is not None else "read"
+            raise tool_error(error, phase=phase, write_request=request) from None
 
 
 def resolve_server_profile(
