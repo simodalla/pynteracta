@@ -309,7 +309,7 @@ Regole comuni a ogni task con codice:
   4. Controlli bloccanti. Commit: `feat(mcp): avvio del server di rete con uvicorn e TLS
      (14-T13)`.
 
-### [ ] T14 – CLI: `mcp serve --transport http`
+### [x] T14 – CLI: `mcp serve --transport http`
 
 - Criteri: 14-C03 (`mcp serve`), 14-C04, 14-C05, 14-C06, 14-C09, 14-C14 (opzioni)
 - Dipende da: T13
