@@ -28,7 +28,14 @@ if TYPE_CHECKING:
     from pynteracta.config import Profile
     from pynteracta.mcp_server.http_settings import HttpSecrets, HttpSettings
 
-__all__ = ["build_asgi_app", "build_http_server", "build_server", "serve"]
+__all__ = [
+    "bridge",
+    "bridge_logout",
+    "build_asgi_app",
+    "build_http_server",
+    "build_server",
+    "serve",
+]
 
 MISSING_EXTRA_MESSAGE = (
     "The MCP server needs the optional 'mcp' extra. Install it with: pip install 'pynteracta[mcp]'"
@@ -223,3 +230,43 @@ def _serve_http(  # noqa: PLR0913
     # server: i logger di terze parti si zittiscono di nuovo.
     module.quiet_third_party_loggers()
     http_module.run_http(http_module.build_asgi_app(server, settings, secrets), settings)
+
+
+def _bridge_module() -> ModuleType:
+    """Come :func:`_server_module`, per il modulo del ponte."""
+    _server_module()
+    from pynteracta.mcp_server import bridge_client  # noqa: PLC0415
+
+    return bridge_client
+
+
+def bridge(url: str, *, login_timeout: float = 300.0, log_level: str | None = None) -> None:
+    """Avvia il ponte stdio verso il server MCP di rete all'indirizzo ``url``.
+
+    Lo standard output porta solo messaggi del protocollo; i log vanno sullo standard error.
+    Il portachiavi di sistema è aperto prima di parlare il protocollo. Al primo collegamento il
+    ponte apre il browser per il login e aspetta al più ``login_timeout`` secondi; i token
+    vanno nel portachiavi, in una voce legata all'URL.
+
+    Raises:
+        ImportError: se manca l'extra ``pynteracta[mcp]``.
+        pynteracta.exceptions.ConfigurationError: portachiavi non disponibile.
+    """
+    setup_default_logging(level=log_level or "INFO")
+    module = _bridge_module()
+    _server_module().quiet_third_party_loggers()
+    module.run_bridge(url, login_timeout=login_timeout)
+
+
+def bridge_logout(url: str) -> bool:
+    """Elimina dal portachiavi i token del ponte per il server ``url``, senza rete.
+
+    Returns:
+        ``True`` se c'era qualcosa da eliminare.
+
+    Raises:
+        ImportError: se manca l'extra ``pynteracta[mcp]``.
+        pynteracta.exceptions.ConfigurationError: portachiavi non disponibile.
+    """
+    removed: bool = _bridge_module().logout_bridge(url)
+    return removed

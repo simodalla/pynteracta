@@ -328,7 +328,7 @@ Regole comuni a ogni task con codice:
      `serve()`, help aggiornato.
   3. Controlli bloccanti. Commit: `feat(cli): opzioni di rete di mcp serve (14-T14)`.
 
-### [ ] T15 – Ponte: token nel portachiavi e logout
+### [x] T15 – Ponte: token nel portachiavi e logout
 
 - Criteri: 14-C37, 14-C39
 - Dipende da: T02
