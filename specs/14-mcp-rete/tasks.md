@@ -542,7 +542,7 @@ dei client e systemd ha ucciso il processo dopo 90 s.
   - prova 4, connettore diretto di Claude Desktop: non funziona, il ponte è necessario; la
     guida del ponte resta com'è.
 
-### [ ] T21 – Chiusura: `CLAUDE.md`, PRD e guida
+### [x] T21 – Chiusura: `CLAUDE.md`, PRD e guida
 
 - Criteri: nessuno. Si verifica con la rilettura del maintainer e con la verifica.
 - Dipende da: T19, T20

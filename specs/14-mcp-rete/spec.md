@@ -358,12 +358,14 @@ ombrello decisi da ADR 0003.
   da file riservati; rifiuti all'avvio con codice `2` (service account, scritture, audit con i
   body o senza redazione, URL pubblico non `https` fuori da loopback, impostazioni o file
   mancanti, permessi larghi, TLS incompleto, chiavi sconosciute); avvio senza rete e senza
-  browser.
+  browser; all'arresto le connessioni ancora aperte si chiudono entro 5 secondi.
 - RF-028b. TLS terminato dal server con certificato e chiave, oppure da un reverse proxy davanti.
 - RF-028c. Login: proxy OAuth verso Google con il client "Web", scope `openid` ed `email`;
   registrazione solo di client con redirect su loopback e del documento di metadati di Claude
   Code; pagina di consenso alla prima autorizzazione di ogni client, poi ricordata; nessun
-  filtro d'accesso oltre all'app "Internal".
+  filtro d'accesso oltre all'app "Internal". La verifica del token presso Google è ricordata
+  per al più 5 minuti, mai oltre la scadenza del token; se Google non risponde alla verifica la
+  richiesta riceve `503` con `Retry-After`, non `401`.
 - RF-028d. Sessioni per persona in memoria (client Interacta e cache del token), chiamate una
   alla volta per persona e in parallelo tra persone fuori dal ciclo degli eventi; chiusura per
   inattività (predefinito 1 h) e oltre un tetto (predefinito 200, la meno recente).
@@ -374,8 +376,10 @@ ombrello decisi da ADR 0003.
   rifare il login dal client.
 - RF-028g. `GET /health` senza autenticazione, risposta `{"status": "ok"}` e nient'altro.
 - RF-029a. Ponte: `pynteracta mcp bridge --url URL [--login-timeout]`, token nel portachiavi in
-  una voce per URL del server, un solo login per più ponti avviati insieme, nuovo login nel
-  browser se il rinnovo è rifiutato; `--logout` elimina la voce senza rete.
+  voci legate all'URL del server, divise in parti di al più 1000 caratteri con un indice (entro
+  il limite di Gestione credenziali di Windows), un solo login per più ponti avviati insieme,
+  nuovo login nel browser se il rinnovo è rifiutato; `--logout` elimina indice e parti senza
+  rete.
 - RF-029b. Errori del ponte: portachiavi assente o in chiaro → codice `2` prima del protocollo;
   server irraggiungibile, login annullato o scaduto → errore leggibile dal client, nessun token
   salvato.
