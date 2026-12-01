@@ -1,0 +1,8 @@
+# Dati dell'ente e segreti: mai nel repository.
+inventory/*
+!inventory/example/
+secrets*.yml
+*.vault.yml
+*.pem
+*.crt
+*.key

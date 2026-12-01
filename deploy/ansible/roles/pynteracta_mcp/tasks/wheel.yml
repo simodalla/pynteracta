@@ -1,0 +1,57 @@
+---
+# La wheel si prepara sulla postazione che lancia il playbook: o è già data
+# (pynteracta_mcp_wheel_src), o si costruisce con `uv build` dal checkout del repository che
+# contiene il playbook, cioè dal branch su cui si trova.
+- name: Prepare the wheel on the control node
+  delegate_to: localhost
+  become: false
+  run_once: true
+  block:
+    - name: Use the given wheel
+      ansible.builtin.set_fact:
+        pynteracta_mcp_wheel_path: "{{ pynteracta_mcp_wheel_src }}"
+      when: pynteracta_mcp_wheel_src | length > 0
+
+    - name: Build the wheel from the repository checkout
+      when: pynteracta_mcp_wheel_src | length == 0
+      block:
+        - name: Create a build directory
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: pynteracta-wheel-
+          register: pynteracta_mcp_build_dir
+          changed_when: false
+          check_mode: false
+
+        - name: Build the wheel with uv
+          ansible.builtin.command:
+            argv:
+              - uv
+              - build
+              - --wheel
+              - --out-dir
+              - "{{ pynteracta_mcp_build_dir.path }}"
+            chdir: "{{ pynteracta_mcp_source_dir }}"
+          changed_when: false
+          check_mode: false
+
+        - name: Find the built wheel
+          ansible.builtin.find:
+            paths: "{{ pynteracta_mcp_build_dir.path }}"
+            patterns: pynteracta-*.whl
+          register: pynteracta_mcp_built
+          failed_when: pynteracta_mcp_built.matched != 1
+
+        - name: Keep the path of the built wheel
+          ansible.builtin.set_fact:
+            pynteracta_mcp_wheel_path: "{{ pynteracta_mcp_built.files | map(attribute='path') | first }}"
+
+    - name: Check the wheel exists
+      ansible.builtin.stat:
+        path: "{{ pynteracta_mcp_wheel_path }}"
+      register: pynteracta_mcp_wheel_stat
+      failed_when: not pynteracta_mcp_wheel_stat.stat.exists
+
+- name: Share the wheel path with every host
+  ansible.builtin.set_fact:
+    pynteracta_mcp_wheel_path: "{{ hostvars[ansible_play_hosts[0]]['pynteracta_mcp_wheel_path'] }}"

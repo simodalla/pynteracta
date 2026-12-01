@@ -1,0 +1,84 @@
+---
+- name: Check the required variables
+  ansible.builtin.assert:
+    that:
+      - pynteracta_mcp_server_name is defined
+      - pynteracta_mcp_server_name | length > 0
+      - "'/' not in pynteracta_mcp_server_name and ':' not in pynteracta_mcp_server_name"
+      - pynteracta_mcp_tenant_base_url is defined
+      - pynteracta_mcp_tenant_base_url is match('https://')
+      - pynteracta_mcp_web_client_id is defined
+      - pynteracta_mcp_web_client_id is match('.+\.apps\.googleusercontent\.com$')
+      - pynteracta_mcp_tls_cert_src is defined
+      - pynteracta_mcp_tls_key_src is defined
+      - pynteracta_mcp_port | int > 0
+    fail_msg: >-
+      Mancano o non sono validi i dati del server: pynteracta_mcp_server_name (solo il nome),
+      pynteracta_mcp_tenant_base_url (https), pynteracta_mcp_web_client_id,
+      pynteracta_mcp_tls_cert_src, pynteracta_mcp_tls_key_src. Vedi inventory/example/.
+    quiet: true
+
+- name: Check the example values are not in use
+  ansible.builtin.assert:
+    that:
+      - "'esempio' not in pynteracta_mcp_server_name"
+      - "'esempio' not in pynteracta_mcp_tenant_base_url"
+      - "'esempio' not in pynteracta_mcp_web_client_id"
+    fail_msg: L'inventario contiene ancora i valori finti di inventory/example/.
+    quiet: true
+
+- name: Check the client secret comes from the vault
+  ansible.builtin.assert:
+    that:
+      - pynteracta_mcp_web_client_secret is defined
+      - pynteracta_mcp_web_client_secret | string | trim | length > 0
+    fail_msg: >-
+      Manca pynteracta_mcp_web_client_secret: va in un file cifrato con ansible-vault
+      (vedi il README).
+    quiet: true
+  no_log: true
+
+- name: Check the TLS files on the control node
+  delegate_to: localhost
+  become: false
+  run_once: true
+  block:
+    - name: Read the TLS certificate
+      ansible.builtin.set_fact:
+        pynteracta_mcp_tls_cert_text: "{{ lookup('ansible.builtin.file', pynteracta_mcp_tls_cert_src) }}"
+
+    - name: Check the certificate has the full chain
+      ansible.builtin.assert:
+        that:
+          - pynteracta_mcp_tls_cert_text is search('-----BEGIN CERTIFICATE-----')
+          - >-
+            not (pynteracta_mcp_tls_require_chain | bool)
+            or (pynteracta_mcp_tls_cert_text | regex_findall('-----BEGIN CERTIFICATE-----')
+            | length >= 2)
+        fail_msg: >-
+          {{ pynteracta_mcp_tls_cert_src }} deve contenere il certificato del server seguito
+          dagli intermedi (catena completa).
+        quiet: true
+
+    - name: Check the TLS key file exists
+      ansible.builtin.stat:
+        path: "{{ pynteracta_mcp_tls_key_src }}"
+      register: pynteracta_mcp_tls_key_stat
+
+    - name: Check the TLS key file is private
+      ansible.builtin.assert:
+        that:
+          - pynteracta_mcp_tls_key_stat.stat.exists
+          - pynteracta_mcp_tls_key_stat.stat.isreg
+          - not pynteracta_mcp_tls_key_stat.stat.roth
+          - not pynteracta_mcp_tls_key_stat.stat.rgrp
+        fail_msg: >-
+          {{ pynteracta_mcp_tls_key_src }} manca o è leggibile da altri: chmod 600.
+        quiet: true
+
+- name: Check systemd is the init system
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['service_mgr'] == 'systemd'
+    fail_msg: Il playbook installa un'unità systemd; sul server non c'è systemd.
+    quiet: true

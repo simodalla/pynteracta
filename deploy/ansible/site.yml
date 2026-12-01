@@ -1,0 +1,8 @@
+---
+# Installa e configura il server MCP di rete di pynteracta (spec 14).
+# Uso: vedi README.md in questa cartella.
+- name: Install the pynteracta network MCP server
+  hosts: pynteracta_mcp
+  become: true
+  roles:
+    - role: pynteracta_mcp

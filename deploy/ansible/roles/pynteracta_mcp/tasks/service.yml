@@ -1,0 +1,30 @@
+---
+# config.toml nella posizione predefinita dell'utente del servizio
+# (~/.config/pynteracta/config.toml). Il file è gestito per intero dal playbook.
+- name: Write config.toml of the service user
+  ansible.builtin.template:
+    src: config.toml.j2
+    dest: "{{ pynteracta_mcp_home }}/.config/pynteracta/config.toml"
+    owner: "{{ pynteracta_mcp_user }}"
+    group: "{{ pynteracta_mcp_user }}"
+    mode: "0600"
+  notify: Restart pynteracta-mcp
+
+- name: Install the systemd unit
+  ansible.builtin.template:
+    src: pynteracta-mcp.service.j2
+    dest: /etc/systemd/system/{{ pynteracta_mcp_service_name }}.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart pynteracta-mcp
+
+- name: Enable and start the service
+  ansible.builtin.systemd_service:
+    name: "{{ pynteracta_mcp_service_name }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Apply pending restarts
+  ansible.builtin.meta: flush_handlers
