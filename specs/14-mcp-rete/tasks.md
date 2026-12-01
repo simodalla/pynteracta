@@ -539,7 +539,7 @@ teneva i token in memoria, quindi con due ponti vivi il secondo riapriva il brow
   4. Controlli bloccanti. Commit: `fix(mcp): il ponte rilegge i token e rinnova sotto lock
      (14-T25)`.
 
-### [ ] T26 – Server: proxy dell'ambiente nella verifica e `503` al rinnovo
+### [x] T26 – Server: proxy dell'ambiente nella verifica e `503` al rinnovo
 
 Aggiunto il 2026-12-01 dalla revisione del codice: il trasporto esplicito di T23 ignorava
 `HTTPS_PROXY` e non vedeva un timeout nella lettura del corpo; un guasto di Google al rinnovo

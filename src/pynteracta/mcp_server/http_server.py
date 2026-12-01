@@ -31,6 +31,8 @@ from key_value.aio.stores.filetree import (
 )
 from key_value.aio.wrappers.base import BaseWrapper
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
+from mcp.server.auth.provider import RefreshToken, TokenError
+from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp
@@ -40,7 +42,11 @@ from pynteracta.config import Profile
 from pynteracta.exceptions import AuthenticationError
 from pynteracta.mcp_server.access_log import AccessLogMiddleware
 from pynteracta.mcp_server.errors import ErrorTranslationMiddleware
-from pynteracta.mcp_server.google_check import GoogleOutageMiddleware, OutageMarkingTransport
+from pynteracta.mcp_server.google_check import (
+    GoogleOutageMiddleware,
+    OutageMarkingClient,
+    mark_renewal_unavailable,
+)
 from pynteracta.mcp_server.http_settings import HttpSecrets, HttpSettings
 from pynteracta.mcp_server.keys import ServerKeys
 from pynteracta.mcp_server.rate_limit import PersonRateLimitMiddleware
@@ -88,10 +94,11 @@ class PynteractaGoogleProvider(GoogleProvider):
         self, *, google_transport: httpx2.AsyncBaseTransport | None = None, **kwargs: Any
     ) -> None:
         self._google_transport = google_transport
-        inner = google_transport if google_transport is not None else httpx2.AsyncHTTPTransport()
-        kwargs["http_client"] = httpx2.AsyncClient(
-            transport=OutageMarkingTransport(inner), timeout=_VERIFY_TIMEOUT_SECONDS
+        # In produzione nessun trasporto esplicito: httpx2 rispetta i proxy dell'ambiente.
+        options: dict[str, Any] = (
+            {} if google_transport is None else {"transport": google_transport}
         )
+        kwargs["http_client"] = OutageMarkingClient(timeout=_VERIFY_TIMEOUT_SECONDS, **options)
         kwargs.setdefault("cache_ttl_seconds", VERIFY_CACHE_SECONDS)
         super().__init__(**kwargs)
 
@@ -102,6 +109,22 @@ class PynteractaGoogleProvider(GoogleProvider):
             # HTTP con uno sul trasporto dei test (punto di estensione indicato da fastmcp).
             client._client = httpx2.AsyncClient(transport=self._google_transport)
         return client
+
+    async def exchange_refresh_token(
+        self, client: OAuthClientInformationFull, refresh_token: RefreshToken, scopes: list[str]
+    ) -> OAuthToken:
+        """Il rinnovo dei token di un client; se Google non risponde, ``503`` e non ``500``.
+
+        Un errore di rete o un ``5xx`` di Google non è un rifiuto: il refresh token del client
+        non è consumato. La richiesta è annotata e il middleware esterno risponde ``503`` con
+        ``Retry-After`` (:mod:`~pynteracta.mcp_server.google_check`). Il server non ritenta.
+        """
+        try:
+            return await super().exchange_refresh_token(client, refresh_token, scopes)
+        except (httpx2.TransportError, httpx2.HTTPStatusError):
+            mark_renewal_unavailable()
+            msg = "The upstream identity provider did not answer the renewal."
+            raise TokenError("invalid_request", msg) from None
 
 
 def current_person() -> Person:

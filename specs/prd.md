@@ -437,8 +437,11 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     ricordata per al più 5 minuti, mai oltre la scadenza del token: un accesso revocato su
     Google smette di funzionare entro quel tempo. Se Google non risponde alla verifica (timeout,
     errore di rete, `5xx`) la richiesta riceve `503` con `Retry-After`, non `401`, così il
-    client non rifà il login; un token rifiutato da Google resta `401`. *(Spec 14, 2026-12-01;
-    cache e `503` dalle prove sul campo.)*
+    client non rifà il login; un token rifiutato da Google resta `401`. Lo stesso al rinnovo dei
+    token di un client (`POST /token`): `503` con l'errore `temporarily_unavailable`, e il
+    refresh token resta valido. Le chiamate a Google rispettano i proxy dell'ambiente
+    (`HTTPS_PROXY`). *(Spec 14, 2026-12-01; cache e `503` dalle prove sul campo, rinnovo e proxy
+    dalla revisione del codice.)*
   - RF-028d. Sessioni per persona in memoria (client Interacta e cache del token), chiamate una
     alla volta per persona e in parallelo tra persone fuori dal ciclo degli eventi; chiusura
     per inattività (predefinito 1 h) e oltre un tetto (predefinito 200, la meno recente); la

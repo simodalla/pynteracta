@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import httpx
+import httpx2
 import pytest
 import respx
 from fastmcp.server.auth import cimd
@@ -310,7 +311,7 @@ class TestGoogleVerification:
 
     # criterio: 14-C43
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("failure", ["timeout", "connect", "503"])
+    @pytest.mark.parametrize("failure", ["timeout", "connect", "503", "body_timeout"])
     @respx.mock
     async def test_google_not_answering_gives_503_not_401(
         self,
@@ -351,6 +352,49 @@ class TestGoogleVerification:
             response = await _mcp_request(http, token)
         assert response.status_code == 401  # noqa: PLR2004
         assert "resource_metadata" in response.headers["www-authenticate"]
+
+
+class TestGoogleProxyAndRenewal:
+    """Proxy dell'ambiente nella verifica e Google che non risponde al rinnovo (task 14-T26)."""
+
+    # criterio: 14-C46
+    def test_verification_goes_through_the_environment_proxy(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example.org:3128")
+        for name in ("NO_PROXY", "no_proxy", "ALL_PROXY", "all_proxy"):
+            monkeypatch.delenv(name, raising=False)
+        net = network_server(tmp_path, direct_google=True)
+        client = net.mcp.auth._token_validator._http_client
+        tokeninfo = httpx2.URL("https://oauth2.googleapis.com/tokeninfo")
+        # Il trasporto scelto per Google è quello del proxy, non quello diretto del client.
+        assert client._transport_for_url(tokeninfo) is not client._transport
+
+    # criterio: 14-C47
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("failure", ["timeout", "connect", "503"])
+    async def test_google_not_answering_the_renewal_gives_503_and_keeps_the_refresh_token(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture, failure: str
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            trace = await login(http, PERSON_A, resource=RESOURCE)
+            refresh_token = trace.tokens["refresh_token"]
+            net.google.refresh_failure = failure
+            failed = await refresh(http, trace.client_id, refresh_token)
+            net.google.refresh_failure = None
+            again = await refresh(http, trace.client_id, refresh_token)
+        assert failed.status_code == 503  # noqa: PLR2004
+        assert failed.headers["retry-after"] == "30"
+        assert json_of(failed)["error"] == "temporarily_unavailable"
+        assert "cannot renew the sign-in" in json_of(failed)["error_description"]
+        assert refresh_token not in failed.text
+        assert refresh_token not in caplog.text
+        assert "ya29.finto" not in caplog.text
+        assert "1//finto" not in caplog.text
+        # Il refresh token non è stato consumato dal tentativo fallito.
+        assert again.status_code == 200  # noqa: PLR2004
 
 
 class TestNoBrowser:

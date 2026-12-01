@@ -219,6 +219,13 @@ The other settings come from the `[mcp_server]` table of the service user's `con
   error, the request gets `503` with `Retry-After: 30` and a message that says to retry, not
   `401`: the client does not ask the person to sign in again. A token that Google rejects still
   gets `401`.
+- The same holds when a client renews its tokens (`POST /token`) and Google does not answer:
+  the answer is `503` with `Retry-After: 30` and the OAuth error `temporarily_unavailable`, and
+  the client's refresh token stays valid for a new attempt. The bridge keeps its tokens and
+  retries at the next call; a client that signs in again after any failed renewal cannot be
+  helped from the server.
+- The calls to Google (sign-in, renewal and token check) honour the HTTP proxy of the service
+  environment (`HTTPS_PROXY`), if the server reaches the internet through one.
 
 ## Logs
 

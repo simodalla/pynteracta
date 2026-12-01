@@ -389,9 +389,17 @@ class NetworkServer:
 
 
 def network_server(
-    tmp_path: Path, *, google: FakeGoogle | None = None, **overrides: Any
+    tmp_path: Path,
+    *,
+    google: FakeGoogle | None = None,
+    direct_google: bool = False,
+    **overrides: Any,
 ) -> NetworkServer:
-    """Costruisce il server di rete di pynteracta con Google finto e un profilo del tenant."""
+    """Costruisce il server di rete di pynteracta con Google finto e un profilo del tenant.
+
+    Con ``direct_google`` il server è costruito come in produzione, senza il trasporto dei
+    test: serve a guardare com'è fatto il client verso Google, non a fare richieste.
+    """
     from pynteracta import mcp_server  # noqa: PLC0415
     from pynteracta.config import Profile  # noqa: PLC0415
     from pynteracta.mcp_server.http_settings import (  # noqa: PLC0415
@@ -404,8 +412,9 @@ def network_server(
     prepare_state_dir(settings.state_dir)
     profile = Profile(base_url=TENANT, auth_method="google_oauth2", token_cache="memory")
     secrets = load_secrets(settings)
+    transport = None if direct_google else google.transport()
     mcp = mcp_server.build_http_server(
-        settings, "rete", profile, secrets, google_transport=google.transport()
+        settings, "rete", profile, secrets, google_transport=transport
     )
     app = mcp_server.build_asgi_app(mcp, settings, secrets)
     return NetworkServer(mcp, app, google, settings)
