@@ -12,9 +12,9 @@ numeri; `/sddpa:verifica` li aggiorna quando migliorano. Non si modifica a mano.
 | Comando | Esito |
 |---|---|
 | `uv run ruff check .` | verde ("All checks passed!") |
-| `uv run ruff format --check .` | verde (161 file già formattati; 104 all'adozione) |
-| `uv run mypy src` | verde (77 file, nessun errore; 52 all'adozione) |
-| `uv run pytest -m "not integration and not contract"` | verde (2090 test, 108 snapshot; 717 all'adozione) |
+| `uv run ruff format --check .` | verde (182 file già formattati; 104 all'adozione) |
+| `uv run mypy src` | verde (85 file, nessun errore; 52 all'adozione) |
+| `uv run pytest -m "not integration and not contract"` | verde (2325 test, 109 snapshot; 717 all'adozione) |
 | `uv run pytest -m contract` | verde (238 test; 87 all'adozione) |
 
 Esclusi dai controlli del metodo: `uv run pytest -m integration` (20 test opt-in contro un tenant
@@ -33,20 +33,20 @@ sotto `src/pynteracta/`.
 
 | Ambito | Copertura |
 |---|---|
-| Totale | 96,66 % (7996/8272 righe; 93,15 % all'adozione) |
+| Totale | 96,75 % (8960/9261 righe; 93,15 % all'adozione) |
 | `api` | 98,87 % (96,02 % all'adozione) |
-| `cli` | 95,88 % (89,31 % all'adozione) |
+| `cli` | 95,92 % (89,31 % all'adozione) |
 | `models/facade` | 96,44 % (94,74 % all'adozione) |
-| `auth.py` | 94,81 % |
+| `auth.py` | 94,83 % |
 | `client.py` | 98,17 % |
 | `config.py` | 100 % |
 | `logging.py` | 97,64 % (124/127; 93,41 % all'adozione) |
 | `pagination.py` | 93,02 % |
 | `transport.py` | 98,82 % |
-| `keychain.py` | 92,98 % (spec 10) |
+| `keychain.py` | 96,49 % (spec 10) |
 | `google_oauth.py` | 98,64 % (spec 10) |
 | `google_login.py` | 95,58 % (spec 10) |
-| `mcp_server` | 96,94 % (spec 11) |
+| `mcp_server` | 97,09 % (spec 11; con il server di rete e il ponte dalla spec 14) |
 | `_task_patch.py` | 100 % (spec 11) |
 | `exceptions.py`, `hooks.py`, `urls.py`, `__init__.py` | 100 % |
 
@@ -72,6 +72,7 @@ Indice delle funzioni esistenti, con il modulo e il requisito del PRD ([prd.md](
 - Autenticazione Google OAuth2 (scambio di un access token Google) – `client.py`, `api/auth.py` – RF-002
 - Login Google dal browser con sessione nel portachiavi e rinnovo automatico, `auth status`, logout con revoca, id e secret dal JSON della console (spec 10) – `google_login.py`, `google_oauth.py`, `keychain.py`, `cli/auth.py` – RF-026
 - Server MCP locale su stdio (`pynteracta mcp serve`): 12 strumenti di lettura, scritture dei task con `--enable-task-writes`, stdout riservato al protocollo (spec 11) – `mcp_server/`, `cli/mcp.py` – RF-027, RNF-013
+- Server MCP di rete in sola lettura (`pynteracta mcp serve --transport http`): identità Google per persona tramite il proxy OAuth del server, archivio cifrato, TLS o reverse proxy, log senza dati personali; ponte locale `pynteracta mcp bridge` con i token nel portachiavi (spec 14) – `mcp_server/`, `cli/mcp.py` – RF-028, RF-029, RNF-014
 - Cache del token su file o in memoria, con scadenza, refresh e chiave per tenant – `auth.py` – RF-003
 - Identità corrente (`auth whoami`, `users me`, `users profile`) – `api/auth.py`, `api/users.py` – RF-004
 - Utenti: elenco con filtri e ordinamento, iterazione, form di modifica – `api/users.py`, `cli/users.py` – RF-005
@@ -109,3 +110,4 @@ Indice delle funzioni esistenti, con il modulo e il requisito del PRD ([prd.md](
 | 2026-11-28 | 11 | Copertura totale 96,51 % → 96,64 %, `api` 98,45 % → 98,87 %, `cli` 95,79 % → 95,87 %, `models/facade` 96,39 % → 96,44 %; nuovi `mcp_server` (96,94 %) e `_task_patch.py` (100 %); unit test 1869 → 2077, snapshot 106 → 108 |
 | 2026-11-28 | 12 | Copertura totale 96,64 % → 96,66 %, `cli` 95,87 % → 95,88 %, `auth.py` 94,04 % → 94,81 %, `google_login.py` 95,56 % → 95,58 %; unit test 2077 → 2088 |
 | 2026-11-28 | 13 | Copertura totale 96,66 % stabile (7995/8271 → 7996/8272 righe); unit test 2088 → 2090 |
+| 2026-12-01 | 14 | Copertura totale 96,66 % → 96,75 %, `cli` 95,88 % → 95,92 %, `auth.py` 94,81 % → 94,83 %, `keychain.py` 92,98 % → 96,49 %, `mcp_server` 96,94 % → 97,09 %; unit test 2090 → 2325, snapshot 108 → 109; file formattati 161 → 182, file di mypy 77 → 85 |

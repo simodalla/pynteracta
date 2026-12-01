@@ -2237,3 +2237,54 @@ Nessuna.
 ### Follow-up
 
 Nessuno.
+
+## M38 — Server MCP di rete in sola lettura, con il ponte locale — completata 2026-12-01
+
+Quattordicesima spec del metodo: [`specs/14-mcp-rete/`](specs/14-mcp-rete/) (`spec.md`, `plan.md`,
+`tasks.md`, `verifica.md`), branch `m38_mcp_rete`. Realizza le decisioni 1-5 dell'ADR 0003 per
+la parte in sola lettura, con l'ADR 0004 (trasporto di rete nell'extra `mcp`). Minor **0.18.0**.
+
+### Fatto
+
+- `pynteracta mcp serve --transport http` e `serve(transport="http")`: gli stessi 12 strumenti di
+  lettura in HTTP, impostazioni da opzioni, `PYNTERACTA_MCP_*` e `[mcp_server]`, segreti solo da
+  file `0o600`, rifiuti all'avvio con codice 2, TLS nel server o reverse proxy, `/health`, arresto
+  entro 5 secondi (14-T06, T08, T13, T14, T24, T28).
+- Identità per persona: proxy OAuth verso Google con il client "Web", registrazione solo su
+  loopback e consenso ricordato; sessioni per persona in memoria con lock, inattività e tetto;
+  limite di frequenza e coda per persona fuori dal pool di thread; verifica presso Google
+  ricordata 5 minuti e `503` quando Google non risponde, anche al rinnovo (14-T04, T08, T09, T11,
+  T23, T26, T27).
+- Stato del proxy in un archivio cifrato su file, con chiavi derivate dalla chiave del server;
+  log di accesso senza query con id opaco delle persone; log di terze parti redatti (14-T07, T10,
+  T12, T28).
+- Ponte `pynteracta mcp bridge [--logout]`: token nel portachiavi divisi in parti entro il limite
+  di Windows, un login con più ponti, token riletti e rinnovo sotto lock, errori leggibili
+  (14-T15…T18, T22, T25, T28).
+- Correzioni da revisioni del 2026-12-01: dieci risultati della revisione del codice (T25–T28);
+  esito sconosciuto per una risposta illeggibile a una scrittura MCP e messaggio di `auth logout`
+  con il portachiavi guasto, dalla revisione di sicurezza delle spec 11–13 (T29, T30).
+- Guide `mcp-network-server.md` e `mcp-bridge.md`, con la sezione sul rischio delle istruzioni
+  nascoste nei contenuti; `cli.md`, `configuration.md`, `authentication.md`, `index.md`,
+  `README.md` (14-T19); PRD con RF-028a…g, RF-029a/b, RNF-014a/b, `CLAUDE.md` (14-T21).
+- Prove sul campo su `custom-app-1` con Claude Code (Mac e Windows) e Claude Desktop con il ponte
+  (14-T20). 235 unit test nuovi (2090 → 2325); copertura totale 96,66 % → 96,75 %.
+
+### Decisioni oltre la spec
+
+- **Dalle prove sul campo**: voce del portachiavi divisa in parti (Gestione credenziali di
+  Windows accetta 1280 caratteri), verifica presso Google ricordata e `503` invece di `401`,
+  arresto entro 5 secondi (T22–T24, spec precisata).
+- **Dalla revisione del codice**: rilettura dei token e rinnovo sotto lock tra ponti vivi,
+  proxy dell'ambiente nella verifica, `503` al rinnovo, coda per persona, cinque correzioni
+  minori (T25–T28, spec precisata).
+- **T29 e T30 nella spec 14**: correggono comportamenti delle spec 11 e 10/13, messi qui per
+  scelta del maintainer invece che in spec bugfix separate.
+- Il ponte è necessario per Claude Desktop: il connettore personalizzato non raggiunge un nome
+  della rete interna (prova 4).
+
+### Follow-up
+
+- Provare sul campo T25–T30: il server e la postazione Windows hanno il codice di T24.
+- Claude Code rifà il login dopo qualunque rinnovo fallito, anche con `503`: il server non può
+  evitarlo. Un secondo tentativo del server verso Google resta escluso dalla spec.

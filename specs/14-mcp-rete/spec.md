@@ -1,6 +1,6 @@
 # 14 – Server MCP di rete in sola lettura, con il ponte locale
 
-Stato: approvata
+Stato: chiusa
 Branch: `m38_mcp_rete`
 Requisiti del PRD: RF-028, RF-029, RNF-013b, RNF-014; toccati RF-027 (due trasporti), RF-027b,
 RF-027d, RF-027e, RF-026g, RNF-001, RNF-004, RNF-012; §1, §2 (attori "Client MCP o agente LLM"
