@@ -334,6 +334,9 @@ Scritti e verdi prima delle modifiche, nel primo task.
 | 14-C41 | `serve()` senza argomenti nuovi: `run(transport="stdio")`. `mcp_server.bridge(url)` e `mcp_server.bridge_logout(url)` producono gli effetti di 14-C35 e 14-C39 | unitario |
 | 14-C42 | Con `FakeGoogle` e i suoi contatori: due chiamate con lo stesso token, una sola verifica; `time.time` del modulo della cache di fastmcp spostato di 301 s, nuova verifica; un token che scade prima dei 5 minuti si verifica di nuovo alla scadenza | unitario |
 | 14-C43 | `FakeGoogle` parametrizzato su timeout (`httpx2.ReadTimeout`), connessione chiusa (`httpx2.ConnectError`) e `tokeninfo` `503`: `POST /mcp` riceve `503` con `Retry-After`, nessuno strumento chiamato, token assente da corpo e log; `tokeninfo` `400` → `401`. Ponte in processo verso lo stesso server: errore leggibile, sonda del browser mai chiamata | unitario |
+| 14-C45 | Due proxy del ponte costruiti una volta e tenuti (due `OAuth`, come due processi) sullo stesso `MemoryKeychain`; `FakeGoogle` con token di 2 secondi; dopo la scadenza il primo chiama (rinnovo), poi il secondo: una sola apertura del browser, due rinnovi al più verso Google finto, tutte e due le chiamate riuscite | unitario |
+| 14-C46 | `HTTPS_PROXY` nell'ambiente, server costruito senza trasporto dei test: il trasporto che il client della verifica sceglie per `https://oauth2.googleapis.com/tokeninfo` non è quello diretto | unitario |
+| 14-C47 | `FakeGoogle` con il rinnovo che va in timeout, chiude la connessione o risponde `503`: `POST /token` → `503`, `Retry-After`, `temporarily_unavailable`, nessun token in corpo e log; tolto il guasto, lo stesso refresh token → `200`. Ponte in processo con token scaduti e rinnovo che fallisce: errore leggibile, sonda del browser ferma a una apertura, poi chiamata riuscita | unitario |
 | 14-C44 | `make_uvicorn_server()` con un'app ASGI di prova che risponde in streaming senza fine, su `127.0.0.1` porta 0 in un thread; una richiesta aperta; `server.should_exit = True` (lo stesso effetto del segnale); il thread termina entro 5 s più la tolleranza | unitario, uvicorn vero |
 
 Verifica manuale: le quattro prove della spec, con gli esiti in
@@ -379,6 +382,17 @@ Verifica manuale: le quattro prove della spec, con gli esiti in
   - il middleware esterno, lo stesso livello di quello di accesso, trasforma in `503` con
     `Retry-After: 30` e un corpo JSON fisso un `401` della richiesta annotata. Il `401` di
     fastmcp non cambia negli altri casi.
+  Esito della revisione del codice (2026-12-01, task T26): il trasporto esplicito toglieva i
+  proxy dell'ambiente e non vedeva un timeout nella lettura del corpo. Il client della verifica
+  diventa una sottoclasse di `httpx2.AsyncClient` che annota in `send()`, senza trasporto
+  esplicito in produzione. Al rinnovo, `exchange_refresh_token` del provider annota un errore
+  di rete o un `5xx` di Google e solleva un `TokenError`; il middleware esterno trasforma quel
+  `400` in `503` con `Retry-After` e l'errore `temporarily_unavailable`.
+- **Più ponti vivi e rotazione del refresh token** (revisione del codice, task T25): l'`OAuth`
+  di fastmcp carica i token una volta per processo. Decisione: una sottoclasse `BridgeOAuth`
+  che, quando il token in memoria manca o è scaduto, prende il lock del ponte (lo stesso
+  oggetto `FileLock` per URL nel processo, rientrante) e riparte dai token del portachiavi; un
+  `5xx` al rinnovo solleva un errore del ponte invece di cancellare i token.
 - **Arresto con stream aperti**: uvicorn senza `timeout_graceful_shutdown` aspetta la chiusura
   di ogni connessione, e i client MCP tengono aperto uno stream `GET /mcp` (sul campo: SIGKILL
   di systemd dopo 90 s). Decisione (task T24): `timeout_graceful_shutdown=5` in

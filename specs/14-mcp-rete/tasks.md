@@ -516,6 +516,53 @@ dei client e systemd ha ucciso il processo dopo 90 s.
   4. Controlli bloccanti. Commit: `fix(mcp): arresto del server di rete entro 5 secondi
      (14-T24)`.
 
+### [ ] T25 – Ponte: token riletti dal portachiavi e rinnovo sotto lock
+
+Aggiunto il 2026-12-01 dalla revisione del codice: il server ruota il refresh token e ogni ponte
+teneva i token in memoria, quindi con due ponti vivi il secondo riapriva il browser alla scadenza.
+
+- Criteri: 14-C45, 14-C47 (parte del ponte)
+- Dipende da: T16, T22
+- Test, in `test_mcp_bridge.py`:
+  - `FakeGoogle` con la durata dei token e il guasto del rinnovo configurabili;
+  - 14-C45: due proxy del ponte tenuti in vita sullo stesso portachiavi, token di 2 secondi; dopo
+    la scadenza chiamano uno dopo l'altro: una sola apertura del browser;
+  - 14-C47: token scaduti e rinnovo che fallisce sul server (`5xx`): errore leggibile, nessuna
+    nuova apertura del browser, token ancora nel portachiavi; tolto il guasto la chiamata riesce.
+- Passi:
+  1. Scrivere i test e vederli rossi.
+  2. `mcp_server/bridge_client.py`: un solo `FileLock` per URL nel processo; `BridgeOAuth` che
+     con il token mancante o scaduto prende il lock e riparte dai token del portachiavi, e che
+     a un `5xx` del rinnovo solleva un errore del ponte senza cancellare i token; messaggio in
+     `describe_failure`.
+  3. Guida del ponte (riga degli errori) e PRD (RF-029a, RF-029b).
+  4. Controlli bloccanti. Commit: `fix(mcp): il ponte rilegge i token e rinnova sotto lock
+     (14-T25)`.
+
+### [ ] T26 – Server: proxy dell'ambiente nella verifica e `503` al rinnovo
+
+Aggiunto il 2026-12-01 dalla revisione del codice: il trasporto esplicito di T23 ignorava
+`HTTPS_PROXY` e non vedeva un timeout nella lettura del corpo; un guasto di Google al rinnovo
+dava `500`.
+
+- Criteri: 14-C43 (timeout nella lettura), 14-C46, 14-C47 (parte del server)
+- Dipende da: T23
+- Test, in `test_mcp_http_auth.py`:
+  - 14-C46: con `HTTPS_PROXY` il client della verifica non usa il trasporto diretto;
+  - 14-C43: nuovo caso, timeout mentre si legge la risposta di `tokeninfo` → `503`;
+  - 14-C47: rinnovo con Google in timeout, connessione chiusa o `503` → `503`, `Retry-After`,
+    `temporarily_unavailable`, nessun token in corpo e log; poi lo stesso refresh token → `200`.
+- Passi:
+  1. Scrivere i test e vederli rossi.
+  2. `mcp_server/google_check.py`: client della verifica che annota in `send()`, al posto del
+     trasporto; seconda annotazione per il rinnovo; il middleware trasforma il `400` annotato
+     di `/token` in `503` con il corpo OAuth.
+  3. `mcp_server/http_server.py`: il provider usa il client nuovo senza trasporto esplicito e
+     in `exchange_refresh_token` annota errori di rete e `5xx` di Google.
+  4. Guida del server di rete e PRD (RF-028c).
+  5. Controlli bloccanti. Commit: `fix(mcp): proxy dell'ambiente nella verifica e 503 al rinnovo
+     (14-T26)`.
+
 ### [x] T20 – Prove sul campo (manuale)
 
 - Criteri: verifica manuale della spec (nessun criterio automatico)
@@ -609,5 +656,8 @@ dei client e systemd ha ucciso il processo dopo 90 s.
 | 14-C40 | T13 |
 | 14-C41 | T13, T16 |
 | 14-C42 | T23 |
-| 14-C43 | T23 |
+| 14-C43 | T23, T26 |
 | 14-C44 | T24 |
+| 14-C45 | T25 |
+| 14-C46 | T26 |
+| 14-C47 | T25, T26 |

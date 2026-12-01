@@ -16,6 +16,9 @@ riduzione dei risultati, traduzione degli errori, controlli sugli input
 Precisata il 2026-12-01 dopo le prove sul campo (task T23 e T24): verifica presso Google
 ricordata per 5 minuti, `503` quando Google non risponde, arresto entro 5 secondi (14-C42,
 14-C43, 14-C44)
+Precisata il 2026-12-01 dopo la revisione del codice (task T25 e T26): due ponti vivi e
+rinnovo dei token, proxy dell'ambiente nella verifica, Google che non risponde al rinnovo
+(14-C45, 14-C46, 14-C47)
 
 ## Scopo
 
@@ -143,7 +146,14 @@ aperte, comprese quelle di streaming che i client MCP tengono aperte a lungo, e 
 - Se durante una verifica Google non risponde in tempo, non è raggiungibile o risponde con un
   errore del server (`5xx`), la richiesta riceve `503` con `Retry-After`, non `401`: il token
   non è stato rifiutato e il client non deve rifare il login. Il server non ritenta. Un token
-  che Google rifiuta resta `401` (14-C16, 14-C20).
+  che Google rifiuta resta `401` (14-C16, 14-C20). Vale anche per un timeout durante la lettura
+  della risposta di Google.
+- La verifica presso Google rispetta i proxy HTTP dati dall'ambiente del servizio
+  (`HTTPS_PROXY`), come lo scambio del codice e il rinnovo.
+- Se Google non risponde quando un client rinnova i propri token (`POST /token`), la risposta è
+  `503` con `Retry-After` e l'errore `temporarily_unavailable`, e il refresh token del client
+  resta valido per un nuovo tentativo. Il ponte lo rispetta; un client che a un rinnovo fallito
+  rifà comunque il login (Claude Code) non si può correggere dal server.
 
 ### Strumenti in rete
 
@@ -199,6 +209,13 @@ aperte, comprese quelle di streaming che i client MCP tengono aperte a lungo, e 
   (per esempio dopo un cambio della chiave del server) apre di nuovo il browser.
 - Due ponti della stessa persona verso lo stesso server avviati insieme fanno un solo login: il
   secondo aspetta che il primo abbia finito e usa i token salvati.
+- Il server ruota il refresh token a ogni rinnovo, e Claude Desktop tiene vivi più ponti: quando
+  il proprio token è scaduto, un ponte rilegge i token dal portachiavi prima di rinnovare, e
+  rinnova uno alla volta con gli altri ponti. Così usa i token rinnovati da un altro ponte e non
+  apre il browser.
+- Se al rinnovo il server risponde con un errore `5xx` (per esempio perché Google non gli
+  risponde), il ponte tiene i token, non apre il browser e restituisce un errore leggibile che
+  dice di riprovare.
 - Portachiavi non disponibile, o con un backend che conserva in chiaro su file: il ponte esce
   con codice `2` e lo dice sullo standard error, prima di parlare il protocollo; non scrive
   token su file.
@@ -282,8 +299,11 @@ aperte, comprese quelle di streaming che i client MCP tengono aperte a lungo, e 
 | 14-C40 | Né il server su stdio né quello di rete invocano il browser in alcun percorso coperto dai test (login, errori di autenticazione, rinnovo): la funzione che apre il browser, sostituita da una sonda, non è mai chiamata. | RNF-013b |
 | 14-C41 | `pynteracta.mcp_server.serve()` chiamata senza argomenti nuovi si comporta come nella spec 11 (stdio); le funzioni pubbliche del ponte e del suo logout hanno gli stessi effetti dei comandi in 14-C35 e 14-C39. | RF-027e, RF-029 |
 | 14-C42 | Dopo una verifica riuscita, altre richieste MCP con lo stesso token Google entro 5 minuti non chiamano né `tokeninfo` né `userinfo` di Google simulato; passati 5 minuti (orologio simulato), o alla scadenza del token se viene prima, la richiesta successiva verifica di nuovo. | RF-028 |
-| 14-C43 | Con Google simulato che alla verifica va in timeout, chiude la connessione o risponde `503`, una richiesta MCP con un token mai verificato riceve `503` con l'header `Retry-After`, non `401`; nessuno strumento viene eseguito, il corpo e i log non contengono il token. Con `tokeninfo` che risponde `400` la stessa richiesta riceve `401`. Il ponte che riceve `503` restituisce al client un errore leggibile e non invoca il browser. | RF-028, RF-029, RNF-014 |
+| 14-C43 | Con Google simulato che alla verifica va in timeout (anche durante la lettura della risposta), chiude la connessione o risponde `503`, una richiesta MCP con un token mai verificato riceve `503` con l'header `Retry-After`, non `401`; nessuno strumento viene eseguito, il corpo e i log non contengono il token. Con `tokeninfo` che risponde `400` la stessa richiesta riceve `401`. Il ponte che riceve `503` restituisce al client un errore leggibile e non invoca il browser. | RF-028, RF-029, RNF-014 |
 | 14-C44 | Con uvicorn vero su `127.0.0.1` e una richiesta di streaming aperta che non finisce mai, al segnale di arresto il server termina entro 5 secondi, più un margine di tolleranza del test. | RF-028 |
+| 14-C45 | Con due ponti vivi verso lo stesso URL e gli stessi token salvati, dopo la scadenza dell'access token il primo ponte rinnova e il secondo, alla sua chiamata successiva, usa i token salvati dal primo: il browser non viene invocato una seconda volta e tutte e due le chiamate riescono. | RF-029 |
+| 14-C46 | Con `HTTPS_PROXY` nell'ambiente, il client HTTP con cui il server verifica i token presso Google instrada le richieste verso `oauth2.googleapis.com` attraverso quel proxy. | RF-028 |
+| 14-C47 | Con Google simulato che al rinnovo va in timeout, chiude la connessione o risponde `503`, `POST /token` con il grant `refresh_token` riceve `503` con `Retry-After` e l'errore `temporarily_unavailable`, senza token nel corpo né nei log; tornato Google, lo stesso refresh token ottiene `200`. Il ponte che al rinnovo riceve un `5xx` non invoca il browser, conserva i token e restituisce un errore leggibile; tornato Google, la chiamata successiva riesce senza browser. | RF-028, RF-029 |
 
 ## Casi limite
 
@@ -305,6 +325,11 @@ aperte, comprese quelle di streaming che i client MCP tengono aperte a lungo, e 
   di fastmcp facevano riaprire il browser.
 - Riavvio o aggiornamento del servizio con client collegati → il server si ferma entro 5 secondi
   invece di aspettare la chiusura degli stream (14-C44).
+- Più ponti vivi della stessa persona (Claude Desktop ne avvia due o tre) alla scadenza del
+  token → uno rinnova, gli altri rileggono i token dal portachiavi; nessun nuovo login (14-C45).
+- Server dietro un proxy HTTP in uscita → la verifica presso Google passa dal proxy (14-C46).
+- Google che non risponde al rinnovo → `503`, refresh token ancora valido; il ponte riprova alla
+  chiamata successiva senza browser (14-C47).
 - Stessa persona da due client (Claude Code e ponte) → la stessa sessione per `sub`, chiamate una
   alla volta (14-C18).
 - Tetto delle sessioni raggiunto mentre una chiamata è in corso → la sessione in uso non è chiusa
@@ -365,7 +390,8 @@ ombrello decisi da ADR 0003.
   Code; pagina di consenso alla prima autorizzazione di ogni client, poi ricordata; nessun
   filtro d'accesso oltre all'app "Internal". La verifica del token presso Google è ricordata
   per al più 5 minuti, mai oltre la scadenza del token; se Google non risponde alla verifica la
-  richiesta riceve `503` con `Retry-After`, non `401`.
+  richiesta riceve `503` con `Retry-After`, non `401`; lo stesso al rinnovo (`POST /token`), con
+  l'errore `temporarily_unavailable`. La verifica rispetta i proxy dell'ambiente.
 - RF-028d. Sessioni per persona in memoria (client Interacta e cache del token), chiamate una
   alla volta per persona e in parallelo tra persone fuori dal ciclo degli eventi; chiusura per
   inattività (predefinito 1 h) e oltre un tetto (predefinito 200, la meno recente).
@@ -378,8 +404,8 @@ ombrello decisi da ADR 0003.
 - RF-029a. Ponte: `pynteracta mcp bridge --url URL [--login-timeout]`, token nel portachiavi in
   voci legate all'URL del server, divise in parti di al più 1000 caratteri con un indice (entro
   il limite di Gestione credenziali di Windows), un solo login per più ponti avviati insieme,
-  nuovo login nel browser se il rinnovo è rifiutato; `--logout` elimina indice e parti senza
-  rete.
+  token riletti dal portachiavi e rinnovo uno alla volta tra i ponti vivi, nuovo login nel
+  browser se il rinnovo è rifiutato; `--logout` elimina indice e parti senza rete.
 - RF-029b. Errori del ponte: portachiavi assente o in chiaro → codice `2` prima del protocollo;
   server irraggiungibile, login annullato o scaduto → errore leggibile dal client, nessun token
   salvato.
@@ -445,6 +471,8 @@ Precisazioni di requisiti esistenti, con il task di chiusura:
 | Verifiche sul campo bloccanti: rinnovo dopo un'ora, due persone, nome DNS interno con certificato; informativa: connettore `https` diretto di Desktop | Tutte bloccanti; solo le prime due | Le prime tre dicono se il server funziona nel suo ambiente vero; la quarta decide solo cosa dice la guida |
 | Verifica presso Google ricordata 5 minuti per token, mai oltre la scadenza (2026-12-01) | Nessuna cache, come nella prima versione; durata configurabile | Sul campo ogni richiesta passava da Google (250–400 ms) e un timeout raro faceva rifare il login. 5 minuti tolgono quasi tutte le verifiche e lasciano breve la finestra di un accesso revocato; un'impostazione in più non serve finché nessuno la chiede |
 | Google irraggiungibile alla verifica → `503` con `Retry-After` (2026-12-01) | `401`, come fa fastmcp; ritentare la verifica | Un `401` dice al client che il token non vale e lo porta a rifare il login nel browser; un `503` dice di riprovare. Ritentare allungherebbe ogni attesa oltre i 10 s del timeout |
+| Il ponte rilegge i token dal portachiavi e rinnova sotto il lock del ponte (2026-12-01) | Token solo in memoria per processo, come fa l'SDK; un solo ponte per postazione | Il server ruota il refresh token (uso singolo): con due ponti vivi il secondo rinnoverebbe con un token già consumato e riaprirebbe il browser ogni ora. Quanti ponti avviare lo decide Claude Desktop |
+| Google che non risponde al rinnovo → `503` `temporarily_unavailable`, senza ritentare (2026-12-01) | `500`, com'era; un nuovo tentativo del server verso Google | Il `503` dice al client di riprovare e non consuma il refresh token; il ponte, che è nostro, lo rispetta. Un nuovo tentativo del server resta escluso come per la verifica |
 | Arresto entro 5 secondi (2026-12-01) | Attesa senza limite, come uvicorn; `TimeoutStopSec` nell'unità systemd | Sul campo lo stop aspettava gli stream dei client e systemd uccideva il processo dopo 90 s. Il limite sta nel server, così vale anche fuori da systemd |
 
 ## Verifica manuale
