@@ -57,7 +57,12 @@ internal DNS to the server's address, and a certificate for that name.
 
 TLS can be terminated:
 
-- **by the server itself**, with `--tls-cert-file` and `--tls-key-file`; or
+- **by the server itself**, with `--tls-cert-file` (the full chain: certificate and
+  intermediates) and `--tls-key-file`. Clients then connect to the server directly, so it must
+  listen on the network interface (`--host 0.0.0.0`, or the internal address) instead of the
+  default `127.0.0.1`. An unprivileged user cannot listen on port `443`: either use another
+  port (for example `--port 8443`, and put it in the public URL and in the redirect URI) or
+  grant the capability in the service unit (`AmbientCapabilities=CAP_NET_BIND_SERVICE`); or
 - **by a reverse proxy** in front of it (nginx, Caddy, Traefik…), with the server listening in
   plain HTTP on `127.0.0.1`. The proxy must forward the original `Host` header: the server
   accepts only requests for the host of its public URL.
