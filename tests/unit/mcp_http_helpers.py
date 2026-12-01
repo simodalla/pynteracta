@@ -64,6 +64,17 @@ PERSON_B = Person("B", "sub-finto-B", "anna.bianchi@example.org", "Anna Bianchi"
 PEOPLE = (PERSON_A, PERSON_B)
 
 
+class _StalledBody(httpx2.AsyncByteStream):
+    """Il corpo di una risposta che va in timeout mentre lo si legge."""
+
+    def __init__(self, request: httpx2.Request) -> None:
+        self._request = request
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        raise httpx2.ReadTimeout("timeout simulato nella lettura", request=self._request)
+        yield b""  # pragma: no cover
+
+
 @dataclass
 class FakeGoogle:
     """Google finto: token endpoint, ``tokeninfo`` e ``userinfo`` per le persone simulate.
@@ -72,7 +83,10 @@ class FakeGoogle:
     che ``tokeninfo`` rifiuta; ``refresh_rejected`` le persone il cui rinnovo è rifiutato.
     ``verify_failure`` simula un guasto di ``tokeninfo``: ``"timeout"``, ``"connect"``,
     ``"503"`` (Google non disponibile) o ``"400"`` (token rifiutato). ``tokeninfo_expires_in``
-    è la durata residua che ``tokeninfo`` dichiara.
+    è la durata residua che ``tokeninfo`` dichiara. ``token_expires_in`` è la durata dei token
+    emessi dal token endpoint. ``refresh_failure`` simula un guasto del rinnovo: ``"timeout"``,
+    ``"connect"`` o ``"503"``. ``verify_failure="body_timeout"`` va in timeout mentre il server
+    legge la risposta di ``tokeninfo``.
     """
 
     audience: str = WEB_CLIENT_ID
@@ -82,6 +96,8 @@ class FakeGoogle:
     generation: dict[str, int] = field(default_factory=dict)
     verify_failure: str | None = None
     tokeninfo_expires_in: int = 3600
+    token_expires_in: int = 3600
+    refresh_failure: str | None = None
 
     def transport(self) -> httpx2.MockTransport:
         """Il trasporto da dare al provider."""
@@ -96,7 +112,7 @@ class FakeGoogle:
             200,
             json={
                 "access_token": person.access_token(self.generation[person.key]),
-                "expires_in": 3600,
+                "expires_in": self.token_expires_in,
                 "refresh_token": person.refresh_token,
                 "scope": " ".join(SCOPES),
                 "token_type": "Bearer",
@@ -109,6 +125,9 @@ class FakeGoogle:
         if form.get("grant_type") == "authorization_code":
             person = self._by(lambda p: p.code == form.get("code"))
         else:
+            failure = self._failure(self.refresh_failure, request)
+            if failure is not None:
+                return failure
             person = self._by(lambda p: p.refresh_token == form.get("refresh_token"))
             if person is not None and person.key in self.refresh_rejected:
                 person = None
@@ -122,14 +141,23 @@ class FakeGoogle:
             return None
         return self._by(lambda p: token.startswith(f"ya29.finto-{p.key}-"))
 
-    def _verify_failure(self, request: httpx2.Request) -> httpx2.Response | None:
-        if self.verify_failure == "timeout":
+    def _failure(self, kind: str | None, request: httpx2.Request) -> httpx2.Response | None:
+        if kind == "timeout":
             raise httpx2.ReadTimeout("timeout simulato", request=request)
-        if self.verify_failure == "connect":
+        if kind == "connect":
             raise httpx2.ConnectError("connessione chiusa simulata", request=request)
-        if self.verify_failure in {"503", "400"}:
-            return httpx2.Response(int(self.verify_failure), json={"error": "simulato"})
+        if kind == "body_timeout":
+            return httpx2.Response(200, stream=_StalledBody(request))
+        if kind in {"503", "400"}:
+            return httpx2.Response(int(kind), json={"error": "simulato"})
         return None
+
+    def _verify_failure(self, request: httpx2.Request) -> httpx2.Response | None:
+        return self._failure(self.verify_failure, request)
+
+    def refreshes(self) -> int:
+        """Quante richieste sono arrivate al token endpoint (codice e rinnovi)."""
+        return sum(call.endswith("/token") for call in self.calls)
 
     def _tokeninfo(self, person: Person | None) -> httpx2.Response:
         if person is None:

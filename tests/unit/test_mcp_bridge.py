@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import multiprocessing
 import socket
@@ -348,6 +349,85 @@ class TestWindowsLimit:
         assert all(log["log_level"] == "warning" for log in warnings)
         assert "eyJ" not in repr(warnings)
         assert "client_id" not in repr(warnings)
+
+
+def _live_bridge(kc: MemoryKeychain, url: str, app: Any) -> Any:
+    """Un ponte che resta in vita tra le chiamate: il suo ``OAuth`` tiene i token in memoria,
+    come un processo del ponte avviato da Claude Desktop."""
+    store = KeychainTokenStore(kc, bridge_entry(url))
+    return build_bridge_proxy(
+        url, store, login_timeout=20, httpx_client_factory=asgi_client_factory(app)
+    )
+
+
+async def _call(proxy: Any) -> Any:
+    async with Client(proxy, mode="legacy") as client:
+        return await client.call_tool("get_current_identity", {})
+
+
+# Durata dei token nei test dei ponti vivi, e attesa perché scadano.
+_SHORT_LIFE = 3
+_UNTIL_EXPIRED = _SHORT_LIFE + 0.3
+
+
+@pytest.mark.usefixtures("isolated_cache")
+class TestLiveBridges:
+    """Più ponti vivi e rinnovo dei token (task 14-T25)."""
+
+    # criterio: 14-C45
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_second_live_bridge_uses_the_tokens_renewed_by_the_first(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        FakeInteracta().install()
+        kc = MemoryKeychain()
+        google = FakeGoogle(token_expires_in=_SHORT_LIFE)
+        net = network_server(tmp_path, google=google)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            browser = HeadlessBrowser(http, PERSON_A)
+            monkeypatch.setattr(webbrowser, "open", browser)
+            first = _live_bridge(kc, RESOURCE, net.app)
+            second = _live_bridge(kc, RESOURCE, net.app)
+            await _call(first)
+            await _call(second)
+            assert len(browser.opened) == 1
+            await asyncio.sleep(_UNTIL_EXPIRED)
+            before = google.refreshes()
+            # Il primo rinnova: il server consuma il refresh token che anche il secondo ha
+            # in memoria.
+            one = await _call(first)
+            two = await _call(second)
+        assert google.refreshes() > before
+        assert len(browser.opened) == 1
+        assert one.structured_content["user"]["id"] == USER_IDS["A"]
+        assert two.structured_content["user"]["id"] == USER_IDS["A"]
+
+    # criterio: 14-C47
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_failed_renewal_on_the_server_keeps_the_tokens_and_the_browser_closed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        FakeInteracta().install()
+        kc = MemoryKeychain()
+        google = FakeGoogle(token_expires_in=_SHORT_LIFE)
+        net = network_server(tmp_path, google=google)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            browser = HeadlessBrowser(http, PERSON_A)
+            monkeypatch.setattr(webbrowser, "open", browser)
+            bridge = _live_bridge(kc, RESOURCE, net.app)
+            await _call(bridge)
+            await asyncio.sleep(_UNTIL_EXPIRED)
+            google.refresh_failure = "timeout"
+            with pytest.raises(MCPError, match="cannot renew the sign-in"):
+                await _call(bridge)
+            assert len(browser.opened) == 1
+            assert "mcp-oauth-token" in _collections(kc, RESOURCE)
+            google.refresh_failure = None
+            result = await _call(bridge)
+        assert len(browser.opened) == 1
+        assert result.structured_content["user"]["id"] == USER_IDS["A"]
 
 
 class TestGoogleUnavailable:

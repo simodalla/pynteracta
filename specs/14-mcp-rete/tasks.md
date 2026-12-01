@@ -516,7 +516,7 @@ dei client e systemd ha ucciso il processo dopo 90 s.
   4. Controlli bloccanti. Commit: `fix(mcp): arresto del server di rete entro 5 secondi
      (14-T24)`.
 
-### [ ] T25 – Ponte: token riletti dal portachiavi e rinnovo sotto lock
+### [x] T25 – Ponte: token riletti dal portachiavi e rinnovo sotto lock
 
 Aggiunto il 2026-12-01 dalla revisione del codice: il server ruota il refresh token e ogni ponte
 teneva i token in memoria, quindi con due ponti vivi il secondo riapriva il browser alla scadenza.

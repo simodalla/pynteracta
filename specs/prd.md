@@ -459,12 +459,16 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
   - RF-029a. `pynteracta mcp bridge --url URL [--login-timeout]`: token nel portachiavi in voci
     legate all'URL del server, divise in parti di al più 1000 caratteri con un indice (entro il
     limite di 2560 byte per voce di Gestione credenziali di Windows); un solo login per più
-    ponti avviati insieme (lock su file per URL); nuovo login nel browser se il rinnovo è
-    rifiutato; `--logout` elimina indice e parti senza rete. *(Spec 14, 2026-12-01.)*
+    ponti avviati insieme (lock su file per URL); con più ponti vivi, alla scadenza un ponte
+    rilegge i token dal portachiavi e rinnova uno alla volta con gli altri, perché il server
+    ruota il refresh token a ogni rinnovo; nuovo login nel browser se il rinnovo è rifiutato;
+    `--logout` elimina indice e parti senza rete. *(Spec 14, 2026-12-01.)*
   - RF-029b. Errori del ponte: portachiavi assente o in chiaro → codice `2` prima del
     protocollo; server irraggiungibile, login annullato o scaduto, server che non può verificare
-    il login presso Google → errore leggibile dal client; una scrittura rifiutata dal
-    portachiavi → avviso sullo standard error, token solo in memoria. *(Spec 14, 2026-12-01.)*
+    il login presso Google → errore leggibile dal client; rinnovo a cui il server risponde
+    `5xx` → errore leggibile che dice di riprovare, token conservati, nessun browser; una
+    scrittura rifiutata dal portachiavi → avviso sullo standard error, token solo in memoria.
+    *(Spec 14, 2026-12-01.)*
 - RF-030. Ricerca di utenti e gruppi via MCP: strumenti di ricerca con una query minima,
   pagina piccola e pochi campi (id, nome, email), senza iterazione automatica, su stdio e in
   rete; mai elenchi completi. I gruppi e i loro membri entrano solo se la prova sul tenant con

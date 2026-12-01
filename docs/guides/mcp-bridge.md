@@ -58,7 +58,9 @@ restarts of Claude Desktop do not ask you to sign in again, and expired tokens a
 refused (for example after the server's key was changed), the bridge opens the browser again.
 
 Claude Desktop may start the bridge twice at the same time: the second one waits for the first
-to finish signing in and uses its tokens, so you sign in once.
+to finish signing in and uses its tokens, so you sign in once. Several bridges can stay alive
+together: when the tokens expire, one bridge renews them and the others pick up the renewed
+tokens from the keychain, without the browser.
 
 ### Sign out of the bridge
 
@@ -85,6 +87,7 @@ Google account.
 | Sign-in … did not complete within … seconds | The browser sign-in took too long | Retry and complete the sign-in |
 | `[authentication]` … Sign in again from your MCP client | Your Google session expired or was revoked, or your account is not linked to an Interacta user | Reconnect the server in the client (or restart the bridge) |
 | `[rate_limited]` | Too many calls in a minute | Wait a minute |
+| The server … cannot renew the sign-in right now | The server could not renew your sign-in (for example Google did not answer it); your tokens are kept | Retry in a moment; no need to sign in again |
 | The server … cannot verify the sign-in with Google right now | Google did not answer the server in time | Retry in a moment; no need to sign in again |
 
 ## Your data

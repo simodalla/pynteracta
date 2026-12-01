@@ -7,7 +7,10 @@ account Google); i token che il server gli emette, con la registrazione del clie
 portachiavi di sistema in voci legate all'URL del server, mai su file (RNF-012).
 
 Due ponti avviati insieme verso lo stesso server fanno un solo login: il collegamento al server
-avviene tenendo un lock su file per URL, così il secondo trova i token del primo.
+avviene tenendo un lock su file per URL, così il secondo trova i token del primo. Il server
+ruota il refresh token a ogni rinnovo: un ponte con il token scaduto rilegge i token dal
+portachiavi e rinnova tenendo lo stesso lock, così più ponti vivi non si consumano il refresh
+token a vicenda.
 
 Questo modulo importa fastmcp: va importato solo da :mod:`pynteracta.mcp_server`, dopo che le
 impostazioni di fastmcp sono state forzate.
@@ -17,6 +20,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
@@ -49,6 +55,17 @@ SCOPES = ["openid", "email"]
 CLIENT_NAME = "pynteracta MCP bridge"
 DEFAULT_LOGIN_TIMEOUT = 300.0
 _ENTRY_PREFIX = "mcp-bridge:"
+
+
+RENEW_UNAVAILABLE_MESSAGE = (
+    "cannot renew the sign-in right now. Retry in a moment; there is no need to sign in again."
+)
+_LOCK_BUSY = "Another MCP bridge is still signing in to this server: try again later."
+_SERVER_ERROR = 500
+
+
+class RefreshUnavailableError(Exception):
+    """Il server non ha potuto rinnovare i token (``5xx``): non sono stati rifiutati."""
 
 
 class FailureLog:
@@ -96,6 +113,8 @@ def describe_failure(exc: BaseException, url: str, login_timeout: float) -> str:
     if GOOGLE_UNAVAILABLE_MESSAGE.lower() in text:
         # Il server non ha potuto verificare il token presso Google (503): niente login.
         return f"The Interacta MCP server at {server} {GOOGLE_UNAVAILABLE_MESSAGE}"
+    if _contains(exc, RefreshUnavailableError):
+        return f"The Interacta MCP server at {server} {RENEW_UNAVAILABLE_MESSAGE}"
     if "oauth callback timed out" in text:
         return (
             f"Sign-in to the Interacta MCP server did not complete within {login_timeout:g} "
@@ -334,6 +353,80 @@ def logout_bridge(url: str) -> bool:
     return delete_bridge_data(open_bridge_keychain(), bridge_entry(url))
 
 
+_LOCKS: dict[Path, FileLock] = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+def bridge_lock(url: str) -> FileLock:
+    """Il lock del ponte per quell'URL: lo stesso oggetto in tutto il processo.
+
+    ``FileLock`` è rientrante solo sullo stesso oggetto: il collegamento e il flusso OAuth che
+    vi gira dentro lo prendono tutti e due, e con oggetti distinti il secondo aspetterebbe il
+    primo per sempre. Tra processi diversi esclude davvero.
+    """
+    path = lock_path(url)
+    with _LOCKS_GUARD:
+        lock = _LOCKS.get(path)
+        if lock is None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            lock = _LOCKS[path] = FileLock(path, thread_local=False)
+        return lock
+
+
+async def _acquire(lock: FileLock, timeout: float) -> None:
+    try:
+        await anyio.to_thread.run_sync(lambda: lock.acquire(timeout=timeout))
+    except Timeout:
+        raise ConnectionError(_LOCK_BUSY) from None
+
+
+class BridgeOAuth(OAuth):
+    """Il client OAuth del ponte, per più ponti vivi verso lo stesso server (RF-029a).
+
+    L'``OAuth`` di fastmcp carica i token dal portachiavi una volta per processo. Il server
+    però ruota il refresh token a ogni rinnovo (uso singolo): con due ponti vivi il secondo
+    rinnoverebbe con un token già consumato e rifarebbe il login nel browser. Qui, quando il
+    token in memoria manca o è scaduto, il flusso prende il lock del ponte e riparte dai token
+    del portachiavi: se un altro ponte ha già rinnovato usa i suoi, altrimenti rinnova lui.
+
+    Un ``5xx`` al rinnovo non è un rifiuto (per esempio Google non risponde al server): i token
+    restano e l'errore dice di riprovare, senza aprire il browser.
+    """
+
+    def __init__(self, *, bridge_url: str, lock_timeout: float, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._bridge_url = bridge_url
+        self._lock_timeout = lock_timeout
+
+    async def async_auth_flow(
+        self, request: httpx2.Request
+    ) -> AsyncGenerator[httpx2.Request, httpx2.Response]:
+        lock: FileLock | None = None
+        if self._bound and not (self._initialized and self.context.is_token_valid()):
+            lock = bridge_lock(self._bridge_url)
+            await _acquire(lock, self._lock_timeout)
+            # Un altro ponte può avere rinnovato o fatto il login: si rilegge il portachiavi.
+            self._initialized = False
+        try:
+            async with aclosing(super().async_auth_flow(request)) as flow:
+                response: httpx2.Response | None = None
+                while True:
+                    try:
+                        # Come fa fastmcp: la prima volta ``None``, poi la risposta.
+                        next_request = await flow.asend(response)  # type: ignore[arg-type]
+                    except StopAsyncIteration:
+                        break
+                    response = yield next_request
+        finally:
+            if lock is not None:
+                lock.release()
+
+    async def _handle_refresh_response(self, response: httpx2.Response) -> bool:
+        if response.status_code >= _SERVER_ERROR:
+            raise RefreshUnavailableError(RENEW_UNAVAILABLE_MESSAGE)
+        return await super()._handle_refresh_response(response)
+
+
 class LockedClient(Client[Any]):
     """Il client verso il server di rete che si collega tenendo il lock del ponte per l'URL.
 
@@ -357,14 +450,8 @@ class LockedClient(Client[Any]):
         self._failures = failures
 
     async def __aenter__(self) -> LockedClient:
-        path = lock_path(self._bridge_url)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        lock = FileLock(path, thread_local=False)
-        try:
-            await anyio.to_thread.run_sync(lambda: lock.acquire(timeout=self._login_timeout))
-        except Timeout:
-            msg = "Another MCP bridge is still signing in to this server: try again later."
-            raise ConnectionError(msg) from None
+        lock = bridge_lock(self._bridge_url)
+        await _acquire(lock, self._login_timeout)
         try:
             try:
                 await super().__aenter__()  # type: ignore[no-untyped-call]
@@ -403,7 +490,9 @@ def build_bridge_proxy(
 
     ``httpx_client_factory`` è interno: nei test porta le richieste al server in processo.
     """
-    oauth = OAuth(
+    oauth = BridgeOAuth(
+        bridge_url=url,
+        lock_timeout=login_timeout,
         scopes=SCOPES,
         client_name=CLIENT_NAME,
         token_storage=store,
