@@ -26,10 +26,10 @@ flag esplicito (RF-027); lo stesso ADR porta nella libreria il login Google dal 
 rinnovo automatico della sessione (RF-026). Il login Google è realizzato dalla
 [spec 10](10-google-login/spec.md); il server MCP dalla [spec 11](11-mcp-server/spec.md).
 Con [ADR 0003](adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md) il server MCP
-avrà anche un trasporto di rete (HTTP) con identità Google per persona, per i colleghi
-dell'ente, un ponte locale per i client che avviano solo processi, la ricerca di utenti e
-gruppi e le scritture su commenti, post e workflow accese a gruppi (RF-028…RF-031, decisi e
-da realizzare).
+ha anche un trasporto di rete (HTTP), in sola lettura, con identità Google per persona, per i
+colleghi dell'ente, e un ponte locale per i client che avviano solo processi (RF-028, RF-029,
+realizzati dalla [spec 14](14-mcp-rete/spec.md)); la ricerca di utenti e gruppi e le scritture
+su commenti, post e workflow accese a gruppi sono decise e da realizzare (RF-030, RF-031).
 La superficie è sincrona. Fino alla versione 0.9.4 era di sola lettura; con
 [ADR 0001](adr/0001-apertura-della-superficie-di-scrittura.md) le scritture (post, post evento e
 commenti, task, anagrafiche admin, upload di allegati) sono entrate nell'ambito e le spec dalla 02
@@ -48,8 +48,8 @@ spec 10).
 | Operatore | usa la CLI `pynteracta` | configura profili, si autentica, interroga ed esporta dati di lettura |
 | Service account Interacta | identità tecnica del tenant | firma l'asserzione JWT (RS512) con cui la libreria ottiene l'access token; vede ciò che il tenant gli concede |
 | Utente Google | identità personale già collegata a un utente Interacta | fornisce un access token Google, oppure (ADR 0002, RF-026) fa il login Google dal browser una volta e la libreria ne conserva e rinnova la sessione; in entrambi i casi la libreria scambia il token Google con un access token Interacta |
-| Client MCP o agente LLM | agisce per conto della persona che lo avvia, con l'identità del profilo | chiama gli strumenti del server MCP locale (ADR 0002, RF-027): letture curate e, solo con `--enable-task-writes`, scrittura dei task; mai l'area admin. Con ADR 0003 (da realizzare) raggiunge anche il server di rete, direttamente o con il ponte locale, e lì agisce con l'identità Google della persona che ha fatto il login (RF-028, RF-029) |
-| Gestore del server MCP di rete | chi installa e avvia il server nella rete interna dell'ente (ADR 0003, RF-028, da realizzare) | fornisce il client OAuth "Web" e i segreti del servizio, decide quali gruppi di scrittura accendere e su quali community; non agisce su Interacta per conto delle persone |
+| Client MCP o agente LLM | agisce per conto della persona che lo avvia, con l'identità del profilo | chiama gli strumenti del server MCP locale (ADR 0002, RF-027): letture curate e, solo con `--enable-task-writes`, scrittura dei task; mai l'area admin. Con ADR 0003 raggiunge anche il server di rete, direttamente (Claude Code) o con il ponte locale (Claude Desktop), e lì agisce con l'identità Google della persona che ha fatto il login (RF-028, RF-029, spec 14) |
+| Gestore del server MCP di rete | chi installa e avvia il server nella rete interna dell'ente (ADR 0003, RF-028, spec 14) | fornisce il client OAuth "Web" e i segreti del servizio (in file riservati) e tiene la cartella dello stato; con RF-031 (da realizzare) deciderà quali gruppi di scrittura accendere e su quali community; non agisce su Interacta per conto delle persone |
 | Tenant Interacta | sistema esterno | espone l'API `external_v2`; decide visibilità e permessi, che la libreria non aggira |
 
 ## 3. Requisiti funzionali
@@ -345,7 +345,9 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     (`pynteracta.google_login`). *(Spec 10, 2026-11-21.)*
   - RF-026g. Extra `pynteracta[google]` (porta `keyring`); senza, il login integrato fallisce
     nominando l'extra. Anche l'extra `pynteracta[mcp]` porta `keyring`. *(Spec 10,
-    2026-11-21; precisato dalla spec 11, 2026-11-28.)*
+    2026-11-21; precisato dalla spec 11, 2026-11-28.)* L'extra `pynteracta[mcp]` porta anche
+    il trasporto di rete (RF-028) e il ponte (RF-029): nessun extra distinto, con `filelock`
+    per il lock tra i ponti. *(ADR 0004, 2026-11-29; realizzato dalla spec 14, 2026-12-01.)*
 - RF-027. Server MCP locale: `pynteracta mcp serve` avvia un server MCP sul solo trasporto
   stdio, distribuito come extra opzionale (`pynteracta[mcp]`). Agisce con l'identità del
   profilo: quella prevista è Google OAuth2 personale; un profilo con service account è
@@ -364,8 +366,9 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
   apre mai il browser: se la sessione Google manca o è revocata, gli strumenti rispondono con
   un errore che indica di rieseguire il login. *(ADR 0002, 2026-11-20; realizzato dalla
   spec 11, 2026-11-28.)* I limiti su trasporto, utenti e gruppi e scritture descrivono il
-  server realizzato dalla spec 11: ADR 0003 li supera con RF-028…RF-031, da realizzare.
-  *(Precisato da ADR 0003, 2026-11-29.)*
+  server realizzato dalla spec 11: ADR 0003 li supera con RF-028…RF-031. *(Precisato da
+  ADR 0003, 2026-11-29.)* Il server ha due trasporti: stdio, il predefinito, descritto qui, e
+  HTTP (RF-028), realizzato dalla spec 14. *(Precisato dalla spec 14, 2026-12-01.)*
   - RF-027a. Avvio: `pynteracta mcp serve [--profile] [--enable-task-writes]`, con le opzioni
     globali della CLI. Senza la libreria MCP, o con profilo inesistente o configurazione non
     valida, esce con codice `2` e il motivo sullo standard error. L'avvio non fa richieste di
@@ -380,34 +383,100 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     ed email; date-ora in ISO 8601 con l'offset del fuso locale; pagina predefinita 20 e
     massima 50, con cursore, senza iterazione automatica; allegati solo come metadati. Le
     descrizioni degli strumenti che restituiscono testo di altri avvertono che è contenuto di
-    terzi, da trattare come dato. *(Spec 11, 2026-11-28.)*
+    terzi, da trattare come dato. *(Spec 11, 2026-11-28.)* La descrizione di
+    `get_current_identity` è la stessa nei due trasporti. *(Precisato dalla spec 14,
+    2026-12-01.)*
   - RF-027c. Scritture dei task solo con `--enable-task-writes`, mai da variabile d'ambiente o
     profilo: `create_task` (titolo, scadenza con fuso e assegnatario obbligatori),
     `edit_task` come patch con rilettura e token di concorrenza del modello, `delete_task`
     dichiarato distruttivo. `409` → conflitto senza rilettura; timeout, rete o `5xx` sulla
-    richiesta di scrittura → esito sconosciuto. *(Spec 11, 2026-11-28.)*
+    richiesta di scrittura → esito sconosciuto. *(Spec 11, 2026-11-28.)* Lo stesso per una
+    risposta `2xx` che non si legge (non JSON, non un oggetto): la scrittura può essere
+    applicata. *(Precisato dalla spec 14, 2026-12-01.)*
   - RF-027d. Errori come risultati leggibili dal modello: categoria, messaggio, cosa fare,
     stato HTTP e `request_id`; mai body, URL completi, tracce dello stack o segreti. Dopo un
-    errore il server resta attivo. *(Spec 11, 2026-11-28.)*
+    errore il server resta attivo. *(Spec 11, 2026-11-28.)* Categoria `rate_limited` per il
+    limite di frequenza del server di rete; il suggerimento degli errori di autenticazione
+    dipende dal trasporto: su stdio rieseguire `pynteracta auth login`, in rete rifare il login
+    dal client MCP. *(Precisato dalla spec 14, 2026-12-01.)*
   - RF-027e. Funzione pubblica di libreria `pynteracta.mcp_server.serve()` che avvia il server
-    su stdio con profilo e abilitazione delle scritture. *(Spec 11, 2026-11-28.)*
+    su stdio con profilo e abilitazione delle scritture. *(Spec 11, 2026-11-28.)* Accetta anche
+    il trasporto (`transport="http"`) e le impostazioni del server di rete, e senza argomenti
+    nuovi si comporta come prima; `bridge()` e `bridge_logout()` sono le funzioni pubbliche del
+    ponte (RF-029). *(Precisato dalla spec 14, 2026-12-01.)*
 
 Server MCP di rete e ampliamento degli strumenti, decisi con
-[ADR 0003](adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md): da realizzare; ogni
-spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
+[ADR 0003](adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md): RF-028 e RF-029
+realizzati dalla [spec 14](14-mcp-rete/spec.md) (2026-12-01), RF-030 e RF-031 da realizzare;
+ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
 
 - RF-028. Server MCP di rete: lo stesso server parla anche HTTP, accanto a stdio, con gli
-  stessi strumenti; il trasporto di rete è un extra opzionale distinto. Sta nella rete interna
+  stessi strumenti; il trasporto di rete sta nell'extra `pynteracta[mcp]`, come stdio, che
+  resta il predefinito (precisato da ADR 0004). Sta nella rete interna
   dell'ente, dietro TLS. L'identità è solo personale e arriva dalla richiesta: il server fa da
   resource server OAuth, inoltra il login a Google con un client OAuth "Web" dell'ente, scambia
   il token Google della persona con Interacta e agisce con i suoi permessi. Ogni persona ha il
   proprio client Interacta e la propria cache del token, in memoria; il token di una persona
   non serve mai la richiesta di un'altra. Un profilo con service account è rifiutato
-  all'avvio. Il server non apre mai il browser. *(ADR 0003, 2026-11-29; da realizzare.)*
+  all'avvio. Il server non apre mai il browser. *(ADR 0003, 2026-11-29; realizzato dalla
+  spec 14, 2026-12-01, in sola lettura: le scritture in rete arrivano con RF-031.)*
+  - RF-028a. Avvio: `pynteracta mcp serve --transport http`, stdio predefinito; impostazioni
+    con precedenza opzione > variabile `PYNTERACTA_MCP_*` > tabella `[mcp_server]` di
+    `config.toml` > predefinito; segreti (client secret, chiave del server, chiave TLS) solo da
+    file riservati. Rifiuti all'avvio con codice `2` e il motivo sullo standard error: service
+    account, `--enable-task-writes`, `audit_log_bodies` o `audit_log_raw`, URL pubblico non
+    `https` fuori da loopback, impostazioni o file mancanti o illeggibili, permessi larghi,
+    chiave del server sotto 32 byte, TLS incompleto o certificato mancante, numeri non validi
+    (booleani, decimali dove serve un intero, `nan`, `inf`), chiavi sconosciute in
+    `[mcp_server]`. Avvio senza rete e
+    senza browser. All'arresto le connessioni ancora aperte, compresi gli stream dei client, si
+    chiudono entro 5 secondi. *(Spec 14, 2026-12-01.)*
+  - RF-028b. TLS terminato dal server con certificato (catena completa) e chiave, oppure da un
+    reverse proxy davanti, che inoltra l'header `Host`: il server accetta solo richieste per
+    l'host del proprio URL pubblico. *(Spec 14, 2026-12-01.)*
+  - RF-028c. Login: proxy OAuth verso Google con il client "Web", scope `openid` ed `email`;
+    registrazione solo di client con redirect su loopback e del documento di metadati di
+    Claude Code; pagina di consenso alla prima autorizzazione di ogni client, poi ricordata;
+    nessun filtro d'accesso oltre all'app "Internal". La verifica del token presso Google è
+    ricordata per al più 5 minuti, mai oltre la scadenza del token: un accesso revocato su
+    Google smette di funzionare entro quel tempo. Se Google non risponde alla verifica (timeout,
+    errore di rete, `5xx`) la richiesta riceve `503` con `Retry-After`, non `401`, così il
+    client non rifà il login; un token rifiutato da Google resta `401`. Lo stesso al rinnovo dei
+    token di un client (`POST /token`): `503` con l'errore `temporarily_unavailable`, e il
+    refresh token resta valido. Le chiamate a Google rispettano i proxy dell'ambiente
+    (`HTTPS_PROXY`). *(Spec 14, 2026-12-01; cache e `503` dalle prove sul campo, rinnovo e proxy
+    dalla revisione del codice.)*
+  - RF-028d. Sessioni per persona in memoria (client Interacta e cache del token), chiamate una
+    alla volta per persona e in parallelo tra persone fuori dal ciclo degli eventi, con le
+    chiamate in attesa di una persona che non occupano i thread del server; chiusura
+    per inattività (predefinito 1 h) e oltre un tetto (predefinito 200, la meno recente); la
+    chiusura non toglie il login. *(Spec 14, 2026-12-01.)*
+  - RF-028e. Limite di frequenza per persona sulle chiamate agli strumenti (predefinito 60 al
+    minuto), con errore `rate_limited`; il server non ritenta. *(Spec 14, 2026-12-01.)*
+  - RF-028f. Strumenti in rete: i 12 di lettura, identici a stdio; `get_current_identity` con
+    l'origine `server_login` e senza nome di profilo; errori di autenticazione con l'invito a
+    rifare il login dal client. *(Spec 14, 2026-12-01.)*
+  - RF-028g. `GET /health` senza autenticazione, risposta `{"status": "ok"}` e nient'altro,
+    senza richieste a Google o Interacta. *(Spec 14, 2026-12-01.)*
 - RF-029. Ponte MCP locale: `pynteracta mcp bridge` è un processo stdio che inoltra al server
   di rete per i client che avviano solo processi locali (Claude Desktop). Fa il login nel
   browser della persona e conserva i propri token nel portachiavi della postazione (RNF-012).
-  È l'unico componente MCP che può aprire il browser. *(ADR 0003, 2026-11-29; da realizzare.)*
+  È l'unico componente MCP che può aprire il browser. *(ADR 0003, 2026-11-29; realizzato dalla
+  spec 14, 2026-12-01.)* Per Claude Desktop il ponte è necessario: il connettore personalizzato
+  non raggiunge un nome della rete interna (prova del 2026-12-01).
+  - RF-029a. `pynteracta mcp bridge --url URL [--login-timeout]`: token nel portachiavi in voci
+    legate all'URL del server, divise in parti di al più 1000 caratteri con un indice (entro il
+    limite di 2560 byte per voce di Gestione credenziali di Windows); un solo login per più
+    ponti avviati insieme (lock su file per URL); con più ponti vivi, alla scadenza un ponte
+    rilegge i token dal portachiavi e rinnova uno alla volta con gli altri, perché il server
+    ruota il refresh token a ogni rinnovo; nuovo login nel browser se il rinnovo è rifiutato;
+    `--logout` elimina indice e parti senza rete. *(Spec 14, 2026-12-01.)*
+  - RF-029b. Errori del ponte: portachiavi assente o in chiaro → codice `2` prima del
+    protocollo; server irraggiungibile, login annullato o scaduto, server che non può verificare
+    il login presso Google → errore leggibile dal client; rinnovo a cui il server risponde
+    `5xx` → errore leggibile che dice di riprovare, token conservati, nessun browser; una
+    scrittura rifiutata dal portachiavi → avviso sullo standard error, token solo in memoria.
+    *(Spec 14, 2026-12-01.)*
 - RF-030. Ricerca di utenti e gruppi via MCP: strumenti di ricerca con una query minima,
   pagina piccola e pochi campi (id, nome, email), senza iterazione automatica, su stdio e in
   rete; mai elenchi completi. I gruppi e i loro membri entrano solo se la prova sul tenant con
@@ -443,8 +512,8 @@ Confermato dal maintainer il 2026-10-13. Solo ciò che il codice o la configuraz
   Con ADR 0002 la redazione copre anche i segreti del login Google, sulle chiamate agli
   endpoint di Google come su quelle a Interacta: refresh token, authorization code,
   verificatore PKCE, id token e client secret non compaiono in log, audit log, hook né
-  messaggi di eccezione (realizzato dalla spec 10). Con ADR 0003 (da realizzare) copre anche
-  il server MCP di rete e il ponte: i bearer token MCP non compaiono nei log, e il log di
+  messaggi di eccezione (realizzato dalla spec 10). Con ADR 0003 (realizzato dalla spec 14)
+  copre anche il server MCP di rete e il ponte: i bearer token MCP non compaiono nei log, e il log di
   accesso del server non registra la query delle richieste, che porta authorization code e
   `state` (RNF-014).
   - RNF-001c. Le chiamate agli endpoint di Google (token, userinfo, revoca) sono registrate in
@@ -485,7 +554,9 @@ Confermato dal maintainer il 2026-10-13. Solo ciò che il codice o la configuraz
   file. Nessun id o segreto di client OAuth è distribuito con il codice. *(ADR 0002,
   2026-11-20; realizzato dalla spec 10, 2026-11-21.)* Vale per le postazioni: login
   integrato, server stdio e ponte (RF-029); i segreti del server di rete seguono RNF-014.
-  *(Precisato da ADR 0003, 2026-11-29.)*
+  *(Precisato da ADR 0003, 2026-11-29.)* Il ponte conserva nel portachiavi i token che il
+  server gli emette e la propria registrazione, mai su file. *(Realizzato dalla spec 14,
+  2026-12-01.)*
   - RNF-012a. Sono accettati i portachiavi di sistema (macOS, Windows e, senza supporto
     dichiarato, Secret Service e KWallet su Linux); sono rifiutati quelli assenti o che
     conservano in chiaro su file. La voce della sessione contiene refresh token, email
@@ -500,7 +571,7 @@ Confermato dal maintainer il 2026-10-13. Solo ciò che il codice o la configuraz
     proprio, file `.env`). *(Spec 11, 2026-11-28.)*
   - RNF-013b. La regola vale per il server su stdio e per il ponte (RF-029). Il server, su
     stdio o in rete, non apre mai il browser; lo apre solo il ponte, per il login della
-    persona. *(ADR 0003, 2026-11-29; da realizzare.)*
+    persona. *(ADR 0003, 2026-11-29; realizzato dalla spec 14, 2026-12-01.)*
 - RNF-014. Segreti e log del server MCP di rete (ADR 0003, regola non negoziabile; affianca
   RNF-012): i refresh token Google delle persone e il client secret del client "Web" non
   stanno mai in chiaro su disco, mai nel repository né in `config.toml`, mai in un argomento
@@ -508,7 +579,19 @@ Confermato dal maintainer il 2026-10-13. Solo ciò che il codice o la configuraz
   e la sola memoria e dice da dove arrivano il client secret e l'eventuale chiave di
   cifratura. Nei log: nessuna query nel log di accesso, bearer token redatti, audit log con i
   body (`audit_log_bodies`) vietato, persone indicate con un identificativo opaco e mai con
-  nome o email. *(ADR 0003, 2026-11-29; da realizzare.)*
+  nome o email. *(ADR 0003, 2026-11-29; realizzato dalla spec 14, 2026-12-01: archivio
+  cifrato su file; client secret, chiave del server e chiave TLS solo da file riservati; in
+  rete è rifiutato anche `audit_log_raw`, che toglierebbe la redazione.)*
+  - RNF-014a. Archivio dello stato del server cifrato su file, in una cartella `0o700`; una
+    sola chiave del server (almeno 32 byte, file `0o600`), da cui si derivano con etichette
+    distinte la cifratura dell'archivio, la firma dei token emessi e l'identificativo opaco;
+    mai derivata dal client secret. Una voce illeggibile vale come assente: la persona rifà il
+    login. *(Spec 14, 2026-12-01.)*
+  - RNF-014b. Log del server di rete: log di accesso di uvicorn spento, sostituito da una riga
+    per richiesta (in JSON sotto systemd) con metodo, percorso senza query, stato, durata e
+    identificativo opaco della persona, i primi 12 caratteri di un HMAC-SHA256 del `sub` di
+    Google; i messaggi di FastMCP, dell'SDK MCP e di uvicorn al livello `WARNING` o sopra,
+    senza tracce e redatti. *(Spec 14, 2026-12-01.)*
 
 ## 5. Integrazioni esterne
 
@@ -521,8 +604,8 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dell'API `extern
 | Interacta auth (`core/auth`) | ottenere l'access token | `create-access-token-by-service-account` con asserzione JWT RS512; `create-access-token-by-google-oauth2-access-token-credentials` con token Google |
 | Google OAuth2 | identità personale | con il token statico lo procura l'utente fuori dalla libreria, che lo inoltra una sola volta per lo scambio; con il login integrato (ADR 0002, RF-026) la libreria chiama direttamente gli endpoint di autorizzazione (nel browser della persona, redirect su loopback), di token, userinfo (email dell'account) e revoca di Google, con il client OAuth "Desktop" dell'ente in un'app "Internal" del Workspace |
 | Portachiavi di sistema | custodia del refresh token Google e del client secret (RNF-012) | Portachiavi di macOS e Gestione credenziali di Windows, tramite `keyring` (extra `pynteracta[google]`); su Linux Secret Service e KWallet, senza supporto dichiarato; rifiutati i backend assenti o in chiaro su file |
-| Client MCP | usa Interacta per conto della persona (ADR 0002, RF-027) | avvia `pynteracta mcp serve` in locale e parla MCP su stdio; nessun trasporto di rete. Con ADR 0003 (da realizzare): si collega in HTTPS al server di rete nella rete interna (Claude Code), oppure avvia il ponte `pynteracta mcp bridge` su stdio (Claude Desktop, che accetta solo connettori `https`) |
-| Google OAuth2, client "Web" (ADR 0003, RF-028, da realizzare) | login delle persone sul server MCP di rete | il server inoltra il login a Google con un client OAuth "Web" dell'ente nell'app "Internal" del Workspace, con redirect HTTPS su un nome con dominio pubblico risolto dal DNS interno; il tenant accetta i token emessi da questo client (verificato il 2026-11-29, `bozze/prototipo-mcp-http/README.md`) |
+| Client MCP | usa Interacta per conto della persona (ADR 0002, RF-027) | avvia `pynteracta mcp serve` in locale e parla MCP su stdio; oppure, con ADR 0003 (spec 14), si collega in HTTPS al server di rete nella rete interna (Claude Code) o avvia il ponte `pynteracta mcp bridge` su stdio (Claude Desktop: accetta solo connettori `https`, e il connettore personalizzato non raggiunge un nome interno, prova del 2026-12-01) |
+| Google OAuth2, client "Web" (ADR 0003, RF-028, spec 14) | login delle persone sul server MCP di rete | il server inoltra il login a Google con un client OAuth "Web" dell'ente nell'app "Internal" del Workspace, con redirect HTTPS su un nome con dominio pubblico risolto dal DNS interno; il tenant accetta i token emessi da questo client (verificato il 2026-11-29, `bozze/prototipo-mcp-http/README.md`, e sul campo il 2026-12-01, `bozze/verifiche-spec-14.md`); il server verifica i token presso Google (`tokeninfo`, `userinfo`) e ricorda una verifica per 5 minuti |
 | PyPI, GitHub Releases, GitHub Pages | distribuzione e documentazione | solo in CI, su tag `v*` e push su `main`; nessun uso a runtime |
 
 ## 6. Dati personali trattati
@@ -548,11 +631,12 @@ spec); riconfermato il 2026-11-21 per il login Google integrato (spec 10).
 - **Dati passati al client MCP** (ADR 0002, RF-027): ciò che gli strumenti del server leggono
   dal tenant (contenuti di post, commenti e task, nomi ed email delle persone, metadati degli
   allegati) passa al client MCP e da lì al fornitore del modello. È un trattamento che la libreria non controlla,
-  a carico di chi abilita il server; la guida al server lo dichiara. Con ADR 0003 (da
-  realizzare): la ricerca di utenti e gruppi (RF-030) aggiunge nomi ed email delle persone
-  cercate; il server di rete (RF-028) tratta i dati di più persone e custodisce i loro
+  a carico di chi abilita il server; la guida al server lo dichiara. Con ADR 0003: il server di
+  rete (RF-028, realizzato dalla spec 14) tratta i dati di più persone e custodisce i loro
   refresh token Google (RNF-014), e abilitarlo è una scelta dell'ente, non della singola
-  persona, che richiede un parere sul trattamento dei dati.
+  persona, che richiede un parere sul trattamento dei dati; la guida del server lo dichiara. La
+  ricerca di utenti e gruppi (RF-030, da realizzare) aggiungerà nomi ed email delle persone
+  cercate.
 - **Dati scritti sul tenant** (dalle spec di scrittura, ADR 0001): anagrafiche di utenti
   (compresi i dati di credenziale), appartenenze ai gruppi, contenuti di post, commenti, task e
   allegati forniti dal chiamante. La libreria li inoltra al tenant così come li riceve; non li
@@ -580,6 +664,11 @@ spec); riconfermato il 2026-11-21 per il login Google integrato (spec 10).
   `audit_log_max_bytes` × `audit_log_backups`), entrambi a carico di chi li abilita, e alla
   sessione Google nel portachiavi (refresh token, email dell'account e data del login fino al
   logout o alla revoca; client secret fino a `--forget-client-secret`; ADR 0002, spec 10).
+  Server MCP di rete (spec 14): l'archivio cifrato dello stato (registrazioni dei client,
+  refresh token Google delle persone, token emessi ai client, scelte di consenso) fino alla
+  scadenza delle voci, al cambio della chiave del server o alla cancellazione della cartella
+  dello stato; le sessioni per persona solo in memoria. Postazioni con il ponte: i token del
+  ponte nel portachiavi fino a `mcp bridge --logout`.
 
 ## 7. Fuori ambito
 
@@ -662,3 +751,13 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   precisato, nuovi RNF-013b e RNF-014, §5, §6 e §7 (escono il server remoto, le scritture
   oltre i task e la consultazione di utenti e gruppi; entrano il server esposto a internet e
   il service account in rete). RF-028…RF-031, RNF-013b e RNF-014 sono decisi e da realizzare.
+- 2026-11-29: trasporto di rete nell'extra `mcp`, vedi
+  [ADR 0004](adr/0004-trasporto-di-rete-nell-extra-mcp.md) (precisa la decisione 1 di ADR
+  0003): RF-028 e RF-026g precisati; nessun extra distinto per il server di rete e il ponte.
+- 2026-12-01: [spec 14](14-mcp-rete/spec.md) (server MCP di rete in sola lettura e ponte
+  locale): RF-028, RF-029, RNF-013b, RNF-014 e RF-026g realizzati; nuovi RF-028a…RF-028g,
+  RF-029a, RF-029b, RNF-014a e RNF-014b; RF-027, RF-027b, RF-027d, RF-027e, RNF-001 e RNF-012
+  precisati; §1, §2, §5 e §6 dicono il server di rete realizzato. Dalle prove sul campo:
+  verifica presso Google ricordata 5 minuti e `503` quando Google non risponde (RF-028c),
+  arresto entro 5 secondi (RF-028a), voci del ponte divise in parti per Windows (RF-029a), ponte
+  necessario per Claude Desktop (RF-029). RF-030 e RF-031 restano da realizzare.

@@ -10,7 +10,7 @@ import httpx
 import pytest
 import respx
 from api_helpers import BASE_URL, load_payload
-from google_fakes import MemoryKeychain
+from google_fakes import CLIENT_ID, MemoryKeychain, save_session
 from mcp_helpers import (
     ATTACHMENTS,
     CATALOG_ENTRIES,
@@ -24,6 +24,7 @@ from mcp_helpers import (
     PERSON_EMAIL,
     PERSON_NAME,
     POSTS_DATA,
+    SA_KEY,
     SA_PROFILE,
     TASK_TEXT,
     TASK_TITLE,
@@ -49,9 +50,12 @@ from mcp_helpers import (
     text_of,
 )
 
+from pynteracta import keychain
+from pynteracta.config import Profile
 from pynteracta.mcp_server.server import (
     SERVICE_ACCOUNT_WARNING,
     SERVICE_ACCOUNT_WRITES_WARNING,
+    ServerContext,
 )
 
 _COMMUNITIES = f"{BASE_URL}/communication/settings/communities"
@@ -724,3 +728,93 @@ class TestPostLists:
         assert result.is_error is True
         assert text_of(result).startswith("[validation] page_size")
         assert route.call_count == 0
+
+
+class TestStdioCharacterization:
+    """Comportamento su stdio che la spec 14 deve conservare (14-T01, caratterizzazione)."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("writes", [False, True])
+    @respx.mock
+    async def test_service_account_identity_exact(self, tmp_path: Path, writes: bool) -> None:
+        mock_sa_token()
+        mock_identity()
+        async with connect(tmp_path, SA_PROFILE, writes=writes) as client:
+            data = data_of(await call(client, "get_current_identity"))
+        warnings = [SERVICE_ACCOUNT_WARNING]
+        if writes:
+            warnings.append(SERVICE_ACCOUNT_WRITES_WARNING)
+        assert data == {
+            "user": {"id": _USER_ID, "name": PERSON_NAME, "email": PERSON_EMAIL},
+            "identity_type": "service_account",
+            "profile": SA_PROFILE,
+            "tenant": TENANT,
+            "task_writes_enabled": writes,
+            "warnings": warnings,
+        }
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_profile_client_is_built_once_and_reused(self, tmp_path: Path) -> None:
+        # La cache del token è in memoria e per client: un client nuovo chiederebbe un token nuovo.
+        token = mock_sa_token()
+        mock_identity()
+        async with connect(tmp_path, SA_PROFILE) as client:
+            data_of(await call(client, "get_current_identity"))
+            data_of(await call(client, "get_current_identity"))
+        assert token.call_count == 1
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_failed_client_build_is_retried_on_next_call(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Senza portachiavi la costruzione del client fallisce; con il portachiavi la chiamata
+        # successiva riprova e riesce.
+        mock_identity()
+        async with connect(tmp_path, GOOGLE_PROFILE) as client:
+            first = await call(client, "get_current_identity")
+            kc = MemoryKeychain()
+            monkeypatch.setattr(keychain, "open_keychain", lambda: kc)
+            mock_google_session(kc)
+            second = await call(client, "get_current_identity")
+        assert first.is_error is True
+        assert text_of(first).startswith("[configuration]")
+        assert data_of(second)["identity_type"] == "google_oauth2"
+
+    @pytest.mark.parametrize(
+        ("profile", "opens_keychain"),
+        [
+            (Profile(base_url=TENANT, service_account_key=SA_KEY), False),
+            (
+                Profile(
+                    base_url=TENANT, auth_method="google_oauth2", google_oauth2_token="statico"
+                ),
+                False,
+            ),
+            (
+                Profile(base_url=TENANT, auth_method="google_oauth2", google_client_id=CLIENT_ID),
+                True,
+            ),
+        ],
+        ids=["service_account", "google_static_token", "google_session"],
+    )
+    def test_keychain_opened_only_for_google_session(
+        self, monkeypatch: pytest.MonkeyPatch, profile: Profile, opens_keychain: bool
+    ) -> None:
+        # Il client si costruisce senza rete; con la sessione Google legge anche la sessione
+        # salvata, quindi conta solo se il portachiavi viene aperto o no.
+        kc = MemoryKeychain()
+        save_session(kc, "p")
+        opened: list[bool] = []
+
+        def open_keychain() -> MemoryKeychain:
+            opened.append(True)
+            return kc
+
+        monkeypatch.setattr(keychain, "open_keychain", open_keychain)
+        context = ServerContext(
+            profile=profile, profile_name="p", enable_task_writes=False, warnings=()
+        )
+        assert context.get_client() is context.get_client()
+        assert bool(opened) is opens_keychain

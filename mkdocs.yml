@@ -41,6 +41,8 @@ nav:
       - Filtering and sorting posts: guides/filtering-posts.md
       - Filtering and sorting users: guides/filtering-users.md
       - Local MCP server: guides/mcp-server.md
+      - Network MCP server: guides/mcp-network-server.md
+      - Connecting to the network MCP server: guides/mcp-bridge.md
   - Examples:
       - List Users: examples/list-users.md
       - Fetch a Post: examples/fetch-post.md

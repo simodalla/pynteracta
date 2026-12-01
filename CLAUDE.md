@@ -17,12 +17,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Project Is
 
-`pynteracta` is an unofficial Python 3.12+ library and CLI client for the Interacta™ REST API (`external_v2`). The library is synchronous-only (async client deferred, see `ROADMAP.md`). Current scope: service-account and Google OAuth2 auth (static token, or browser sign-in with the session in the system keychain and automatic renewal, spec 10), JWT lifecycle + caching, read access to auth/identity, users, posts, communities, catalogs, attachments, tasks, groups, hashtags and admin forms; the full write surface of [ADR 0001](specs/adr/0001-apertura-della-superficie-di-scrittura.md) (custom and event posts, comments and workflow, tasks, admin users/groups/catalogs/workspace, attachment upload), delivered by specs 02–08; the local stdio MCP server of [ADR 0002](specs/adr/0002-server-mcp-locale-e-login-google-integrato.md) (`pynteracta mcp serve`: 12 curated read tools, task create/edit/delete only with `--enable-task-writes`, never the admin area), delivered by spec 11. Optional extras: `yaml` and `parquet` for `--export` CLI support, `google` (`keyring`) for the browser sign-in, `mcp` (`fastmcp` + `keyring`) for the MCP server.
+`pynteracta` is an unofficial Python 3.12+ library and CLI client for the Interacta™ REST API (`external_v2`). The library is synchronous-only (async client deferred, see `ROADMAP.md`). Current scope: service-account and Google OAuth2 auth (static token, or browser sign-in with the session in the system keychain and automatic renewal, spec 10), JWT lifecycle + caching, read access to auth/identity, users, posts, communities, catalogs, attachments, tasks, groups, hashtags and admin forms; the full write surface of [ADR 0001](specs/adr/0001-apertura-della-superficie-di-scrittura.md) (custom and event posts, comments and workflow, tasks, admin users/groups/catalogs/workspace, attachment upload), delivered by specs 02–08; the local stdio MCP server of [ADR 0002](specs/adr/0002-server-mcp-locale-e-login-google-integrato.md) (`pynteracta mcp serve`: 12 curated read tools, task create/edit/delete only with `--enable-task-writes`, never the admin area), delivered by spec 11; the read-only network MCP server of [ADR 0003](specs/adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md) (`pynteracta mcp serve --transport http`: the same 12 read tools over HTTP inside the organisation's network, personal Google identity per request through an OAuth proxy, encrypted state on file, opaque ids in the logs) and the local bridge `pynteracta mcp bridge` for Claude Desktop (tokens in the system keychain), delivered by spec 14. Optional extras: `yaml` and `parquet` for `--export` CLI support, `google` (`keyring`) for the browser sign-in, `mcp` (`fastmcp` + `keyring` + `filelock`) for the MCP server, network server and bridge.
 
-Deciso e da realizzare con [ADR 0003](specs/adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md):
-il server MCP anche su HTTP nella rete interna, con identità Google per persona (mai service
-account), il ponte locale `pynteracta mcp bridge`, la ricerca di utenti e gruppi e le scritture
-su commenti, post e workflow accese a gruppi.
+Deciso con [ADR 0003](specs/adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md) e
+ancora da realizzare: la ricerca di utenti e gruppi via MCP e le scritture su commenti, post e
+workflow accese a gruppi, su stdio e in rete. Il server di rete in sola lettura e il ponte sono
+realizzati dalla spec 14.
 
 La fonte di verità sui requisiti è [`specs/prd.md`](specs/prd.md).
 
@@ -158,8 +158,8 @@ pre-commit run --all-files       # run all hooks
 | `api/_utils.py` | `build_paginated_body()` / `build_query_params()` shared helpers; `snake_to_camel()` conversion |
 | `pagination.py` | `PageIterator` — lazy, stops on empty `nextPageToken` |
 | `_task_patch.py` | Internal: `task_edit_base()` / `drop_delta_if_plain()`, the read-back base of a task edit, shared by `cli/tasks.py` and the MCP server |
-| `mcp_server/` | Local stdio MCP server (spec 11), extra `mcp`; `serve()` / `build_server()` in `__init__.py`, which never imports fastmcp at module level. `_fastmcp_env.py` forces the `FASTMCP_*` settings before the import; `server.py` resolves the profile without network and holds `ServerContext` (lazy client, one-call-at-a-time lock); `tools_read.py` / `tools_write.py` register the tools; `results.py` reduces DTOs to the returned fields; `errors.py` translates errors (categories, unknown outcome on writes); `inputs.py` checks page size, zoned dates and field filters |
-| `cli/` | Typer-based CLI; the root callback and `mcp_server.serve()` are the only callers of `setup_default_logging()`; `cli/mcp.py` is the thin `mcp serve` command |
+| `mcp_server/` | MCP server, extra `mcp`: local on stdio (spec 11) and read-only network server over HTTP plus the bridge (spec 14). `serve()` / `build_server()` / `build_http_server()` / `build_asgi_app()` / `bridge()` / `bridge_logout()` in `__init__.py`, which never imports fastmcp at module level. `_fastmcp_env.py` forces the `FASTMCP_*` settings before the import; `server.py` resolves the profile without network, holds `ServerContext` and quiets and redacts the third-party loggers; `sources.py` is the client source behind `ctx.session()` (`ProfileSource` on stdio, `PersonSessions` per Google `sub` in the network server); `tools_read.py` / `tools_write.py` register the tools; `results.py` reduces DTOs to the returned fields; `errors.py` translates errors (categories, unknown outcome on writes, `rate_limited`, hints by transport); `inputs.py` checks page size, zoned dates and field filters. Network server: `http_settings.py` (settings with option > env > `[mcp_server]` precedence, secrets only from files), `keys.py` (keys derived from the server key: state encryption, token signing, opaque person id), `http_server.py` (Google OAuth proxy, encrypted file state, uvicorn with a 5 s graceful shutdown), `google_check.py` (Google verification cached 5 min upstream, Google not answering → `503`), `access_log.py` (one line per request, no query, opaque id), `rate_limit.py` (per person: rate limit, and one call at a time with the waiting ones kept off the thread pool). Bridge: `bridge_client.py` (tokens in keychain entries split in parts within the Windows limit, file lock between bridges, readable connection errors) |
+| `cli/` | Typer-based CLI; the root callback, `mcp_server.serve()` and `mcp_server.bridge()` are the only callers of `setup_default_logging()`; `cli/mcp.py` holds the thin `mcp serve [--transport stdio\|http]` and `mcp bridge [--logout]` commands |
 
 ### Key design decisions
 
@@ -220,7 +220,8 @@ Integration test env vars (see `tests/integration/.env.example`): `PYNTERACTA_BA
 Python ≥ 3.12; `httpx` (client sincrono), `pydantic` v2 + `pydantic-settings`, `typer` + `rich`
 (CLI), `structlog`, `platformdirs`, `tomlkit`, `PyJWT` + `cryptography`; extra opzionali
 `ruamel.yaml` e `pyarrow`, `keyring` (extra `google`, login Google dal browser), `fastmcp`
-4.2.x con `keyring` (extra `mcp`, server MCP locale). Gestore delle dipendenze `uv`, build `hatchling`, modelli generati con
+4.2.x con `keyring` e `filelock` (extra `mcp`: server MCP su stdio e in rete, con uvicorn e
+starlette portati da fastmcp, e ponte). Gestore delle dipendenze `uv`, build `hatchling`, modelli generati con
 `datamodel-code-generator`, test con `pytest` + `respx` + `syrupy` + `pytest-asyncio` (modalità
 `strict`, solo per i test del server MCP), sito con `mkdocs-material`
 (pubblica `docs/` su GitHub Pages: PRD, ADR e spec non vanno lì). I comandi stanno nella

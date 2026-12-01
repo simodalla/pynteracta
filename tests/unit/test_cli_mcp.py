@@ -179,3 +179,200 @@ class TestMcpServeArguments:
         assert "MCP server" in result.output
         group = runner.invoke(app, ["--help"])
         assert "mcp" in group.output
+
+
+_NETWORK_OPTIONS: list[tuple[str, str]] = [
+    ("--host", "0.0.0.0"),
+    ("--port", "9000"),
+    ("--public-url", "https://mcp.example.org"),
+    ("--web-client-id", "web-client"),
+    ("--client-secret-file", "/tmp/client_secret"),
+    ("--server-key-file", "/tmp/server.key"),
+    ("--state-dir", "/tmp/stato"),
+    ("--tls-cert-file", "/tmp/cert.pem"),
+    ("--tls-key-file", "/tmp/key.pem"),
+    ("--session-idle-timeout", "60"),
+    ("--max-sessions", "5"),
+    ("--rate-limit", "10"),
+]
+
+
+class TestMcpServeNetwork:
+    # criterio: 14-C04
+    @pytest.mark.parametrize(("option", "value"), _NETWORK_OPTIONS)
+    def test_network_option_with_stdio_exits_2(
+        self,
+        runner: CliRunner,
+        tmp_path: Path,
+        fake_serve: list[dict[str, Any]],
+        option: str,
+        value: str,
+    ) -> None:
+        result = runner.invoke(
+            app,
+            [
+                "--config-file",
+                str(write_config(tmp_path)),
+                "mcp",
+                "serve",
+                "--transport",
+                "stdio",
+                option,
+                value,
+            ],
+        )
+        assert result.exit_code == EXIT_CONFIG
+        assert "--transport http" in result.stderr
+        assert fake_serve == []
+
+    def test_options_reach_serve_unchanged(
+        self, runner: CliRunner, tmp_path: Path, fake_serve: list[dict[str, Any]]
+    ) -> None:
+        result = runner.invoke(
+            app,
+            [
+                "--config-file",
+                str(write_config(tmp_path)),
+                "mcp",
+                "serve",
+                "--transport",
+                "http",
+                "--public-url",
+                "https://mcp.example.org",
+                "--port",
+                "9000",
+            ],
+        )
+        assert result.exit_code == 0, result.stderr
+        (call,) = fake_serve
+        assert call["transport"] == "http"
+        assert call["http"] == {"public_url": "https://mcp.example.org", "port": 9000}
+
+    def test_stdio_call_is_unchanged(
+        self, runner: CliRunner, tmp_path: Path, fake_serve: list[dict[str, Any]]
+    ) -> None:
+        result = runner.invoke(app, ["--config-file", str(write_config(tmp_path)), "mcp", "serve"])
+        assert result.exit_code == 0, result.stderr
+        (call,) = fake_serve
+        assert "transport" not in call
+        assert "http" not in call
+
+    # criterio: 14-C05
+    # criterio: 14-C06
+    # criterio: 14-C09
+    @pytest.mark.parametrize(
+        ("extra", "message"),
+        [
+            (["--profile", SA_PROFILE], "personal identity"),
+            (["--profile", GOOGLE_PROFILE, "--enable-task-writes"], "read-only"),
+            (["--profile", GOOGLE_PROFILE], "public_url"),
+        ],
+        ids=["service_account", "writes", "missing_setting"],
+    )
+    def test_network_refusals_exit_2(
+        self,
+        runner: CliRunner,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        extra: list[str],
+        message: str,
+    ) -> None:
+        for name in ("PUBLIC_URL", "WEB_CLIENT_ID", "CLIENT_SECRET_FILE", "SERVER_KEY_FILE"):
+            monkeypatch.delenv(f"PYNTERACTA_MCP_{name}", raising=False)
+        options = (
+            []
+            if message == "public_url"
+            else [
+                "--public-url",
+                "http://localhost:8765",
+                "--web-client-id",
+                "web-client",
+                "--client-secret-file",
+                str(tmp_path / "missing"),
+                "--server-key-file",
+                str(tmp_path / "missing"),
+            ]
+        )
+        result = runner.invoke(
+            app,
+            [
+                "--config-file",
+                str(write_config(tmp_path)),
+                "mcp",
+                "serve",
+                "--transport",
+                "http",
+                *options,
+                *extra,
+            ],
+        )
+        assert result.exit_code == EXIT_CONFIG
+        assert message in result.stderr
+        assert result.stdout == ""
+
+    # criterio: 14-C03
+    def test_without_the_extra_exits_2(
+        self, runner: CliRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setitem(sys.modules, "fastmcp", None)
+        result = runner.invoke(
+            app,
+            ["--config-file", str(write_config(tmp_path)), "mcp", "serve", "--transport", "http"],
+        )
+        assert result.exit_code == EXIT_CONFIG
+        assert "pynteracta[mcp]" in result.stderr
+
+    # criterio: 14-C14
+    def test_no_option_takes_a_secret_value(self) -> None:
+        from typer.main import get_command  # noqa: PLC0415
+
+        serve = get_command(app).commands["mcp"].commands["serve"]  # type: ignore[attr-defined]
+        names = {opt for param in serve.params for opt in getattr(param, "opts", [])}
+        assert {"--client-secret-file", "--server-key-file", "--tls-key-file"} <= names
+        assert not {"--client-secret", "--server-key", "--tls-key"} & names
+
+
+_BRIDGE_URL = "https://mcp.example.org/mcp"
+
+
+class TestMcpBridge:
+    def test_bridge_calls_the_library(
+        self, runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list[tuple[str, dict[str, Any]]] = []
+        monkeypatch.setattr(mcp_server, "bridge", lambda url, **kw: calls.append((url, kw)))
+        result = runner.invoke(
+            app, ["mcp", "bridge", "--url", _BRIDGE_URL, "--login-timeout", "60"]
+        )
+        assert result.exit_code == 0, result.stderr
+        assert calls == [(_BRIDGE_URL, {"login_timeout": 60.0, "log_level": None})]
+
+    # criterio: 14-C39
+    @pytest.mark.parametrize(("removed", "note"), [(True, "Removed"), (False, "Nothing to remove")])
+    def test_logout(
+        self, runner: CliRunner, monkeypatch: pytest.MonkeyPatch, removed: bool, note: str
+    ) -> None:
+        monkeypatch.setattr(mcp_server, "bridge_logout", lambda url: removed)
+        result = runner.invoke(app, ["mcp", "bridge", "--logout", "--url", _BRIDGE_URL])
+        assert result.exit_code == 0
+        assert note in result.stderr
+        assert result.stdout == ""
+
+    # criterio: 14-C03
+    @pytest.mark.parametrize("extra", [[], ["--logout"]])
+    def test_without_the_extra_exits_2(
+        self, runner: CliRunner, monkeypatch: pytest.MonkeyPatch, extra: list[str]
+    ) -> None:
+        monkeypatch.setitem(sys.modules, "fastmcp", None)
+        result = runner.invoke(app, ["mcp", "bridge", "--url", _BRIDGE_URL, *extra])
+        assert result.exit_code == EXIT_CONFIG
+        assert "pynteracta[mcp]" in result.stderr
+        assert result.stdout == ""
+
+    # criterio: 14-C37
+    @pytest.mark.parametrize("extra", [[], ["--logout"]])
+    def test_without_keychain_exits_2(self, runner: CliRunner, extra: list[str]) -> None:
+        result = runner.invoke(app, ["mcp", "bridge", "--url", _BRIDGE_URL, *extra])
+        assert result.exit_code == EXIT_CONFIG
+        assert "keychain" in result.stderr
+        assert result.stdout == ""

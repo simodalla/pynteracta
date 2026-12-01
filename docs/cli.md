@@ -1654,8 +1654,10 @@ pynteracta tasks delete 7001 -y --output json   # {"task_id": 7001, "post_id": 2
 
 ## `mcp` commands
 
-The local MCP server. See the [Local MCP server](guides/mcp-server.md) guide for the tools, the
-configuration of the client and what to know before enabling task writes.
+The MCP server, locally on stdio or as a network server, and the bridge to the network server.
+See the guides: [Local MCP server](guides/mcp-server.md) (tools, client configuration, task
+writes), [Network MCP server](guides/mcp-network-server.md) (running the service) and
+[Connecting to the network MCP server](guides/mcp-bridge.md) (Claude Code and Claude Desktop).
 
 ### `mcp serve`
 
@@ -1683,6 +1685,69 @@ protocol on standard input and stays up until the client closes it.
 - Standard output carries the protocol only; logs go to standard error, at every `--log-level`.
 - With a service-account profile the server starts and warns on standard error that it acts
   with a technical identity.
+
+#### Network server: `--transport http`
+
+```bash
+pynteracta mcp serve --transport http \
+  --public-url https://mcp.example.org \
+  --web-client-id 000000000000-example.apps.googleusercontent.com \
+  --client-secret-file /etc/pynteracta/client_secret \
+  --server-key-file /etc/pynteracta/server.key
+```
+
+Starts the same server over HTTP, read-only, acting with the personal identity of whoever signs
+in through it with their Google account. Every setting can also come from a
+`PYNTERACTA_MCP_<NAME>` variable or from the `[mcp_server]` table of `config.toml` (precedence:
+option > variable > file > default); secrets are given only as files.
+
+| Flag | Description |
+|---|---|
+| `--transport [stdio\|http]` | `stdio` (default) or `http`. The flags below require `http`: with `stdio` they exit with code `2`. |
+| `--host TEXT` | Address to listen on (default `127.0.0.1`). |
+| `--port INTEGER` | Port to listen on (default `8765`). |
+| `--public-url TEXT` | Public `https` URL of the server, as clients and Google reach it (required). |
+| `--web-client-id TEXT` | Id of the organisation's Google OAuth "Web" client (required). |
+| `--client-secret-file PATH` | File with the "Web" client secret, mode `600` (required). |
+| `--server-key-file PATH` | File with the server key, at least 32 bytes, mode `600` (required). |
+| `--state-dir PATH` | Directory of the encrypted server state, mode `700` (default `mcp-server` in the user data directory). |
+| `--tls-cert-file PATH`, `--tls-key-file PATH` | TLS certificate and key; without them the server speaks plain HTTP behind a reverse proxy. |
+| `--session-idle-timeout FLOAT` | Seconds without calls after which a person's session is closed (default `3600`). |
+| `--max-sessions INTEGER` | Sessions kept in memory (default `200`). |
+| `--rate-limit INTEGER` | Tool calls per person per minute (default `60`). |
+
+- Refused at startup with code `2`, before opening the port: a service-account profile,
+  `--enable-task-writes`, `audit_log_bodies` or `audit_log_raw` in the profile, a non-`https`
+  public URL outside `localhost`/`127.0.0.1`, missing settings, secret files missing, empty or
+  readable by others, a server key shorter than 32 bytes, a state directory readable by others,
+  an incomplete TLS pair, an unknown key in `[mcp_server]`.
+- See the [Network MCP server](guides/mcp-network-server.md) guide.
+
+### `mcp bridge`
+
+```bash
+pynteracta mcp bridge --url https://mcp.example.org/mcp
+pynteracta mcp bridge --url https://mcp.example.org/mcp --login-timeout 120
+pynteracta mcp bridge --logout --url https://mcp.example.org/mcp
+```
+
+A local stdio process that forwards everything to a network MCP server, for clients that start
+only local processes (Claude Desktop). It is launched by the MCP client.
+
+| Flag | Description |
+|---|---|
+| `--url TEXT` | URL of the network MCP server (required). |
+| `--login-timeout FLOAT` | Seconds to wait for the sign-in in the browser (default `300`). |
+| `--logout` | Remove the bridge's tokens for that server from the system keychain, without network, and exit with `0` (a note says when there was nothing to remove). |
+
+- At the first connection it opens the browser to sign in; its tokens stay in the system
+  keychain, in entries bound to the URL. Two bridges started together sign in once.
+- Without a system keychain (or with a clear-text file backend) it exits with code `2` before
+  speaking the protocol; it never writes tokens to a file.
+- Standard output carries the protocol only; logs go to standard error.
+- Needs the `mcp` extra: without it the command exits with code `2` and names
+  `pynteracta[mcp]`.
+- See [Connecting to the network MCP server](guides/mcp-bridge.md).
 
 ---
 

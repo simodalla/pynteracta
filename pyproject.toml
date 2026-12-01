@@ -45,6 +45,7 @@ export = ["ruamel.yaml>=0.18", "pyarrow>=18"]
 google = ["keyring>=25"]
 mcp = [
     "fastmcp>=4.2.4,<4.3",
+    "filelock>=3.12",
     "keyring>=25",
 ]
 

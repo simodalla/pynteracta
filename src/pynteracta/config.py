@@ -58,6 +58,9 @@ class Config(BaseModel):
 
     current_profile: str = "default"
     profiles: dict[str, Profile] = {}
+    # Tabella ``[mcp_server]`` del server MCP di rete, conservata così com'è: la convalida
+    # solo l'avvio in rete, così una chiave sbagliata non rompe gli altri comandi (spec 14).
+    mcp_server: dict[str, Any] = {}
 
 
 class _EnvSettings(BaseSettings):

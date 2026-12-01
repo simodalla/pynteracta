@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import copy
 import logging
-import threading
+import re
 import tomllib
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,18 +20,23 @@ from typing import Any
 import pydantic
 import structlog
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
 
-from pynteracta import __version__, keychain
+from pynteracta import __version__
 from pynteracta.client import InteractaClient
-from pynteracta.config import Profile, config_file_path, load_config, resolve_profile
+from pynteracta.config import Config, Profile, config_file_path, load_config, resolve_profile
 from pynteracta.exceptions import ConfigurationError, InteractaError
+from pynteracta.logging import redact_string
 from pynteracta.mcp_server.errors import (
     ArgumentError,
     ErrorTranslationMiddleware,
+    Mode,
     Phase,
     WritePhase,
     tool_error,
+    unknown_outcome_error,
 )
+from pynteracta.mcp_server.sources import ClientSource, ProfileSource
 
 _log = structlog.get_logger("pynteracta.mcp_server")
 
@@ -52,23 +57,60 @@ SERVICE_ACCOUNT_WRITES_WARNING = "Task writes are enabled with a service account
 
 # Logger di terze parti che possono registrare argomenti e risultati degli strumenti, cioè
 # contenuti e dati personali: almeno WARNING, e senza traccia delle eccezioni.
-THIRD_PARTY_LOGGERS = ("fastmcp", "mcp", "httpx2")
+THIRD_PARTY_LOGGERS = ("fastmcp", "mcp", "httpx2", "uvicorn", "uvicorn.error", "uvicorn.access")
+
+
+# Valori che i messaggi di terze parti possono contenere già formattati: parametri OAuth nelle
+# query, token Google (non sono JWT), bearer (spec 14, RNF-014).
+_THIRD_PARTY_SECRET_RES = (
+    re.compile(
+        r"((?:code|state|access_token|refresh_token|id_token|client_secret|code_verifier)=)"
+        r"[^&\s\"']+"
+    ),
+    re.compile(r"ya29\.[\w.-]+"),
+    re.compile(r"1//[\w.-]+"),
+    re.compile(r"(?i)(bearer\s+)[\w.~+/=-]+"),
+)
+
+
+def redact_third_party(text: str) -> str:
+    """Toglie da un messaggio di terze parti token, codici e ``state``."""
+    text = redact_string(text)
+    for pattern in _THIRD_PARTY_SECRET_RES:
+        text = pattern.sub(lambda match: (match.group(1) if match.groups() else "") + "***", text)
+    return text
 
 
 class _NoTracebackHandler(logging.StreamHandler):  # type: ignore[type-arg]
-    """Scrive su stderr i record di terze parti senza la traccia dell'eccezione.
+    """Scrive su stderr i record di terze parti senza traccia, senza argomenti e redatti.
 
     Il messaggio di un'eccezione inattesa può contenere dati letti da Interacta (per esempio il
-    valore rifiutato da una validazione): resta il messaggio del record, la traccia no.
+    valore rifiutato da una validazione): resta il messaggio del record, la traccia no. Gli
+    argomenti del messaggio (``%s``) sono sostituiti da ``***``: fastmcp vi mette, per esempio,
+    l'id della transazione OAuth, che coincide con lo ``state``.
     """
 
     def emit(self, record: logging.LogRecord) -> None:
-        if record.exc_info or record.exc_text or record.stack_info:
-            record = copy.copy(record)
-            record.exc_info = None
-            record.exc_text = None
-            record.stack_info = None
+        record = copy.copy(record)
+        record.exc_info = None
+        record.exc_text = None
+        record.stack_info = None
+        if isinstance(record.args, Mapping):
+            record.args = {key: _mask(value) for key, value in record.args.items()}
+        elif record.args:
+            record.args = tuple(_mask(value) for value in record.args)
+        record.msg = redact_third_party(str(record.msg))
+        try:
+            record.getMessage()
+        except (TypeError, ValueError, KeyError):
+            # Un modello che non si formatta con gli argomenti mascherati compare senza.
+            record.args = None
         super().emit(record)
+
+
+def _mask(value: Any) -> Any:
+    """Un argomento di un messaggio di terze parti: i numeri restano, il resto diventa ``***``."""
+    return value if isinstance(value, (int, float)) else "***"
 
 
 def quiet_third_party_loggers() -> None:
@@ -93,35 +135,34 @@ def quiet_third_party_loggers() -> None:
 
 @dataclass
 class ServerContext:
-    """Ciò che gli strumenti condividono: profilo, avvisi, lock e client costruito al bisogno."""
+    """Ciò che gli strumenti condividono: profilo, avvisi, modo e sorgente del client.
+
+    Su stdio la sorgente è il profilo locale (:class:`ProfileSource`), costruita qui se non è
+    data; in rete è la sessione della persona che fa la richiesta.
+    """
 
     profile: Profile
     profile_name: str
     enable_task_writes: bool
     warnings: tuple[str, ...]
-    # Una chiamata verso Interacta alla volta: il client è sincrono e il rinnovo del token non
-    # deve sovrapporsi (RF-027a).
-    lock: threading.Lock = field(default_factory=threading.Lock)
-    _client: InteractaClient | None = field(default=None, repr=False)
+    mode: Mode = "stdio"
+    source: ClientSource = field(default=None, repr=False)  # type: ignore[assignment]
 
-    def get_client(self) -> InteractaClient:
-        """Il client del profilo, costruito alla prima chiamata e poi tenuto.
-
-        Se la costruzione fallisce (sessione Google assente, portachiavi non disponibile, chiave
-        illeggibile) l'errore risale e la chiamata successiva riprova.
-        """
-        if self._client is None:
-            if self.profile.auth_method == "google_oauth2" and not self.profile.google_oauth2_token:
-                # Portachiavi o extra ``google`` mancanti: il client li riporterebbe come errore
-                # di autenticazione; qui restano un problema di configurazione (RF-027d).
-                keychain.open_keychain()
-            self._client = InteractaClient(
+    def __post_init__(self) -> None:
+        if self.source is None:
+            self.source = ProfileSource(
                 profile=self.profile,
                 profile_name=self.profile_name,
-                audit=self.profile.audit_log,
-                audit_bodies=self.profile.audit_log_bodies,
+                enable_task_writes=self.enable_task_writes,
+                warnings=self.warnings,
             )
-        return self._client
+
+    def get_client(self) -> InteractaClient:
+        """Il client del profilo locale (solo con :class:`ProfileSource`)."""
+        if not isinstance(self.source, ProfileSource):
+            msg = "get_client() is only available with the local profile source."
+            raise TypeError(msg)
+        return self.source.get_client()
 
     @property
     def tenant(self) -> str:
@@ -130,20 +171,64 @@ class ServerContext:
 
     @contextmanager
     def session(self, write: WritePhase | None = None) -> Iterator[InteractaClient]:
-        """Il client per una chiamata di uno strumento, una alla volta.
+        """Il client per una chiamata di uno strumento, dalla sorgente.
 
-        Tiene il lock per tutta la chiamata e traduce gli errori tipizzati della libreria e
-        degli argomenti nel ``ToolError`` del server; le eccezioni inattese risalgono e fastmcp
-        le maschera. Uno strumento di scrittura passa la sua ``WritePhase``: un errore nato
-        dalla richiesta di scrittura già partita diventa un esito sconosciuto (RNF-009).
+        La sorgente tiene il suo lock per tutta la chiamata. Gli errori tipizzati della libreria e
+        degli argomenti, anche quelli nati costruendo il client, diventano il ``ToolError`` del
+        server; le eccezioni inattese risalgono e fastmcp le maschera, salvo dopo l'inizio di
+        una scrittura, dove diventano un esito sconosciuto. Uno strumento di scrittura
+        passa la sua ``WritePhase``: un errore nato dalla richiesta di scrittura già partita
+        diventa un esito sconosciuto (RNF-009).
         """
-        with self.lock:
-            try:
-                yield self.get_client()
-            except (ArgumentError, InteractaError) as error:
-                request = write.request if write is not None else None
-                phase: Phase = "write" if request is not None else "read"
-                raise tool_error(error, phase=phase, write_request=request) from None
+        try:
+            with self.source.acquire() as client:
+                yield client
+        except (ArgumentError, InteractaError) as error:
+            request = write.request if write is not None else None
+            phase: Phase = "write" if request is not None else "read"
+            raise tool_error(error, phase=phase, write_request=request, mode=self.mode) from None
+        except ToolError:
+            raise
+        except Exception:
+            if write is None or write.request is None:
+                raise
+            # Dopo l'inizio della scrittura un errore inatteso (risposta non JSON, corpo che
+            # non è un oggetto, risultato illeggibile) non dice se la scrittura è applicata.
+            raise unknown_outcome_error() from None
+
+
+def load_server_config(config_file: Path | None) -> Config:
+    """``config.toml`` senza rete; ogni problema diventa ``ConfigurationError``."""
+    path = config_file_path(config_file)
+    try:
+        return load_config(config_file)
+    except (tomllib.TOMLDecodeError, OSError) as exc:
+        msg = f"Cannot read the configuration file {path}: {type(exc).__name__}."
+        raise ConfigurationError(msg) from None
+    except pydantic.ValidationError as exc:
+        msg = f"Invalid configuration file {path}: {_validation_summary(exc)}."
+        raise ConfigurationError(msg) from None
+
+
+def check_network_profile(profile_name: str, profile: Profile) -> None:
+    """Rifiuta un profilo che il server di rete non accetta (RF-028a, RNF-014).
+
+    Raises:
+        ConfigurationError: service account, oppure audit log con i body o senza redazione.
+    """
+    if profile.auth_method == "service_account":
+        msg = (
+            f"Profile '{profile_name}' uses a service account: the network MCP server acts only "
+            "with the personal identity of whoever signs in through it."
+        )
+        raise ConfigurationError(msg)
+    for setting in ("audit_log_bodies", "audit_log_raw"):
+        if getattr(profile, setting):
+            msg = (
+                f"Setting '{setting}' of profile '{profile_name}' is not accepted by the network "
+                "MCP server: it would log personal data or unredacted tokens."
+            )
+            raise ConfigurationError(msg)
 
 
 def resolve_server_profile(
@@ -157,15 +242,7 @@ def resolve_server_profile(
     corrente, che può anche venire dalle sole variabili d'ambiente.
     """
     path = config_file_path(config_file)
-    try:
-        config = load_config(config_file)
-    except (tomllib.TOMLDecodeError, OSError) as exc:
-        msg = f"Cannot read the configuration file {path}: {type(exc).__name__}."
-        raise ConfigurationError(msg) from None
-    except pydantic.ValidationError as exc:
-        msg = f"Invalid configuration file {path}: {_validation_summary(exc)}."
-        raise ConfigurationError(msg) from None
-
+    config = load_server_config(config_file)
     if profile_name is not None and profile_name not in config.profiles:
         msg = f"Profile '{profile_name}' not found in {path}."
         raise ConfigurationError(msg)

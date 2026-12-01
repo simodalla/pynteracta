@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import subprocess
@@ -195,6 +196,29 @@ class TestServe:
         assert "Testo-riservato-in-eccezione" not in captured.err
         assert "Titolo-riservato" not in captured.err
 
+    # criterio: 14-C50
+    def test_third_party_messages_keep_numbers_and_never_break(
+        self,
+        tmp_path: Path,
+        fake_run: list[dict[str, Any]],
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        mcp_server.serve(SA_PROFILE, config_file=write_config(tmp_path), log_level="DEBUG")
+        capsys.readouterr()
+        log = logging.getLogger("mcp.server.streamable_http_manager")
+        log.warning("Refusing to open a new session: %d sessions are already open", 7)
+        log.warning("Transaction %s expired after %.1f seconds", "stato-riservato", 2.5)
+        log.warning("Odd format %d", "testo-riservato")
+        log.warning("Mapping %(id)s", {"id": "id-riservato"})
+        err = capsys.readouterr().err
+        assert "7 sessions are already open" in err
+        assert "Transaction *** expired after 2.5 seconds" in err
+        assert "Odd format" in err
+        assert "Mapping" in err
+        assert "Logging error" not in err
+        for secret in ("stato-riservato", "testo-riservato", "id-riservato"):
+            assert secret not in err
+
     # criterio: 11-C37
     def test_without_fastmcp_names_the_extra(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -256,6 +280,24 @@ async def _listed_tools(tmp_path: Path, *, writes: bool) -> list[dict[str, Any]]
         ),
         key=lambda tool: str(tool["name"]),
     )
+
+
+_SPEC_11_TOOLS = Path(__file__).resolve().parent.parent / "fixtures" / "mcp_tools_spec11.json"
+
+
+class TestToolListSinceSpec11:
+    # criterio: 14-C01
+    @pytest.mark.asyncio
+    async def test_only_identity_description_changed(self, tmp_path: Path) -> None:
+        frozen = json.loads(_SPEC_11_TOOLS.read_text(encoding="utf-8"))
+        current = json.loads(json.dumps(await _listed_tools(tmp_path, writes=True)))
+        old_identity = next(t for t in frozen if t["name"] == "get_current_identity")
+        new_identity = next(t for t in current if t["name"] == "get_current_identity")
+        assert new_identity["description"] != old_identity["description"]
+        assert "profile name" in new_identity["description"]
+        assert "sign-in on the server" in new_identity["description"]
+        new_identity["description"] = old_identity["description"]
+        assert current == frozen
 
 
 class TestToolList:

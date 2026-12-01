@@ -11,8 +11,8 @@
 An unofficial Python 3.12+ library and CLI client for the Interacta™ REST API (`external_v2`).
 Synchronous and typed: service-account and Google OAuth2 authentication, ten read resources, a
 write surface that grows one resource group at a time (tasks, posts, attachment upload and the
-admin area so far), a Typer CLI with table/JSON/YAML output and file export, and a local MCP
-server for Claude and other MCP clients. Current version and contents: see
+admin area so far), a Typer CLI with table/JSON/YAML output and file export, and an MCP server
+for Claude and other MCP clients, locally on stdio or read-only in your organisation's network. Current version and contents: see
 [`CHANGELOG.md`](https://github.com/simodalla/pynteracta/blob/main/CHANGELOG.md).
 
 ## Installation
@@ -27,7 +27,7 @@ uv pip install "pynteracta[parquet]"
 uv pip install "pynteracta[export]"
 # with the Google sign-in from the browser (system keychain support):
 uv pip install "pynteracta[google]"
-# with the local MCP server (pynteracta mcp serve):
+# with the MCP server (pynteracta mcp serve) and the bridge (pynteracta mcp bridge):
 uv pip install "pynteracta[mcp]"
 ```
 
@@ -121,6 +121,11 @@ pynteracta --version
   catalogs to an MCP client (Claude Desktop, Claude Code) with your own identity, over stdio on
   your machine; task create/edit/delete only with `--enable-task-writes`. See the
   [guide](https://github.com/simodalla/pynteracta/blob/main/docs/guides/mcp-server.md).
+- **Network MCP server** — `pynteracta mcp serve --transport http` runs the same read tools over
+  HTTP in your organisation's network: each person signs in with their own Google account through
+  the server; Claude Code connects directly, Claude Desktop through `pynteracta mcp bridge`. See
+  the [operator guide](https://github.com/simodalla/pynteracta/blob/main/docs/guides/mcp-network-server.md)
+  and the [guide for colleagues](https://github.com/simodalla/pynteracta/blob/main/docs/guides/mcp-bridge.md).
 - **Filtering & sorting** — curated kwargs/flags for posts and users, custom-field and workflow
   screen-field filters with opt-in validation against the community post-definition, generic
   `--filter KEY=VALUE` passthrough.
@@ -157,7 +162,9 @@ Full documentation: **<https://simodalla.github.io/pynteracta/>**
 - [CLI reference](https://github.com/simodalla/pynteracta/blob/main/docs/cli.md) — every command, flag and exit code.
 - Guides: [filtering and sorting posts](https://github.com/simodalla/pynteracta/blob/main/docs/guides/filtering-posts.md),
   [filtering and sorting users](https://github.com/simodalla/pynteracta/blob/main/docs/guides/filtering-users.md),
-  [local MCP server](https://github.com/simodalla/pynteracta/blob/main/docs/guides/mcp-server.md).
+  [local MCP server](https://github.com/simodalla/pynteracta/blob/main/docs/guides/mcp-server.md),
+  [network MCP server](https://github.com/simodalla/pynteracta/blob/main/docs/guides/mcp-network-server.md),
+  [connecting to the network MCP server](https://github.com/simodalla/pynteracta/blob/main/docs/guides/mcp-bridge.md).
 - [Authentication](https://github.com/simodalla/pynteracta/blob/main/docs/authentication.md), [configuration](https://github.com/simodalla/pynteracta/blob/main/docs/configuration.md),
   [audit logging](https://github.com/simodalla/pynteracta/blob/main/docs/logging.md), [testing](https://github.com/simodalla/pynteracta/blob/main/docs/testing.md).
 - Planning: [`ROADMAP.md`](https://github.com/simodalla/pynteracta/blob/main/ROADMAP.md) (what ships when), [`specs/`](https://github.com/simodalla/pynteracta/blob/main/specs/) (one spec per

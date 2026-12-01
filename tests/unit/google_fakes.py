@@ -31,13 +31,17 @@ EMAIL = "mario.rossi@example.org"
 class _MemoryBackend:
     """Backend di ``keyring`` in memoria, con le tre operazioni che usa :class:`Keychain`."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_chars: int | None = None) -> None:
         self.store: dict[tuple[str, str], str] = {}
+        self.max_chars = max_chars
 
     def get_password(self, service: str, username: str) -> str | None:
         return self.store.get((service, username))
 
     def set_password(self, service: str, username: str, password: str) -> None:
+        if self.max_chars is not None and len(password) > self.max_chars:
+            # Come Gestione credenziali di Windows oltre 2560 byte (1280 caratteri UTF-16).
+            raise OSError(1783, "The stub received bad data")
         self.store[(service, username)] = password
 
     def delete_password(self, service: str, username: str) -> None:
@@ -51,8 +55,9 @@ class _MemoryBackend:
 class MemoryKeychain(Keychain):
     """Un :class:`Keychain` vero su un backend in memoria: passa dalla stessa mappatura errori."""
 
-    def __init__(self) -> None:
-        self._memory = _MemoryBackend()
+    def __init__(self, max_chars: int | None = None) -> None:
+        """``max_chars``: limite di caratteri per voce, oltre il quale la scrittura fallisce."""
+        self._memory = _MemoryBackend(max_chars)
         super().__init__(self._memory)
 
     @property

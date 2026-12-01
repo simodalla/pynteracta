@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 import time
+import webbrowser
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -62,6 +63,20 @@ def _no_system_keychain(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_real_browser(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nessun test apre il browser vero (spec 14, 14-C40).
+
+    Un test che deve vedere l'apertura del browser (login Google, ponte) sostituisce a sua volta
+    ``webbrowser.open`` con una sonda; senza, la chiamata fa fallire il test.
+    """
+
+    def forbidden(*_args: object, **_kwargs: object) -> bool:
+        pytest.fail("a test tried to open the real browser")
+
+    monkeypatch.setattr(webbrowser, "open", forbidden)
+
+
+@pytest.fixture(autouse=True)
 def _restore_fastmcp_env() -> Iterator[None]:
     """Ripristina le variabili ``FASTMCP_*`` che il server MCP forza nel processo (spec 11)."""
     saved = {key: value for key, value in os.environ.items() if key.startswith("FASTMCP_")}
@@ -84,7 +99,16 @@ def tz_rome(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 @pytest.fixture
 def clean_logging() -> Iterator[None]:
     """Ripristina i logger che ``mcp_server.serve()`` configura (pynteracta e terze parti)."""
-    names = ("pynteracta", "pynteracta.audit", "fastmcp", "mcp", "httpx2")
+    names = (
+        "pynteracta",
+        "pynteracta.audit",
+        "fastmcp",
+        "mcp",
+        "httpx2",
+        "uvicorn",
+        "uvicorn.error",
+        "uvicorn.access",
+    )
     saved = {
         name: (lg.level, lg.propagate, list(lg.handlers))
         for name in names
