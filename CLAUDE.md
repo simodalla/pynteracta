@@ -20,9 +20,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 `pynteracta` is an unofficial Python 3.12+ library and CLI client for the Interacta™ REST API (`external_v2`). The library is synchronous-only (async client deferred, see `ROADMAP.md`). Current scope: service-account and Google OAuth2 auth (static token, or browser sign-in with the session in the system keychain and automatic renewal, spec 10), JWT lifecycle + caching, read access to auth/identity, users, posts, communities, catalogs, attachments, tasks, groups, hashtags and admin forms; the full write surface of [ADR 0001](specs/adr/0001-apertura-della-superficie-di-scrittura.md) (custom and event posts, comments and workflow, tasks, admin users/groups/catalogs/workspace, attachment upload), delivered by specs 02–08; the local stdio MCP server of [ADR 0002](specs/adr/0002-server-mcp-locale-e-login-google-integrato.md) (`pynteracta mcp serve`: 12 curated read tools, task create/edit/delete only with `--enable-task-writes`, never the admin area), delivered by spec 11; the read-only network MCP server of [ADR 0003](specs/adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md) (`pynteracta mcp serve --transport http`: the same 12 read tools over HTTP inside the organisation's network, personal Google identity per request through an OAuth proxy, encrypted state on file, opaque ids in the logs) and the local bridge `pynteracta mcp bridge` for Claude Desktop (tokens in the system keychain), delivered by spec 14. Optional extras: `yaml` and `parquet` for `--export` CLI support, `google` (`keyring`) for the browser sign-in, `mcp` (`fastmcp` + `keyring` + `filelock`) for the MCP server, network server and bridge.
 
 Deciso con [ADR 0003](specs/adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md) e
-ancora da realizzare: la ricerca di utenti e gruppi via MCP e le scritture su commenti, post e
-workflow accese a gruppi, su stdio e in rete. Il server di rete in sola lettura e il ponte sono
-realizzati dalla spec 14.
+ancora da realizzare: le scritture su commenti, post e workflow accese a gruppi, su stdio e in
+rete. Il server di rete in sola lettura e il ponte sono realizzati dalla spec 14. La ricerca di
+utenti e gruppi via MCP è ritirata da
+[ADR 0005](specs/adr/0005-ricerca-di-utenti-e-gruppi-via-mcp-ritirata.md): per un utente
+ordinario Interacta non trova nessuno.
 
 La fonte di verità sui requisiti è [`specs/prd.md`](specs/prd.md).
 
@@ -90,7 +92,9 @@ Vincoli che nessuna spec può violare. Le violazioni note stanno nella linea di 
   le conferme del client sono un di più, mai l'unica barriera. Mai via MCP senza un nuovo ADR:
   eliminazione dei post, marcatura per cancellazione, scritture dell'area admin, elenchi
   completi di utenti e gruppi. (Da
-  [ADR 0003](specs/adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md).)
+  [ADR 0003](specs/adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md).) Lo
+  stesso per la ricerca di utenti e gruppi e per i membri dei gruppi. (Da
+  [ADR 0005](specs/adr/0005-ricerca-di-utenti-e-gruppi-via-mcp-ritirata.md).)
 
 ## Branch Discipline
 
