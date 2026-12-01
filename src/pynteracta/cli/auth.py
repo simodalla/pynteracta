@@ -598,6 +598,15 @@ def logout(
             forget_client_secret=forget_client_secret,
             revoke=revoke,
         )
+    except ConfigurationError as exc:
+        # Il portachiavi si è aperto ma non ha letto o eliminato la sessione: non è stata
+        # rimossa. Gli errori della revoca non sono mai ConfigurationError (14-C55).
+        _print_cache_cleared(console, profile_name, cache_cleared)
+        console.print(
+            f"Google session not removed for profile '{profile_name}': the system keychain "
+            "could not be read or updated."
+        )
+        raise handle_error(exc, console=console) from exc
     except InteractaError as exc:
         # La revoca è fallita: la sessione locale è comunque eliminata (10-C29).
         _print_cache_cleared(console, profile_name, cache_cleared)

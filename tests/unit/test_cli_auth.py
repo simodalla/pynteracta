@@ -1631,6 +1631,38 @@ class TestAuthLogoutGoogle:
         assert "✓ Token cache cleared for profile 'default'." in result.output
         assert list((tmp_path / "tokens").glob("*.token.json")) == []
 
+    # criterio: 14-C55
+    @respx.mock
+    @pytest.mark.parametrize("failing", ["get", "delete"])
+    @pytest.mark.parametrize("revoke", [False, True], ids=["senza-revoca", "con-revoca"])
+    def test_keychain_failure_never_claims_the_session_removed(  # noqa: PLR0913, PLR0917
+        self,
+        runner: CliRunner,
+        tmp_path: Path,
+        memory_keychain: MemoryKeychain,
+        monkeypatch: pytest.MonkeyPatch,
+        failing: str,
+        revoke: bool,
+    ) -> None:
+        entry = save_session(memory_keychain)
+        respx.post(google_oauth.REVOKE_URL).mock(return_value=httpx.Response(200))
+        backend = memory_keychain._memory
+        original = getattr(backend, f"{failing}_password")
+
+        def broken(service: str, username: str, *rest: str) -> str | None:
+            if username == entry:
+                msg = "portachiavi bloccato"
+                raise RuntimeError(msg)
+            return original(service, username, *rest)
+
+        monkeypatch.setattr(backend, f"{failing}_password", broken)
+        args = ("--revoke",) if revoke else ()
+        result = self._logout(runner, _two_profiles(tmp_path), *args)
+        assert result.exit_code != 0
+        assert "Google session removed" not in result.output
+        assert "Google session not removed" in result.output
+        assert "portachiavi bloccato" not in result.output
+
     # criterio: 10-C25, 10-C27
     def test_google_profile_without_keyring(
         self, runner: CliRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
