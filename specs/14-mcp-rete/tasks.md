@@ -433,6 +433,46 @@ Regole comuni a ogni task con codice:
   5. Controlli bloccanti e di verifica aggiuntivi. Commit: `docs: guide del server MCP di rete e
      del ponte (14-T19)`.
 
+### [x] T22 – Ponte: voce del portachiavi entro il limite di Windows
+
+Aggiunto il 2026-12-01 dalla prova 3 di T20; si fa prima di riprendere la prova 3 e prima di T21.
+
+- Criteri: 14-C35, 14-C39
+- Dipende da: T15, T16
+- Perché:
+  - Gestione credenziali di Windows rifiuta le voci oltre 2560 byte, cioè 1280 caratteri in
+    UTF-16. Verificato sulla postazione: 1200 caratteri scritti, 1300 rifiutati con
+    `WinError 1783`.
+  - La voce unica del ponte dopo un login misura circa 2660 caratteri: la scrittura dei token
+    fallisce, il ponte lavora con i token in memoria e ogni avvio rifà il login.
+  - Il test di T15 stimava la voce con token finti più corti e senza l'involucro di fastmcp.
+- Test, in `test_mcp_bridge.py`:
+  - `MemoryKeychain` accetta un limite facoltativo di caratteri per voce e oltre il limite
+    rifiuta come Windows;
+  - 14-C35: con il limite di 1280, il primo avvio fa il login e il secondo non apre il browser;
+    nessuna voce supera 1280 caratteri;
+  - 14-C35: la voce del formato precedente, un JSON unico, si legge ancora;
+  - 14-C35: una parte mancante o con l'impronta sbagliata vale come voce assente: nuovo login,
+    nessuna eccezione;
+  - 14-C35: una scrittura più corta elimina le parti in più;
+  - 14-C35: una scrittura rifiutata dal portachiavi dà un avviso sullo standard error senza
+    valori, e il ponte continua con i token in memoria;
+  - 14-C39: `logout_bridge()` elimina indice e parti, e anche la voce del formato precedente.
+- Passi:
+  1. Scrivere i test e vederli rossi.
+  2. `mcp_server/bridge_client.py`:
+     - il JSON del ponte si divide in parti di al più 1000 caratteri, nelle voci
+       `mcp-bridge:<URL>#<n>`;
+     - la voce `mcp-bridge:<URL>` diventa l'indice: formato, numero di parti, impronta SHA-256
+       del JSON;
+     - si scrivono prima le parti, poi l'indice, poi si eliminano le parti in più;
+     - `logout_bridge()` elimina indice e parti;
+     - una scrittura rifiutata dà l'avviso `mcp.bridge_keychain_write_failed` e non solleva.
+  3. Piano, rischio "Limite di Windows": la divisione in due voci non basta, si annota la
+     divisione in parti. Guida del ponte: i token stanno in voci legate all'URL.
+  4. Controlli bloccanti. Commit: `fix(mcp): voce del portachiavi del ponte entro il limite di
+     Windows (14-T22)`.
+
 ### [ ] T20 – Prove sul campo (manuale)
 
 - Criteri: verifica manuale della spec (nessun criterio automatico)
@@ -511,10 +551,10 @@ Regole comuni a ogni task con codice:
 | 14-C32 | T07, T12 |
 | 14-C33 | T08 |
 | 14-C34 | T18 |
-| 14-C35 | T16 |
+| 14-C35 | T16, T22 |
 | 14-C36 | T17 |
 | 14-C37 | T15 |
 | 14-C38 | T16 |
-| 14-C39 | T15 |
+| 14-C39 | T15, T22 |
 | 14-C40 | T13 |
 | 14-C41 | T13, T16 |

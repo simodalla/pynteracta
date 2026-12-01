@@ -246,7 +246,7 @@ def bridge(url: str, *, login_timeout: float = 300.0, log_level: str | None = No
     Lo standard output porta solo messaggi del protocollo; i log vanno sullo standard error.
     Il portachiavi di sistema è aperto prima di parlare il protocollo. Al primo collegamento il
     ponte apre il browser per il login e aspetta al più ``login_timeout`` secondi; i token
-    vanno nel portachiavi, in una voce legata all'URL.
+    vanno nel portachiavi, in voci legate all'URL.
 
     Raises:
         ImportError: se manca l'extra ``pynteracta[mcp]``.

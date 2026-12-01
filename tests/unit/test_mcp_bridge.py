@@ -16,6 +16,7 @@ import httpx
 import keyring
 import pytest
 import respx
+import structlog
 from bridge_child import run_child
 from fastmcp import Client
 from google_fakes import MemoryKeychain
@@ -41,6 +42,7 @@ from pynteracta.mcp_server.bridge_client import (
     KeychainTokenStore,
     bridge_entry,
     build_bridge_proxy,
+    load_bridge_data,
     logout_bridge,
 )
 
@@ -55,7 +57,19 @@ def isolated_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return cache
 
 
-_WINDOWS_MAX_ENTRY = 2560
+# Gestione credenziali di Windows: 2560 byte per voce, cioè 1280 caratteri in UTF-16
+# (verificato sul campo il 2026-12-01: 1200 caratteri scritti, 1300 rifiutati).
+_WINDOWS_MAX_CHARS = 1280
+
+
+def _bridge_entries(kc: MemoryKeychain, url: str) -> dict[str, str]:
+    """Le voci del ponte per ``url``: l'indice e le sue parti."""
+    entry = bridge_entry(url)
+    return {
+        name: value
+        for name, value in kc.entries.items()
+        if name == entry or name.startswith(f"{entry}#")
+    }
 
 
 class TestStore:
@@ -71,12 +85,12 @@ class TestStore:
         assert bridge_entry(url) == entry
 
     @pytest.mark.asyncio
-    async def test_collections_share_one_entry(self) -> None:
+    async def test_collections_share_the_entries_of_the_url(self) -> None:
         kc = MemoryKeychain()
         store = KeychainTokenStore(kc, bridge_entry(_URL))
         await store.put("server", {"access_token": "a"}, collection="mcp-oauth-token")
         await store.put("server", {"client_id": "c"}, collection="mcp-oauth-client-info")
-        assert list(kc.entries) == [bridge_entry(_URL)]
+        assert kc.entries == _bridge_entries(kc, _URL)
         again = KeychainTokenStore(kc, bridge_entry(_URL))
         assert await again.get("server", collection="mcp-oauth-token") == {"access_token": "a"}
         assert await again.delete("server", collection="mcp-oauth-token") is True
@@ -91,43 +105,33 @@ class TestStore:
         other = KeychainTokenStore(kc, bridge_entry("https://altro.example.org/mcp"))
         assert await other.get("k", collection="c") is None
 
+    # criterio: 14-C35
     @pytest.mark.asyncio
-    async def test_realistic_entry_fits_the_windows_limit(self) -> None:
-        kc = MemoryKeychain()
+    async def test_large_values_are_split_within_the_windows_limit(self) -> None:
+        kc = MemoryKeychain(max_chars=_WINDOWS_MAX_CHARS)
         store = KeychainTokenStore(kc, bridge_entry(_URL))
-        # I token emessi dal server misurano circa 450 caratteri (login simulato, 2026-11-29):
-        # qui 512, con margine.
-        jwt_like = "eyJ" + "a" * 300 + "." + "b" * 150 + "." + "c" * 57
-        await store.put(
-            "https://mcp.example.org/mcp",
-            {
-                "access_token": jwt_like,
-                "refresh_token": jwt_like,
-                "token_type": "Bearer",
-                "expires_in": 3600,
-                "scope": "openid https://www.googleapis.com/auth/userinfo.email",
-            },
-            collection="mcp-oauth-token",
-        )
-        await store.put(
-            "https://mcp.example.org/mcp",
-            {
-                "client_id": "8f5d2c4e-0f0b-4a7e-9d63-2f1c3b5a7e90",
-                "redirect_uris": ["http://localhost:51234/callback"],
-                "client_name": "pynteracta bridge",
-                "grant_types": ["authorization_code", "refresh_token"],
-                "response_types": ["code"],
-                "token_endpoint_auth_method": "none",
-                "scope": "openid https://www.googleapis.com/auth/userinfo.email",
-            },
-            collection="mcp-oauth-client-info",
-        )
-        size = len(kc.entries[bridge_entry(_URL)].encode())
-        # Rischio del piano: Gestione credenziali di Windows accetta al più 2560 byte per voce.
-        assert size < _WINDOWS_MAX_ENTRY, size
+        token = {"access_token": "eyJ" + "a" * 3000, "refresh_token": "eyJ" + "b" * 3000}
+        await store.put("server", token, collection="mcp-oauth-token")
+        entries = _bridge_entries(kc, _URL)
+        assert len(entries) > 2  # noqa: PLR2004
+        assert all(len(value) <= _WINDOWS_MAX_CHARS for value in entries.values())
+        again = KeychainTokenStore(kc, bridge_entry(_URL))
+        assert await again.get("server", collection="mcp-oauth-token") == token
 
 
 class TestLogout:
+    # criterio: 14-C39
+    @pytest.mark.asyncio
+    async def test_logout_removes_the_index_and_every_part(
+        self, memory_keychain: MemoryKeychain
+    ) -> None:
+        store = KeychainTokenStore(memory_keychain, bridge_entry(_URL))
+        await store.put("server", {"access_token": "x" * 3000}, collection="mcp-oauth-token")
+        memory_keychain.set("altra-voce", "resta")
+        assert len(_bridge_entries(memory_keychain, _URL)) > 1
+        assert logout_bridge(_URL) is True
+        assert list(memory_keychain.entries) == ["altra-voce"]
+
     # criterio: 14-C39
     @respx.mock
     def test_logout_removes_the_entry_without_network(
@@ -188,8 +192,7 @@ class TestKeychainRequired:
 
 
 def _collections(kc: MemoryKeychain, url: str) -> set[str]:
-    raw = kc.entries.get(bridge_entry(url))
-    return {key.split("::")[0] for key in json.loads(raw)} if raw else set()
+    return {key.split("::")[0] for key in load_bridge_data(kc, bridge_entry(url))}
 
 
 async def _use_bridge(
@@ -253,6 +256,97 @@ class TestForwarding:
             _tools, result = await _use_bridge(kc, RESOURCE, second.app)
         assert len(browser.opened) == 1
         assert result.structured_content["user"]["id"] == USER_IDS["A"]
+
+
+async def _split_store(kc: MemoryKeychain) -> KeychainTokenStore:
+    """Un archivio con un valore grande, che occupa più parti."""
+    store = KeychainTokenStore(kc, bridge_entry(_URL))
+    await store.put("server", {"access_token": "x" * 2500}, collection="mcp-oauth-token")
+    return store
+
+
+class TestWindowsLimit:
+    """Voci entro il limite di Gestione credenziali di Windows (task 14-T22)."""
+
+    # criterio: 14-C35
+    @pytest.mark.asyncio
+    @respx.mock
+    @pytest.mark.usefixtures("isolated_cache")
+    async def test_login_is_kept_across_starts_within_the_windows_limit(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        FakeInteracta().install()
+        kc = MemoryKeychain(max_chars=_WINDOWS_MAX_CHARS)
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            browser = HeadlessBrowser(http, PERSON_A)
+            monkeypatch.setattr(webbrowser, "open", browser)
+            await _use_bridge(kc, RESOURCE, net.app)
+            _tools, again = await _use_bridge(kc, RESOURCE, net.app)
+        assert len(browser.opened) == 1
+        assert again.structured_content["user"]["id"] == USER_IDS["A"]
+        assert "mcp-oauth-token" in _collections(kc, RESOURCE)
+        entries = _bridge_entries(kc, RESOURCE)
+        assert all(len(value) <= _WINDOWS_MAX_CHARS for value in entries.values())
+
+    # criterio: 14-C35
+    @pytest.mark.asyncio
+    async def test_previous_single_entry_format_is_still_read(self) -> None:
+        source = MemoryKeychain()
+        await KeychainTokenStore(source, "sorgente").put(
+            "server", {"client_id": "c"}, collection="mcp-oauth-client-info"
+        )
+        kc = MemoryKeychain()
+        kc.set(bridge_entry(_URL), json.dumps(load_bridge_data(source, "sorgente")))
+        store = KeychainTokenStore(kc, bridge_entry(_URL))
+        assert await store.get("server", collection="mcp-oauth-client-info") == {"client_id": "c"}
+
+    # criterio: 14-C35
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("damage", ["missing", "altered"])
+    async def test_damaged_part_reads_as_no_saved_sign_in(self, damage: str) -> None:
+        kc = MemoryKeychain()
+        await _split_store(kc)
+        part = f"{bridge_entry(_URL)}#2"
+        assert part in kc.entries
+        if damage == "missing":
+            kc.delete(part)
+        else:
+            kc.set(part, "y" * len(kc.entries[part]))
+        store = KeychainTokenStore(kc, bridge_entry(_URL))
+        assert await store.get("server", collection="mcp-oauth-token") is None
+
+    # criterio: 14-C35
+    @pytest.mark.asyncio
+    async def test_shorter_write_removes_the_extra_parts(self) -> None:
+        kc = MemoryKeychain()
+        store = await _split_store(kc)
+        await store.put("server", {"client_id": "c"}, collection="mcp-oauth-client-info")
+        await store.delete("server", collection="mcp-oauth-token")
+        assert sorted(_bridge_entries(kc, _URL)) == [bridge_entry(_URL), f"{bridge_entry(_URL)}#1"]
+
+    # criterio: 14-C35
+    @pytest.mark.asyncio
+    @respx.mock
+    @pytest.mark.usefixtures("isolated_cache", "fresh_loggers")
+    async def test_rejected_write_warns_and_the_bridge_keeps_working(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        FakeInteracta().install()
+        kc = MemoryKeychain(max_chars=10)
+        net = network_server(tmp_path)
+        with structlog.testing.capture_logs() as logs:
+            async with http_client(net.app, PUBLIC_URL) as http:
+                browser = HeadlessBrowser(http, PERSON_A)
+                monkeypatch.setattr(webbrowser, "open", browser)
+                _tools, result = await _use_bridge(kc, RESOURCE, net.app)
+        assert result.structured_content["user"]["id"] == USER_IDS["A"]
+        assert kc.entries == {}
+        warnings = [log for log in logs if log["event"] == "mcp.bridge_keychain_write_failed"]
+        assert warnings
+        assert all(log["log_level"] == "warning" for log in warnings)
+        assert "eyJ" not in repr(warnings)
+        assert "client_id" not in repr(warnings)
 
 
 @pytest.mark.usefixtures("isolated_cache")

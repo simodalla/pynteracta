@@ -1741,7 +1741,7 @@ only local processes (Claude Desktop). It is launched by the MCP client.
 | `--logout` | Remove the bridge's tokens for that server from the system keychain, without network, and exit with `0` (a note says when there was nothing to remove). |
 
 - At the first connection it opens the browser to sign in; its tokens stay in the system
-  keychain, in an entry bound to the URL. Two bridges started together sign in once.
+  keychain, in entries bound to the URL. Two bridges started together sign in once.
 - Without a system keychain (or with a clear-text file backend) it exits with code `2` before
   speaking the protocol; it never writes tokens to a file.
 - Standard output carries the protocol only; logs go to standard error.

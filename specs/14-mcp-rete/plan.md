@@ -371,7 +371,11 @@ Verifica manuale: le quattro prove della spec, con gli esiti in
   dei token del ponte può superarlo. Mitigazione: un test misura la lunghezza della voce con
   token di dimensione realistica. Se si supera, la voce si divide in due (token e client), sempre
   legate all'URL, e `--logout` le elimina entrambe. Da segnalare nella verifica se resta un
-  dubbio.
+  dubbio. Esito (2026-12-01, prova 3 di T20 e task T22): il test stimava la voce con token
+  finti più corti; dopo un login vero la voce misura circa 2660 caratteri e Windows ne accetta
+  1280 (2560 byte in UTF-16). Due voci non bastano: il JSON si divide in parti di al più 1000
+  caratteri (`mcp-bridge:<URL>#<n>`), con un indice nella voce `mcp-bridge:<URL>` (numero di
+  parti e impronta SHA-256). Una scrittura rifiutata dà un avviso e lascia i token in memoria.
 - **Pagina di consenso e cookie nei test**: il consenso `"remember"` usa cookie e
   `Sec-Fetch-Site`. Mitigazione: il contratto (f) fissa gli header che il browser simulato deve
   mandare.

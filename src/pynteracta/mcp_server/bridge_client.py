@@ -4,7 +4,7 @@
 Il client MCP avvia il ponte come processo locale e parla stdio con lui; il ponte inoltra tutto
 al server di rete. Al primo collegamento apre il browser per il login (consenso del server e
 account Google); i token che il server gli emette, con la registrazione del client, stanno nel
-portachiavi di sistema in una voce legata all'URL del server, mai su file (RNF-012).
+portachiavi di sistema in voci legate all'URL del server, mai su file (RNF-012).
 
 Due ponti avviati insieme verso lo stesso server fanno un solo login: il collegamento al server
 avviene tenendo un lock su file per URL, così il secondo trova i token del primo.
@@ -151,12 +151,115 @@ def lock_path(url: str) -> Path:
     return Path(platformdirs.user_cache_dir("pynteracta")) / "mcp-bridge" / f"{digest}.lock"
 
 
-class KeychainTokenStore(BaseStore):
-    """Archivio dei token del client OAuth di fastmcp in **una** voce del portachiavi.
+# Gestione credenziali di Windows accetta al più 2560 byte per voce, cioè 1280 caratteri in
+# UTF-16; il JSON del ponte è ASCII (``ensure_ascii``), quindi un carattere vale un'unità.
+# Dopo un login la voce unica misurava circa 2660 caratteri: si divide in parti con margine.
+PART_CHARS = 1000
+_INDEX_FORMAT = 2
+# Tetto alle parti cercate da ``--logout`` oltre quelle dell'indice (indice rovinato o assente).
+_MAX_PARTS = 64
 
-    Tutte le collezioni (token, registrazione del client, scadenza) stanno in un JSON nella voce
-    ``mcp-bridge:<URL>``: una voce sola si elimina con ``--logout`` senza elencare le chiavi.
-    Passa da :mod:`pynteracta.keychain`, con la sua allowlist dei backend.
+
+def _part_name(entry: str, number: int) -> str:
+    return f"{entry}#{number}"
+
+
+def _digest(payload: str) -> str:
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def _parse(raw: str | None) -> Any:
+    """Il JSON di una voce, o ``None`` se manca o non è JSON valido."""
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+
+
+def _index_parts(head: Any) -> int | None:
+    """Il numero di parti di un indice; ``None`` se ``head`` non è un indice (0 se rovinato)."""
+    if not (isinstance(head, dict) and head.get("format") == _INDEX_FORMAT):
+        return None
+    parts = head.get("parts")
+    return parts if isinstance(parts, int) and parts > 0 else 0
+
+
+def load_bridge_data(kc: Keychain, entry: str) -> dict[str, str]:
+    """Le collezioni salvate dal ponte nella voce ``entry`` e nelle sue parti.
+
+    Formato attuale: ``entry`` è un indice (formato, numero di parti, impronta SHA-256 del JSON)
+    e il JSON sta nelle voci ``entry#1`` … ``entry#n``. Una voce del formato precedente, il JSON
+    intero in ``entry``, si legge ancora. Una parte mancante o un'impronta che non torna valgono
+    come voce assente: il ponte rifà il login.
+    """
+    head = _parse(kc.get(entry))
+    parts = _index_parts(head)
+    data: Any = head
+    if parts is not None:
+        chunks = [kc.get(_part_name(entry, number)) for number in range(1, parts + 1)]
+        payload = "".join(chunk or "" for chunk in chunks)
+        complete = parts > 0 and all(chunks) and _digest(payload) == head.get("sha256")
+        data = _parse(payload) if complete else None
+    return data if isinstance(data, dict) else {}
+
+
+def _stored_parts(kc: Keychain, entry: str) -> int:
+    """Quante parti risultano dall'indice salvato (0 se non c'è o non è un indice)."""
+    return _index_parts(_parse(kc.get(entry))) or 0
+
+
+def _delete_parts(kc: Keychain, entry: str, start: int, stop: int) -> None:
+    """Elimina le parti da ``start`` in poi: fino a ``stop`` e oltre, finché ne trova."""
+    number = start
+    while number <= stop or (number <= _MAX_PARTS and kc.get(_part_name(entry, number))):
+        kc.delete(_part_name(entry, number))
+        number += 1
+
+
+def save_bridge_data(kc: Keychain, entry: str, data: dict[str, str]) -> None:
+    """Scrive le collezioni del ponte: prima le parti, poi l'indice, poi toglie le parti in più.
+
+    Con ``data`` vuoto elimina indice e parti.
+
+    Raises:
+        ConfigurationError: il portachiavi rifiuta una scrittura o un'eliminazione.
+    """
+    previous = _stored_parts(kc, entry)
+    if not data:
+        kc.delete(entry)
+        _delete_parts(kc, entry, 1, previous)
+        return
+    payload = json.dumps(data, separators=(",", ":"))
+    chunks = [payload[at : at + PART_CHARS] for at in range(0, len(payload), PART_CHARS)]
+    for number, chunk in enumerate(chunks, start=1):
+        kc.set(_part_name(entry, number), chunk)
+    index = {"format": _INDEX_FORMAT, "parts": len(chunks), "sha256": _digest(payload)}
+    kc.set(entry, json.dumps(index, separators=(",", ":")))
+    _delete_parts(kc, entry, len(chunks) + 1, previous)
+
+
+def delete_bridge_data(kc: Keychain, entry: str) -> bool:
+    """Elimina indice e parti del ponte; ``True`` se c'era qualcosa."""
+    existed = kc.get(entry) is not None or kc.get(_part_name(entry, 1)) is not None
+    previous = _stored_parts(kc, entry)
+    kc.delete(entry)
+    _delete_parts(kc, entry, 1, previous)
+    return existed
+
+
+class KeychainTokenStore(BaseStore):
+    """Archivio dei token del client OAuth di fastmcp nelle voci del portachiavi del ponte.
+
+    Tutte le collezioni (token, registrazione del client, scadenza) stanno in un JSON legato
+    all'URL, diviso in parti entro il limite di Windows (:func:`save_bridge_data`); ``--logout``
+    elimina indice e parti senza elencare le chiavi. Passa da :mod:`pynteracta.keychain`, con la
+    sua allowlist dei backend.
+
+    Una scrittura rifiutata dal portachiavi non interrompe il ponte: i token restano in memoria
+    per questo processo, e un avviso sullo standard error dice che al prossimo avvio servirà un
+    nuovo login.
     """
 
     def __init__(self, kc: Keychain, entry: str) -> None:
@@ -165,20 +268,18 @@ class KeychainTokenStore(BaseStore):
         super().__init__()
 
     def _load(self) -> dict[str, str]:
-        raw = self._keychain.get(self._entry)
-        if not raw:
-            return {}
-        try:
-            data = json.loads(raw)
-        except json.JSONDecodeError:
-            return {}
-        return data if isinstance(data, dict) else {}
+        return load_bridge_data(self._keychain, self._entry)
 
     def _save(self, data: dict[str, str]) -> None:
-        if data:
-            self._keychain.set(self._entry, json.dumps(data, separators=(",", ":")))
-        else:
-            self._keychain.delete(self._entry)
+        try:
+            save_bridge_data(self._keychain, self._entry, data)
+        except ConfigurationError as exc:
+            # Il messaggio nomina solo l'operazione e il tipo dell'errore, mai un valore.
+            _log.warning(
+                "mcp.bridge_keychain_write_failed",
+                reason=str(exc),
+                note="The sign-in is kept in memory only: the next start will ask to sign in.",
+            )
 
     async def _get_managed_entry(self, *, key: str, collection: str) -> ManagedEntry | None:
         raw = self._load().get(compound_key(collection=collection, key=key))
@@ -226,11 +327,7 @@ def logout_bridge(url: str) -> bool:
     Returns:
         ``True`` se c'era qualcosa da eliminare.
     """
-    kc = open_bridge_keychain()
-    entry = bridge_entry(url)
-    existed = kc.get(entry) is not None
-    kc.delete(entry)
-    return existed
+    return delete_bridge_data(open_bridge_keychain(), bridge_entry(url))
 
 
 class LockedClient(Client[Any]):

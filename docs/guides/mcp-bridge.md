@@ -52,8 +52,9 @@ Then add it to `claude_desktop_config.json`:
 At the first connection the bridge opens your browser to sign in (consent page of the server,
 then your Google account) and waits up to `--login-timeout` seconds (default 300). The tokens
 the server issues to the bridge stay in your **system keychain** (macOS Keychain, Windows
-Credential Manager), in an entry bound to the server URL; restarts of Claude Desktop do not ask
-you to sign in again, and expired tokens are renewed without the browser. If the renewal is
+Credential Manager), in entries bound to the server URL (`mcp-bridge:<URL>` and its parts
+`mcp-bridge:<URL>#1`, `#2`…, each within the size limit of Windows Credential Manager);
+restarts of Claude Desktop do not ask you to sign in again, and expired tokens are renewed without the browser. If the renewal is
 refused (for example after the server's key was changed), the bridge opens the browser again.
 
 Claude Desktop may start the bridge twice at the same time: the second one waits for the first
