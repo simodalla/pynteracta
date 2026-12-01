@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Server MCP di rete su uvicorn vero, su ``127.0.0.1``: TLS e log di accesso (spec 14).
+"""Server MCP di rete su uvicorn vero, su ``127.0.0.1``: TLS, log di accesso, arresto (spec 14).
 
 Unici test della spec con una porta vera: nessuna rete esterna, porta scelta dal sistema.
 """
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import datetime
 import ipaddress
@@ -29,6 +30,8 @@ from mcp_http_helpers import network_server, write_secret
 from pynteracta.mcp_server import http_server
 
 _START_TIMEOUT = 10.0
+# Margine del test oltre i 5 secondi dell'arresto (14-C44).
+_STOP_TOLERANCE = 2.0
 
 
 def _self_signed(directory: Path) -> tuple[Path, Path]:
@@ -106,3 +109,55 @@ def test_uvicorn_access_log_is_off(tmp_path: Path, caplog: pytest.LogCaptureFixt
         if record.name.split(".")[0] in {"uvicorn", "fastmcp", "mcp", "pynteracta"}
     ]
     assert not [message for message in server_records if "CODICE-FINTO" in message]
+
+
+async def _endless_stream(scope: Any, receive: Any, send: Any) -> None:
+    """App ASGI di prova: risponde in streaming senza fine, come uno stream ``GET /mcp``."""
+    if scope["type"] == "lifespan":
+        while True:
+            message = await receive()
+            if message["type"] == "lifespan.startup":
+                await send({"type": "lifespan.startup.complete"})
+            elif message["type"] == "lifespan.shutdown":
+                await send({"type": "lifespan.shutdown.complete"})
+                return
+    await send({"type": "http.response.start", "status": 200, "headers": []})
+    while True:
+        await send({"type": "http.response.body", "body": b".", "more_body": True})
+        await asyncio.sleep(0.1)
+
+
+def _read_forever(url: str, first_chunk: threading.Event) -> None:
+    try:
+        with httpx.stream("GET", url, timeout=30) as response:
+            for _chunk in response.iter_bytes():
+                first_chunk.set()
+    except httpx.HTTPError:
+        pass  # La connessione chiusa dal server all'arresto è l'esito atteso.
+
+
+# criterio: 14-C44
+def test_stop_with_an_open_stream_ends_within_five_seconds(tmp_path: Path) -> None:
+    net = network_server(tmp_path)
+    settings = dataclasses.replace(net.settings, port=0)
+    server = http_server.make_uvicorn_server(_endless_stream, settings)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + _START_TIMEOUT
+    while not server.started:
+        assert time.monotonic() < deadline, "uvicorn did not start"
+        time.sleep(0.02)
+    port = server.servers[0].sockets[0].getsockname()[1]
+    first_chunk = threading.Event()
+    reader = threading.Thread(
+        target=_read_forever, args=(f"http://127.0.0.1:{port}/mcp", first_chunk), daemon=True
+    )
+    reader.start()
+    assert first_chunk.wait(_START_TIMEOUT), "the stream did not start"
+    stopping = time.monotonic()
+    # Lo stesso effetto del segnale di terminazione.
+    server.should_exit = True
+    thread.join(5 + _STOP_TOLERANCE)
+    elapsed = time.monotonic() - stopping
+    assert not thread.is_alive(), f"server still running after {elapsed:.1f} s"
+    assert elapsed < 5 + _STOP_TOLERANCE

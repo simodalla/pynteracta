@@ -63,6 +63,10 @@ MCP_PATH = "/mcp"
 VERIFY_CACHE_SECONDS = 300
 # Lo stesso timeout predefinito del verificatore di fastmcp.
 _VERIFY_TIMEOUT_SECONDS = 10
+# All'arresto le connessioni ancora aperte, compresi gli stream che i client MCP tengono aperti
+# a lungo, si chiudono entro questo tempo (14-C44): senza limite uvicorn le aspetterebbe e
+# systemd ucciderebbe il processo dopo 90 s.
+SHUTDOWN_TIMEOUT_SECONDS = 5
 
 _log = structlog.get_logger("pynteracta.mcp_server.http")
 
@@ -248,6 +252,7 @@ def make_uvicorn_server(app: ASGIApp, settings: HttpSettings) -> uvicorn.Server:
 
     Il log di accesso di uvicorn registrerebbe la query (authorization code e ``state``): al
     suo posto c'è :class:`~pynteracta.mcp_server.access_log.AccessLogMiddleware` (RNF-014b).
+    All'arresto le connessioni aperte si chiudono entro :data:`SHUTDOWN_TIMEOUT_SECONDS`.
     """
     config = uvicorn.Config(
         app,
@@ -259,6 +264,7 @@ def make_uvicorn_server(app: ASGIApp, settings: HttpSettings) -> uvicorn.Server:
         ssl_certfile=None if settings.tls_cert_file is None else str(settings.tls_cert_file),
         ssl_keyfile=None if settings.tls_key_file is None else str(settings.tls_key_file),
         lifespan="on",
+        timeout_graceful_shutdown=SHUTDOWN_TIMEOUT_SECONDS,
     )
     return uvicorn.Server(config)
 

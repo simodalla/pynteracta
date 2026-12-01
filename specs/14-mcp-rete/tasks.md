@@ -499,7 +499,7 @@ nel timeout di 10 s, fastmcp ha risposto `401` e il client ha riaperto il browse
   5. Controlli bloccanti. Commit: `fix(mcp): verifica presso Google con cache e 503 quando
      Google non risponde (14-T23)`.
 
-### [ ] T24 – Arresto entro 5 secondi con stream aperti
+### [x] T24 – Arresto entro 5 secondi con stream aperti
 
 Aggiunto il 2026-12-01 dalle prove di T20 (riavvio della prova 3): lo stop aspettava gli stream
 dei client e systemd ha ucciso il processo dopo 90 s.

@@ -238,6 +238,8 @@ The other settings come from the `[mcp_server]` table of the service user's `con
 ## Restarts and key rotation
 
 - **Restart or upgrade** with the same server key and state directory: nobody signs in again.
+  On stop the server closes the connections still open, including the long-lived streams of
+  MCP clients, within 5 seconds; the clients reconnect by themselves when it is back.
 - **New client secret** (same server key): the state stays readable; nobody signs in again.
 - **New server key**: the existing state becomes unreadable. The server starts anyway and
   everyone signs in again from their client at the next call. Use it to sign everybody out.
