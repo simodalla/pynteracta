@@ -212,6 +212,13 @@ The other settings come from the `[mcp_server]` table of the service user's `con
   exchanges the Google token with Interacta again. A session in use is never closed.
 - Beyond `--rate-limit` tool calls per minute, a person's call returns a `rate_limited` error
   that says to wait; other people are not affected. The server never retries.
+- The server checks each person's Google token with Google and remembers a successful check for
+  5 minutes (never beyond the token's expiry), so most requests do not reach Google. A person
+  who revokes the app's access from their Google account is cut off within 5 minutes.
+- When Google does not answer the check in time, cannot be reached or answers with a server
+  error, the request gets `503` with `Retry-After: 30` and a message that says to retry, not
+  `401`: the client does not ask the person to sign in again. A token that Google rejects still
+  gets `401`.
 
 ## Logs
 

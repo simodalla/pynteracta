@@ -41,6 +41,7 @@ from mcp.types import INTERNAL_ERROR
 from pynteracta import keychain
 from pynteracta.exceptions import ConfigurationError
 from pynteracta.keychain import Keychain
+from pynteracta.mcp_server.google_check import GOOGLE_UNAVAILABLE_MESSAGE
 
 _log = structlog.get_logger("pynteracta.mcp_server.bridge")
 
@@ -92,6 +93,9 @@ def describe_failure(exc: BaseException, url: str, login_timeout: float) -> str:
     server = normalize_url(url)
     chain = _chain(exc)
     text = " ".join(str(item) for item in chain).lower()
+    if GOOGLE_UNAVAILABLE_MESSAGE.lower() in text:
+        # Il server non ha potuto verificare il token presso Google (503): niente login.
+        return f"The Interacta MCP server at {server} {GOOGLE_UNAVAILABLE_MESSAGE}"
     if "oauth callback timed out" in text:
         return (
             f"Sign-in to the Interacta MCP server did not complete within {login_timeout:g} "

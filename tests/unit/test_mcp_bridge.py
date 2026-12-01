@@ -10,6 +10,7 @@ import threading
 import time
 import webbrowser
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -347,6 +348,32 @@ class TestWindowsLimit:
         assert all(log["log_level"] == "warning" for log in warnings)
         assert "eyJ" not in repr(warnings)
         assert "client_id" not in repr(warnings)
+
+
+class TestGoogleUnavailable:
+    # criterio: 14-C43
+    @pytest.mark.asyncio
+    @respx.mock
+    @pytest.mark.usefixtures("isolated_cache")
+    async def test_bridge_reports_503_without_opening_the_browser(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from fastmcp.utilities import token_cache  # noqa: PLC0415
+
+        FakeInteracta().install()
+        kc = MemoryKeychain()
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            browser = HeadlessBrowser(http, PERSON_A)
+            monkeypatch.setattr(webbrowser, "open", browser)
+            await _use_bridge(kc, RESOURCE, net.app)
+            real = time.time
+            clock = SimpleNamespace(time=lambda: real() + 301, monotonic=time.monotonic)
+            monkeypatch.setattr(token_cache, "time", clock)
+            net.google.verify_failure = "timeout"
+            with pytest.raises(MCPError, match="cannot verify the sign-in with Google"):
+                await _use_bridge(kc, RESOURCE, net.app)
+        assert len(browser.opened) == 1
 
 
 @pytest.mark.usefixtures("isolated_cache")

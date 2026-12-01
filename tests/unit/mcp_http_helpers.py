@@ -70,6 +70,9 @@ class FakeGoogle:
 
     ``calls`` registra metodo e percorso di ogni richiesta; ``revoked`` contiene i token Google
     che ``tokeninfo`` rifiuta; ``refresh_rejected`` le persone il cui rinnovo è rifiutato.
+    ``verify_failure`` simula un guasto di ``tokeninfo``: ``"timeout"``, ``"connect"``,
+    ``"503"`` (Google non disponibile) o ``"400"`` (token rifiutato). ``tokeninfo_expires_in``
+    è la durata residua che ``tokeninfo`` dichiara.
     """
 
     audience: str = WEB_CLIENT_ID
@@ -77,6 +80,8 @@ class FakeGoogle:
     revoked: set[str] = field(default_factory=set)
     refresh_rejected: set[str] = field(default_factory=set)
     generation: dict[str, int] = field(default_factory=dict)
+    verify_failure: str | None = None
+    tokeninfo_expires_in: int = 3600
 
     def transport(self) -> httpx2.MockTransport:
         """Il trasporto da dare al provider."""
@@ -117,6 +122,34 @@ class FakeGoogle:
             return None
         return self._by(lambda p: token.startswith(f"ya29.finto-{p.key}-"))
 
+    def _verify_failure(self, request: httpx2.Request) -> httpx2.Response | None:
+        if self.verify_failure == "timeout":
+            raise httpx2.ReadTimeout("timeout simulato", request=request)
+        if self.verify_failure == "connect":
+            raise httpx2.ConnectError("connessione chiusa simulata", request=request)
+        if self.verify_failure in {"503", "400"}:
+            return httpx2.Response(int(self.verify_failure), json={"error": "simulato"})
+        return None
+
+    def _tokeninfo(self, person: Person | None) -> httpx2.Response:
+        if person is None:
+            return httpx2.Response(400, json={"error": "invalid_token"})
+        return httpx2.Response(
+            200,
+            json={
+                "aud": self.audience,
+                "sub": person.sub,
+                "scope": " ".join(SCOPES),
+                "expires_in": self.tokeninfo_expires_in,
+                "email": person.email,
+                "email_verified": "true",
+            },
+        )
+
+    def verifications(self) -> int:
+        """Quante volte il server ha chiamato ``tokeninfo``."""
+        return sum(call.endswith("/tokeninfo") for call in self.calls)
+
     def _handle(self, request: httpx2.Request) -> httpx2.Response:
         path = request.url.path
         self.calls.append(f"{request.method} {request.url.host}{path}")
@@ -124,19 +157,7 @@ class FakeGoogle:
             return self._token(request)
         person = self._person_of_bearer(request)
         if path == "/tokeninfo":
-            if person is None:
-                return httpx2.Response(400, json={"error": "invalid_token"})
-            return httpx2.Response(
-                200,
-                json={
-                    "aud": self.audience,
-                    "sub": person.sub,
-                    "scope": " ".join(SCOPES),
-                    "expires_in": 3600,
-                    "email": person.email,
-                    "email_verified": "true",
-                },
-            )
+            return self._verify_failure(request) or self._tokeninfo(person)
         if path == "/oauth2/v2/userinfo":
             if person is None:
                 return httpx2.Response(401)

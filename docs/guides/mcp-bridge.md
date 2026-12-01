@@ -85,6 +85,7 @@ Google account.
 | Sign-in … did not complete within … seconds | The browser sign-in took too long | Retry and complete the sign-in |
 | `[authentication]` … Sign in again from your MCP client | Your Google session expired or was revoked, or your account is not linked to an Interacta user | Reconnect the server in the client (or restart the bridge) |
 | `[rate_limited]` | Too many calls in a minute | Wait a minute |
+| The server … cannot verify the sign-in with Google right now | Google did not answer the server in time | Retry in a moment; no need to sign in again |
 
 ## Your data
 

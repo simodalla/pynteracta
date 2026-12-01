@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import logging
+import time
 import webbrowser
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -13,6 +15,7 @@ import pytest
 import respx
 from fastmcp.server.auth import cimd
 from fastmcp.server.auth.ssrf import SSRFFetchResponse
+from fastmcp.utilities import token_cache
 from mcp_http_helpers import (
     CLIENT_SECRET,
     EMAIL_SCOPE,
@@ -238,6 +241,116 @@ class TestState:
         async with http_client(after.app, PUBLIC_URL) as http:
             renewed = await refresh(http, trace.client_id, trace.tokens["refresh_token"])
         assert renewed.status_code == 200, renewed.text  # noqa: PLR2004
+
+
+_INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {"name": "prova", "version": "1"},
+    },
+}
+
+
+async def _mcp_request(http: Any, token: str) -> Any:
+    return await http.post(
+        "/mcp",
+        json=_INITIALIZE,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json, text/event-stream",
+        },
+    )
+
+
+def _shift_cache_clock(monkeypatch: pytest.MonkeyPatch, seconds: float) -> None:
+    """Sposta in avanti l'orologio della cache delle verifiche di fastmcp, solo lì."""
+    real = time.time
+    clock = SimpleNamespace(time=lambda: real() + seconds, monotonic=time.monotonic)
+    monkeypatch.setattr(token_cache, "time", clock)
+
+
+class TestGoogleVerification:
+    """Verifica del token presso Google: cache e Google che non risponde (task 14-T23)."""
+
+    # criterio: 14-C42
+    @pytest.mark.asyncio
+    async def test_a_verification_is_remembered_for_five_minutes(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            token = (await login(http, PERSON_A, resource=RESOURCE)).tokens["access_token"]
+            first = await _mcp_request(http, token)
+            before = net.google.verifications()
+            again = await _mcp_request(http, token)
+            assert net.google.verifications() == before
+            _shift_cache_clock(monkeypatch, 301)
+            later = await _mcp_request(http, token)
+        assert (first.status_code, again.status_code, later.status_code) == (200, 200, 200)
+        assert net.google.verifications() == before + 1
+
+    # criterio: 14-C42
+    @pytest.mark.asyncio
+    async def test_a_token_expiring_sooner_is_verified_again_at_its_expiry(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        net = network_server(tmp_path, google=FakeGoogle(tokeninfo_expires_in=60))
+        async with http_client(net.app, PUBLIC_URL) as http:
+            token = (await login(http, PERSON_A, resource=RESOURCE)).tokens["access_token"]
+            await _mcp_request(http, token)
+            before = net.google.verifications()
+            _shift_cache_clock(monkeypatch, 61)
+            response = await _mcp_request(http, token)
+        assert response.status_code == 200  # noqa: PLR2004
+        assert net.google.verifications() == before + 1
+
+    # criterio: 14-C43
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("failure", ["timeout", "connect", "503"])
+    @respx.mock
+    async def test_google_not_answering_gives_503_not_401(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        failure: str,
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        interacta = respx.route().mock(return_value=httpx.Response(500))
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            token = (await login(http, PERSON_A, resource=RESOURCE)).tokens["access_token"]
+            # Verifica già ricordata scaduta: la richiesta deve tornare da Google.
+            _shift_cache_clock(monkeypatch, 301)
+            net.google.verify_failure = failure
+            response = await _mcp_request(http, token)
+        assert response.status_code == 503  # noqa: PLR2004
+        assert response.headers["retry-after"] == "30"
+        # Un errore JSON-RPC, che i client MCP mostrano così com'è.
+        assert "cannot verify the sign-in with Google" in json_of(response)["error"]["message"]
+        assert "www-authenticate" not in response.headers
+        assert token not in response.text
+        assert token not in caplog.text
+        assert "ya29.finto" not in caplog.text
+        assert interacta.call_count == 0
+
+    # criterio: 14-C43
+    @pytest.mark.asyncio
+    async def test_token_rejected_by_google_still_gets_401(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            token = (await login(http, PERSON_A, resource=RESOURCE)).tokens["access_token"]
+            _shift_cache_clock(monkeypatch, 301)
+            net.google.verify_failure = "400"
+            response = await _mcp_request(http, token)
+        assert response.status_code == 401  # noqa: PLR2004
+        assert "resource_metadata" in response.headers["www-authenticate"]
 
 
 class TestNoBrowser:

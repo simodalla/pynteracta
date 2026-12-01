@@ -40,6 +40,7 @@ from pynteracta.config import Profile
 from pynteracta.exceptions import AuthenticationError
 from pynteracta.mcp_server.access_log import AccessLogMiddleware
 from pynteracta.mcp_server.errors import ErrorTranslationMiddleware
+from pynteracta.mcp_server.google_check import GoogleOutageMiddleware, OutageMarkingTransport
 from pynteracta.mcp_server.http_settings import HttpSecrets, HttpSettings
 from pynteracta.mcp_server.keys import ServerKeys
 from pynteracta.mcp_server.rate_limit import PersonRateLimitMiddleware
@@ -57,6 +58,11 @@ SCOPES = ["openid", "email"]
 # Solo client sulla postazione della persona: il ponte e Claude Code (RF-028c).
 LOOPBACK_REDIRECTS = ["http://localhost:*", "http://127.0.0.1:*"]
 MCP_PATH = "/mcp"
+# Una verifica riuscita del token presso Google vale 5 minuti, mai oltre la scadenza del token
+# (14-C42): sul campo ogni richiesta passava da Google, e un timeout raro faceva rifare il login.
+VERIFY_CACHE_SECONDS = 300
+# Lo stesso timeout predefinito del verificatore di fastmcp.
+_VERIFY_TIMEOUT_SECONDS = 10
 
 _log = structlog.get_logger("pynteracta.mcp_server.http")
 
@@ -66,6 +72,10 @@ _NO_PERSON = "No signed-in person in this request: sign in again from your MCP c
 class PynteractaGoogleProvider(GoogleProvider):
     """Il proxy OAuth verso Google del server di rete.
 
+    La verifica dei token presso Google passa da un client il cui trasporto annota sulla
+    richiesta un Google che non risponde (:mod:`~pynteracta.mcp_server.google_check`), ed è
+    ricordata per :data:`VERIFY_CACHE_SECONDS`.
+
     ``google_transport`` è interno e serve ai test: sostituisce la rete verso Google sia nella
     verifica dei token sia nello scambio del codice e nel rinnovo. In produzione è ``None``.
     """
@@ -74,8 +84,11 @@ class PynteractaGoogleProvider(GoogleProvider):
         self, *, google_transport: httpx2.AsyncBaseTransport | None = None, **kwargs: Any
     ) -> None:
         self._google_transport = google_transport
-        if google_transport is not None:
-            kwargs["http_client"] = httpx2.AsyncClient(transport=google_transport)
+        inner = google_transport if google_transport is not None else httpx2.AsyncHTTPTransport()
+        kwargs["http_client"] = httpx2.AsyncClient(
+            transport=OutageMarkingTransport(inner), timeout=_VERIFY_TIMEOUT_SECONDS
+        )
+        kwargs.setdefault("cache_ttl_seconds", VERIFY_CACHE_SECONDS)
         super().__init__(**kwargs)
 
     def _create_upstream_oauth_client(self) -> AsyncOAuth2Client:
@@ -222,11 +235,12 @@ def _register(mcp: FastMCP[Any], context: ServerContext, *, rate_limit: int) -> 
 
 
 def build_asgi_app(server: FastMCP[Any], settings: HttpSettings, secrets: HttpSecrets) -> ASGIApp:
-    """L'app ASGI del server: protezione dell'header ``Host`` e log di accesso senza query."""
+    """L'app ASGI del server: protezione dell'header ``Host``, ``503`` quando Google non
+    risponde alla verifica, log di accesso senza query (che vede lo stato finale)."""
     public_host = httpx2.URL(settings.public_url).host
     app = server.http_app(path=MCP_PATH, allowed_hosts=[public_host, settings.host])
     keys = ServerKeys.derive(secrets.server_key.reveal())
-    return AccessLogMiddleware(app, keys.opaque_id)
+    return AccessLogMiddleware(GoogleOutageMiddleware(app), keys.opaque_id)
 
 
 def make_uvicorn_server(app: ASGIApp, settings: HttpSettings) -> uvicorn.Server:

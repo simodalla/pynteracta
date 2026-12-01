@@ -473,7 +473,7 @@ Aggiunto il 2026-12-01 dalla prova 3 di T20; si fa prima di riprendere la prova 
   4. Controlli bloccanti. Commit: `fix(mcp): voce del portachiavi del ponte entro il limite di
      Windows (14-T22)`.
 
-### [ ] T23 – Verifica presso Google: cache e `503` quando Google non risponde
+### [x] T23 – Verifica presso Google: cache e `503` quando Google non risponde
 
 Aggiunto il 2026-12-01 dalle prove di T20 (prova 3): due verifiche su circa 230 sono andate
 nel timeout di 10 s, fastmcp ha risposto `401` e il client ha riaperto il browser.
