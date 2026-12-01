@@ -473,6 +473,49 @@ Aggiunto il 2026-12-01 dalla prova 3 di T20; si fa prima di riprendere la prova 
   4. Controlli bloccanti. Commit: `fix(mcp): voce del portachiavi del ponte entro il limite di
      Windows (14-T22)`.
 
+### [ ] T23 – Verifica presso Google: cache e `503` quando Google non risponde
+
+Aggiunto il 2026-12-01 dalle prove di T20 (prova 3): due verifiche su circa 230 sono andate
+nel timeout di 10 s, fastmcp ha risposto `401` e il client ha riaperto il browser.
+
+- Criteri: 14-C42, 14-C43
+- Dipende da: T08, T12
+- Test:
+  - `test_mcp_http_auth.py`, 14-C42: contatori di
+    `tokeninfo` e `userinfo` di `FakeGoogle` con due chiamate e lo stesso token; orologio della
+    cache spostato oltre 300 s; token che scade prima;
+  - 14-C43, parametrizzato su `ReadTimeout`, `ConnectError` e `tokeninfo` `503`: `503` con
+    `Retry-After`, nessuno strumento, token assente da corpo e log; `tokeninfo` `400` → `401`;
+  - 14-C43, ponte in processo verso il server con Google che non risponde: errore leggibile,
+    sonda del browser mai chiamata.
+- Passi:
+  1. Scrivere i test e vederli rossi.
+  2. `mcp_server/http_server.py`: `cache_ttl_seconds=300` a `GoogleProvider`; client `httpx2`
+     della verifica con il trasporto che annota l'indisponibilità di Google (anche con il
+     trasporto dei test).
+  3. Middleware esterno (`access_log.py` o un modulo nuovo): annotazione per richiesta e
+     `401` annotato → `503` con `Retry-After: 30`.
+  4. Guida del server di rete: verifica ricordata 5 minuti, revoca entro 5 minuti, `503`.
+  5. Controlli bloccanti. Commit: `fix(mcp): verifica presso Google con cache e 503 quando
+     Google non risponde (14-T23)`.
+
+### [ ] T24 – Arresto entro 5 secondi con stream aperti
+
+Aggiunto il 2026-12-01 dalle prove di T20 (riavvio della prova 3): lo stop aspettava gli stream
+dei client e systemd ha ucciso il processo dopo 90 s.
+
+- Criteri: 14-C44
+- Dipende da: T13
+- Test: `test_mcp_http_tls.py` (uvicorn vero), 14-C44: app ASGI di prova con risposta in
+  streaming senza fine, una richiesta aperta, `should_exit`, fine del thread entro 5 s più la
+  tolleranza.
+- Passi:
+  1. Scrivere il test e vederlo rosso.
+  2. `make_uvicorn_server()`: `timeout_graceful_shutdown=5`.
+  3. Guida del server di rete: lo stop dura al più 5 secondi.
+  4. Controlli bloccanti. Commit: `fix(mcp): arresto del server di rete entro 5 secondi
+     (14-T24)`.
+
 ### [ ] T20 – Prove sul campo (manuale)
 
 - Criteri: verifica manuale della spec (nessun criterio automatico)
@@ -558,3 +601,6 @@ Aggiunto il 2026-12-01 dalla prova 3 di T20; si fa prima di riprendere la prova 
 | 14-C39 | T15, T22 |
 | 14-C40 | T13 |
 | 14-C41 | T13, T16 |
+| 14-C42 | T23 |
+| 14-C43 | T23 |
+| 14-C44 | T24 |

@@ -13,6 +13,9 @@ senza profilo con `google_token_provider` scambia il token Google con Interacta 
 cache del token in memoria sua soltanto; portachiavi di sistema con allowlist dei backend;
 [spec 11](../11-mcp-server/spec.md) (chiusa): server MCP su stdio con 12 strumenti di lettura,
 riduzione dei risultati, traduzione degli errori, controlli sugli input
+Precisata il 2026-12-01 dopo le prove sul campo (task T23 e T24): verifica presso Google
+ricordata per 5 minuti, `503` quando Google non risponde, arresto entro 5 secondi (14-C42,
+14-C43, 14-C44)
 
 ## Scopo
 
@@ -104,6 +107,9 @@ controllo dei permessi non si applica e il server lo dice in un avviso.
 L'avvio non fa richieste di rete e non apre il browser; banner, telemetria e controllo degli
 aggiornamenti di fastmcp restano spenti come su stdio.
 
+All'arresto (segnale di terminazione) il server chiude entro 5 secondi le connessioni ancora
+aperte, comprese quelle di streaming che i client MCP tengono aperte a lungo, e termina.
+
 ### Login e identità per richiesta
 
 - Il server fa da resource server OAuth e da proxy verso Google con il client "Web" dell'ente,
@@ -130,6 +136,14 @@ aggiornamenti di fastmcp restano spenti come su stdio.
   Interacta.
 - Oltre `--rate-limit` chiamate al minuto di una persona lo strumento risponde con un errore
   `rate_limited` che dice di attendere; le altre persone non sono toccate. Il server non ritenta.
+- Il server verifica il token Google della richiesta presso Google e ricorda una verifica
+  riuscita per al più 5 minuti, mai oltre la scadenza del token: nelle richieste di quel periodo
+  non contatta Google. Un accesso revocato dalla persona su Google smette di funzionare entro
+  quel tempo.
+- Se durante una verifica Google non risponde in tempo, non è raggiungibile o risponde con un
+  errore del server (`5xx`), la richiesta riceve `503` con `Retry-After`, non `401`: il token
+  non è stato rifiutato e il client non deve rifare il login. Il server non ritenta. Un token
+  che Google rifiuta resta `401` (14-C16, 14-C20).
 
 ### Strumenti in rete
 
@@ -267,6 +281,9 @@ aggiornamenti di fastmcp restano spenti come su stdio.
 | 14-C39 | `mcp bridge --logout --url URL` elimina la voce del portachiavi di quell'URL, senza richieste di rete, ed esce con `0`; senza voce salvata esce con `0` e una nota che non c'era nulla da eliminare. | RF-029 |
 | 14-C40 | Né il server su stdio né quello di rete invocano il browser in alcun percorso coperto dai test (login, errori di autenticazione, rinnovo): la funzione che apre il browser, sostituita da una sonda, non è mai chiamata. | RNF-013b |
 | 14-C41 | `pynteracta.mcp_server.serve()` chiamata senza argomenti nuovi si comporta come nella spec 11 (stdio); le funzioni pubbliche del ponte e del suo logout hanno gli stessi effetti dei comandi in 14-C35 e 14-C39. | RF-027e, RF-029 |
+| 14-C42 | Dopo una verifica riuscita, altre richieste MCP con lo stesso token Google entro 5 minuti non chiamano né `tokeninfo` né `userinfo` di Google simulato; passati 5 minuti (orologio simulato), o alla scadenza del token se viene prima, la richiesta successiva verifica di nuovo. | RF-028 |
+| 14-C43 | Con Google simulato che alla verifica va in timeout, chiude la connessione o risponde `503`, una richiesta MCP con un token mai verificato riceve `503` con l'header `Retry-After`, non `401`; nessuno strumento viene eseguito, il corpo e i log non contengono il token. Con `tokeninfo` che risponde `400` la stessa richiesta riceve `401`. Il ponte che riceve `503` restituisce al client un errore leggibile e non invoca il browser. | RF-028, RF-029, RNF-014 |
+| 14-C44 | Con uvicorn vero su `127.0.0.1` e una richiesta di streaming aperta che non finisce mai, al segnale di arresto il server termina entro 5 secondi, più un margine di tolleranza del test. | RF-028 |
 
 ## Casi limite
 
@@ -281,7 +298,13 @@ aggiornamenti di fastmcp restano spenti come su stdio.
 - Account Google dell'ente non collegato a un utente Interacta → errore `authentication` alla
   prima chiamata (14-C20).
 - Persona che revoca dall'account Google l'accesso dell'app → il rinnovo presso Google fallisce,
-  il client deve rifare il login (14-C20, verifica manuale).
+  il client deve rifare il login (14-C20, verifica manuale); il token già verificato funziona
+  ancora per al più 5 minuti (14-C42).
+- Google lento o irraggiungibile durante una verifica → `503` con `Retry-After`, nessun nuovo
+  login (14-C43). Visto sul campo: due timeout di 10 s su circa 230 richieste, che con il `401`
+  di fastmcp facevano riaprire il browser.
+- Riavvio o aggiornamento del servizio con client collegati → il server si ferma entro 5 secondi
+  invece di aspettare la chiusura degli stream (14-C44).
 - Stessa persona da due client (Claude Code e ponte) → la stessa sessione per `sub`, chiamate una
   alla volta (14-C18).
 - Tetto delle sessioni raggiunto mentre una chiamata è in corso → la sessione in uso non è chiusa
@@ -416,6 +439,9 @@ Precisazioni di requisiti esistenti, con il task di chiusura:
 | In rete rifiutati anche `audit_log_raw` oltre a `audit_log_bodies` | Rifiutare solo `audit_log_bodies`, come dice l'ADR | `audit_log_raw` toglie la redazione e metterebbe nei log i token delle persone, che RNF-014 vieta |
 | Ponte: token nel portachiavi per URL, lock tra processi, `--logout` | Lock senza logout; nessun lock | Claude Desktop avvia il ponte due volte (prototipo); chi cambia account deve poter dimenticare i token |
 | Verifiche sul campo bloccanti: rinnovo dopo un'ora, due persone, nome DNS interno con certificato; informativa: connettore `https` diretto di Desktop | Tutte bloccanti; solo le prime due | Le prime tre dicono se il server funziona nel suo ambiente vero; la quarta decide solo cosa dice la guida |
+| Verifica presso Google ricordata 5 minuti per token, mai oltre la scadenza (2026-12-01) | Nessuna cache, come nella prima versione; durata configurabile | Sul campo ogni richiesta passava da Google (250–400 ms) e un timeout raro faceva rifare il login. 5 minuti tolgono quasi tutte le verifiche e lasciano breve la finestra di un accesso revocato; un'impostazione in più non serve finché nessuno la chiede |
+| Google irraggiungibile alla verifica → `503` con `Retry-After` (2026-12-01) | `401`, come fa fastmcp; ritentare la verifica | Un `401` dice al client che il token non vale e lo porta a rifare il login nel browser; un `503` dice di riprovare. Ritentare allungherebbe ogni attesa oltre i 10 s del timeout |
+| Arresto entro 5 secondi (2026-12-01) | Attesa senza limite, come uvicorn; `TimeoutStopSec` nell'unità systemd | Sul campo lo stop aspettava gli stream dei client e systemd uccideva il processo dopo 90 s. Il limite sta nel server, così vale anche fuori da systemd |
 
 ## Verifica manuale
 

@@ -332,6 +332,9 @@ Scritti e verdi prima delle modifiche, nel primo task.
 | 14-C39 | `logout_bridge(url)` con la voce presente: eliminata, nessuna richiesta (`respx` e `FakeGoogle` a zero), `0`. Senza voce: `0` e nota "nothing to remove" su stderr | unitario |
 | 14-C40 | In tutti i test del server (stdio e rete) una fixture `autouse` sostituisce `webbrowser.open` con una sonda che fa fallire il test. Un test dedicato percorre login, errore di autenticazione e rinnovo in rete e verifica zero chiamate | unitario |
 | 14-C41 | `serve()` senza argomenti nuovi: `run(transport="stdio")`. `mcp_server.bridge(url)` e `mcp_server.bridge_logout(url)` producono gli effetti di 14-C35 e 14-C39 | unitario |
+| 14-C42 | Con `FakeGoogle` e i suoi contatori: due chiamate con lo stesso token, una sola verifica; `time.time` del modulo della cache di fastmcp spostato di 301 s, nuova verifica; un token che scade prima dei 5 minuti si verifica di nuovo alla scadenza | unitario |
+| 14-C43 | `FakeGoogle` parametrizzato su timeout (`httpx2.ReadTimeout`), connessione chiusa (`httpx2.ConnectError`) e `tokeninfo` `503`: `POST /mcp` riceve `503` con `Retry-After`, nessuno strumento chiamato, token assente da corpo e log; `tokeninfo` `400` → `401`. Ponte in processo verso lo stesso server: errore leggibile, sonda del browser mai chiamata | unitario |
+| 14-C44 | `make_uvicorn_server()` con un'app ASGI di prova che risponde in streaming senza fine, su `127.0.0.1` porta 0 in un thread; una richiesta aperta; `server.should_exit = True` (lo stesso effetto del segnale); il thread termina entro 5 s più la tolleranza | unitario, uvicorn vero |
 
 Verifica manuale: le quattro prove della spec, con gli esiti in
 `specs/bozze/verifiche-spec-14.md`. Le prime tre sono bloccanti per `/sddpa:verifica`.
@@ -364,7 +367,22 @@ Verifica manuale: le quattro prove della spec, con gli esiti in
   chiama `tokeninfo` e `userinfo` a ogni richiesta MCP. Mitigazione: accettato per la prima
   versione (latenza di rete interna verso Google). Se la verifica sul campo lo mostra lento, si
   passa `cache_ttl_seconds` al verificatore nella sottoclasse, con una nuova decisione nel
-  piano.
+  piano. Esito (2026-12-01, prove di T20 e task T23): le richieste impiegavano 250–400 ms e due
+  verifiche su circa 230 sono andate nel timeout di 10 s; fastmcp le tratta come token non
+  valido (`401`) e il client riapre il browser. Decisioni:
+  - `cache_ttl_seconds=300` a `GoogleProvider`; la cache di fastmcp rispetta anche la scadenza
+    del token;
+  - il client `httpx2` della verifica, passato con `http_client`, ha un trasporto che annota
+    in un oggetto della richiesta (una `ContextVar` impostata dal middleware esterno, con un
+    oggetto mutabile, così l'annotazione sopravvive ai task figli) un errore di rete o una
+    risposta `5xx` di Google, e rilancia;
+  - il middleware esterno, lo stesso livello di quello di accesso, trasforma in `503` con
+    `Retry-After: 30` e un corpo JSON fisso un `401` della richiesta annotata. Il `401` di
+    fastmcp non cambia negli altri casi.
+- **Arresto con stream aperti**: uvicorn senza `timeout_graceful_shutdown` aspetta la chiusura
+  di ogni connessione, e i client MCP tengono aperto uno stream `GET /mcp` (sul campo: SIGKILL
+  di systemd dopo 90 s). Decisione (task T24): `timeout_graceful_shutdown=5` in
+  `make_uvicorn_server()`.
 - **Le `claims` contengono email e nome**: non devono mai finire nei log. Mitigazione:
   `current_person()` restituisce solo `sub` e token; 14-C31 cerca email e nome in tutti i log.
 - **Limite di Windows sulle voci del portachiavi** (2560 byte in Gestione credenziali): il JSON
