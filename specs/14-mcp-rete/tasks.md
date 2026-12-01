@@ -516,7 +516,7 @@ dei client e systemd ha ucciso il processo dopo 90 s.
   4. Controlli bloccanti. Commit: `fix(mcp): arresto del server di rete entro 5 secondi
      (14-T24)`.
 
-### [ ] T20 – Prove sul campo (manuale)
+### [x] T20 – Prove sul campo (manuale)
 
 - Criteri: verifica manuale della spec (nessun criterio automatico)
 - Chi: maintainer
@@ -533,7 +533,14 @@ dei client e systemd ha ucciso il processo dopo 90 s.
   4. **Connettore `https` diretto di Claude Desktop** (informativa): dice se il ponte è
      necessario o solo comodo. L'esito decide il testo della guida, da correggere in T21 se
      serve.
-- Esito: <compilato a mano>
+- Esito (2026-12-01, dettagli in `specs/bozze/verifiche-spec-14.md`):
+  - prova 1, rinnovo dopo l'ora: riuscita;
+  - prova 2, due persone, una ordinaria: riuscita, nessun dato personale nel log;
+  - prova 3, nome DNS con certificato, Claude Code e Claude Desktop: riuscita dopo T22 (voce del
+    portachiavi oltre il limite di Windows), T23 (timeout della verifica presso Google trattato
+    come `401`) e T24 (arresto bloccato dagli stream aperti), emersi durante la prova;
+  - prova 4, connettore diretto di Claude Desktop: non funziona, il ponte è necessario; la
+    guida del ponte resta com'è.
 
 ### [ ] T21 – Chiusura: `CLAUDE.md`, PRD e guida
 

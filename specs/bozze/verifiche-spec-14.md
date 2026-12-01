@@ -6,7 +6,8 @@ Le quattro prove della sezione "Verifica manuale" della
 **informativa**: decide il testo della guida
 [Connecting to the network MCP server](../../docs/guides/mcp-bridge.md) (T21).
 
-Stato: procedura scritta il 2026-11-29, **da eseguire**. Gli esiti vanno nelle schede in fondo.
+Stato: procedura scritta il 2026-11-29, **eseguita il 2026-12-01**: prove 1, 2 e 3 riuscite (la 3
+dopo i task T22, T23 e T24), prova 4 informativa: il ponte è necessario. Gli esiti sono in fondo.
 Decisione del 2026-12-01: per le prove **TLS è terminato nel server**, senza reverse proxy; il
 server ascolta sull'interfaccia di rete della macchina, porta `8443`.
 
@@ -132,8 +133,22 @@ certificato. L'esito non conta per la chiusura.
 
 ### 0.6 Dove guardare i log
 
-Su systemd: `journalctl -u <nome-unità> -f`. Ogni richiesta produce una riga `mcp.http.request`
-con metodo, percorso, stato, durata e, se autenticata, `person=<id opaco>`.
+Su systemd: `journalctl -u <nome-unità> -f` (con il playbook l'unità è `pynteracta-mcp`). Ogni
+richiesta produce una riga JSON con `"event": "mcp.http.request"`: metodo, percorso, stato,
+durata e, se autenticata, `"person": "<id opaco>"`. Lo standard error non è un terminale, quindi
+le righe sono in JSON, non nella forma `chiave=valore`.
+
+Attenzione all'ora: il server è in UTC, un'ora indietro rispetto all'ora italiana. `--since`
+accetta l'ora locale del server, quindi le 15:37 italiane sono `--since "14:37"`. Per una vista
+compatta delle richieste (senza `/health`):
+
+```bash
+journalctl -u pynteracta-mcp --since "<ora UTC>" -o cat | grep mcp.http.request \
+  | grep -v '"/health"' | python3 -c 'import sys, json
+for l in sys.stdin:
+    d = json.loads(l[l.index("{"):])
+    print(d["timestamp"][11:19], d["method"], d["path"], d["status"], d.get("person", "-"))'
+```
 
 ---
 
@@ -177,7 +192,7 @@ gestisce il server) e **B**, un utente **ordinario**, che non vede tutte le comm
 
    ```bash
    journalctl -u <nome-unità> --since "<orario di inizio>" \
-     | grep -o 'person=[0-9a-f]\{12\}' | sort | uniq -c
+     | grep -o '"person": "[0-9a-f]\{12\}"' | sort | uniq -c
    journalctl -u <nome-unità> --since "<orario di inizio>" \
      | grep -ciE '@<dominio-dell-ente>|<cognome di A>|<cognome di B>'
    ```
@@ -225,9 +240,9 @@ Atteso:
 - dopo il riavvio del server (passo 4) e dopo quello di Claude Desktop (passo 5) le chiamate
   riescono **senza** aprire il browser;
 - sulla postazione Desktop, nel portachiavi (Accesso Portachiavi su macOS, Gestione credenziali
-  su Windows) c'è una voce del servizio `pynteracta` di nome
-  `mcp-bridge:https://mcp.<dominio-dell-ente>:8443/mcp`; nessun file con token nelle cartelle di
-  pynteracta.
+  su Windows) ci sono le voci del servizio `pynteracta` di nome
+  `mcp-bridge:https://mcp.<dominio-dell-ente>:8443/mcp` (l'indice) e la stessa con `#1`, `#2`…
+  (le parti, dopo il task T22); nessun file con token nelle cartelle di pynteracta.
 
 Facoltativo: `pynteracta mcp bridge --logout --url https://mcp.<dominio-dell-ente>:8443/mcp` toglie
 la voce; alla domanda successiva il ponte riapre il browser.
@@ -260,40 +275,123 @@ parziale) e osservazioni, senza segreti né dati personali.
 
 ### Preparazione
 
-- Data:
-- Nome del server:
-- TLS: nel server, porta (8443 o 443):
+- Data: 2026-12-01
+- Nome del server: `mcp-interacta.unionerenolavinosamoggia.bo.it`
+- TLS: nel server, porta (8443 o 443): 8443 (`/health` risponde dalla postazione)
 - Prova preliminare su localhost (0.5): fatta / non fatta; esito:
 - Osservazioni (differenze rispetto alla guida):
 
 ### Prova 1 – Rinnovo dopo l'ora (bloccante)
 
-- Data e orari (login, seconda chiamata):
-- Esito:
-- Righe di log osservate (solo metodo, percorso, stato, `person`):
+- Data e orari (login, seconda chiamata): 2026-12-01; login e prima chiamata (passi 1 e 2)
+  alle 14:31; seconda chiamata (passo 4) alle 15:50
+- Esito: riuscita; il browser non si è aperto (confermato dal maintainer). Login di A (persona
+  `0ccdf91c057c`) e passi 1–2 alle 14:31 da Claude Code sul Mac; domanda "Quali community posso
+  leggere?" alle 15:50 dalla stessa sessione, 79 minuti dopo il login, con il token di un'ora già
+  scaduto. Un primo tentativo delle 15:38 era passato da un'altra sessione, entrata come B alle
+  14:57 con il token ancora valido, e non vale per questa prova. Ore italiane; nel journal sono
+  un'ora indietro.
+- Righe di log osservate (solo metodo, percorso, stato, `person`), journal letto sul server
+  alle 15:51:
+  - 15:50:27 `GET /.well-known/oauth-authorization-server` 200;
+  - 15:50:28 `POST /token` 200 (rinnovo del client presso il server);
+  - 15:50:28–15:50:29 `POST /mcp` 200 `0ccdf91c057c` (quattro richieste: nuovo collegamento);
+  - 15:50:48 `POST /mcp` 200 `0ccdf91c057c` (la chiamata dello strumento);
+  - nessun `GET /authorize` dopo le 14:31 per A.
 - Osservazioni:
 
 ### Prova 2 – Due persone, una ordinaria (bloccante)
 
-- Data:
-- Esito:
-- Identificativi opachi distinti nel log:
-- Occorrenze di dati personali nel log (atteso 0):
+- Data: 2026-12-01
+- Esito: riuscita.
+  - A (persona `0ccdf91c057c`): login e domande alle 14:31 da Claude Code sul Mac.
+  - B, utente ordinario con l'account di prova dell'ente (persona `67d0a75ac23d`): login alle
+    14:57 da Claude Code su Windows; poi Claude Desktop su Windows alle 15:13.
+  - L'elenco delle community di B è diverso da quello di A (confermato dal maintainer); le
+    chiamate di tutti e due sono nel log del server di rete (14:31 per A, 14:57–15:01 per B).
+- Identificativi opachi distinti nel log: 2 (`0ccdf91c057c`, `67d0a75ac23d`), journal di oggi
+  letto sul server alle 15:47
+- Occorrenze di dati personali nel log (atteso 0): 0 (email, domini dell'ente, cognomi,
+  `demo`); 0 anche per bearer, token Google, JWT, `code=` e `state=`, su 141 righe
 - Osservazioni:
 
 ### Prova 3 – Nome DNS con certificato, Claude Code e Desktop (bloccante)
 
-- Data:
-- Esito Claude Code:
-- Esito Claude Desktop con il ponte (aperture del browser):
-- Dopo il riavvio del server:
-- Dopo il riavvio di Claude Desktop:
-- Voce del portachiavi presente:
+- Data: 2026-12-01
+- Esito complessivo: riuscita (dopo i task T22, T23 e T24)
+- Esito Claude Code: riuscito, A su Mac e B su Windows, con il nome DNS e il certificato
+- Esito Claude Desktop con il ponte (aperture del browser): postazione Windows, wheel dal
+  commit `b3cf98c`; il browser si è aperto **due** volte (atteso una): non riuscito. Causa
+  probabile: la voce del portachiavi misurata dopo un login simulato è di 2659 caratteri (5318
+  byte in UTF-16), oltre i 2560 byte che Gestione credenziali accetta per voce; il test della
+  spec la stimava con token finti più corti. Confermato sulla postazione: la voce
+  `mcp-bridge:…` ha 1080 caratteri e contiene solo `mcp-oauth-client-info`, senza token; nel
+  log di Claude Desktop ogni ponte scrive `OAuth flow error` dopo il login (scrittura dei token
+  rifiutata), poi funziona con i token tenuti in memoria. La domanda "Chi sono su Interacta?"
+  ha avuto risposta corretta. Limite verificato con `keyring` sulla postazione: 1200 caratteri
+  scritti, 1300 rifiutati (`WinError 1783`, "The stub received bad data"), coerente con 2560
+  byte in UTF-16 (1280 caratteri). Da correggere prima della chiusura
+- Claude Desktop con il ponte dopo T22 (16:24, wheel con la correzione, `--logout` prima): il
+  browser si è aperto **due** volte al primo avvio (atteso una). Nel log del server: alle 16:24:12
+  una sola `POST /register`, login completato alle 16:24:57, poi chiamate 200; alle 16:25:20 un
+  `POST /mcp 401` senza token (durata 10 s), `GET /authorize` e pagina di consenso mai
+  confermata; dalle 16:26 chiamate 200 senza nuovo login. Causa, dal log del ponte e da quello
+  del server:
+  - T22 funziona: nessun `OAuth flow error`; un terzo ponte, alle 16:26:23, ha ripreso i token
+    dal portachiavi senza login;
+  - il secondo ponte (16:25:10, avviato da Claude Desktop per le sessioni "Cowork and Code",
+    che poi segnala `Request timed out`) ha mandato il token, ma il server ha impiegato 10 s e
+    ha risposto 401: è il timeout di 10 s di `GoogleTokenVerifier` di fastmcp, che verifica il
+    token presso Google (tokeninfo e userinfo) a **ogni** richiesta, senza cache, e tratta un
+    errore di rete come token non valido. Al 401 il client rifà il login e apre il browser;
+  - stesso caso alle 15:00:32 (Claude Code di B, `POST /mcp 401` in 10 039 ms, poi 200);
+  - due casi su circa 230 richieste verificate oggi; dal server Google risponde di solito in
+    0,1–0,3 s (IPv6 non instradato, ma fallisce subito e non spiega i 10 s).
+  Da correggere sul server: cache della verifica e un errore di rete verso Google che non
+  diventi 401
+- Dopo il riavvio del server: riavvio con `systemctl restart pynteracta-mcp` alle 16:00:34;
+  il server non si è fermato con SIGTERM e systemd l'ha ucciso con SIGKILL dopo 90 secondi
+  (`State 'stop-sigterm' timed out`), poi è ripartito alle 16:02:04, `/health` ok. Dopo il
+  riavvio, journal letto alle 16:09: le due persone (`0ccdf91c057c` e `67d0a75ac23d`) sono
+  servite già alle 16:02:10 (i client si ricollegano da soli), poi alle 16:06 e, dopo la
+  chiusura e la riapertura dei due client, alle 16:07; solo `POST /mcp` 200, nessun 401, nessun
+  `GET /authorize`, `POST /register` o `POST /token`, nessun avviso né errore. Riuscito per
+  Claude Code: A su Mac, B su Windows.
+- Dopo T22–T24 (17:00): installata sul server la wheel `0.17.1+m38.9891d1d` (commit
+  `9891d1d`). Il primo riavvio, che fermava ancora il processo vecchio, ha richiesto 90 s
+  (SIGKILL); il secondo, con il codice nuovo e uno stream di un client aperto, 5,2 s, con
+  `Deactivated successfully` e `/health` ok. uvicorn segnala la chiusura forzata dello stream
+  con due righe `ERROR` (`timeout graceful shutdown exceeded`), senza dettagli. Il client di A
+  si è ricollegato da solo 4 s dopo; con la verifica ricordata le richieste `POST /mcp`
+  scendono da 250–400 ms a 12–62 ms
+- Claude Desktop con il ponte, wheel `0.17.1+m38.9891d1d` sulla postazione Windows (17:39):
+  browser aperto **una** volta, come atteso. Nel log del server: alle 17:39:24 un `401` senza
+  token, una `POST /register`, un solo flusso di login completato alle 17:40:15–16; alle
+  17:40:26 il secondo ponte avviato da Claude Desktop usa i token salvati (`POST /mcp` 200,
+  nessun `401` né `GET /authorize`); la chiamata dello strumento alle 17:40:32–33 riesce.
+  Nel log del ponte nessun `OAuth flow error`. Riuscito
+- Dopo il riavvio di Claude Desktop: chiuso e riaperto alle 17:45, browser non aperto
+  (confermato dal maintainer). Nel log del server, dalle 17:41 alle 17:48: solo `POST /mcp` 200
+  di `67d0a75ac23d` (nuovo collegamento alle 17:45:08, poi le chiamate), nessun `401`,
+  `GET /authorize`, `POST /register` o `POST /token`, nessun avviso né errore. Riuscito
+- Voce del portachiavi presente: sì, provato dalla riapertura senza login con i token letti dal
+  portachiavi; nessun file con token, perché il ponte non ne scrive (T15). Letto con `keyring`
+  sulla postazione (solo indice e lunghezze, nessun token): indice di formato 2 con 4 parti, di
+  1000, 1000, 1000 e 103 caratteri (3103 in tutto, più dei circa 2660 del login simulato), tutte
+  sotto il limite di 1280
 - Osservazioni:
 
 ### Prova 4 – Connettore diretto di Claude Desktop (informativa)
 
-- Data:
-- Esito: funziona / non funziona
-- Conseguenza per la guida:
-- Osservazioni:
+- Data: 2026-12-01, verso le 17:55
+- Esito: non funziona. Claude Desktop su Windows, "Aggiungi connettore personalizzato" con
+  l'URL del server: "Impossibile raggiungere questo indirizzo", "Nessun server ha risposto a
+  questo URL"; ricerca delle impostazioni di accesso e verifica del provider saltate.
+- Conseguenza per la guida: il collegamento del connettore parte da fuori, dove il nome interno
+  non è raggiungibile; il ponte è necessario per Claude Desktop e la guida
+  [Connecting to the network MCP server](../../docs/guides/mcp-bridge.md) resta com'è.
+- Osservazioni: nel log del server, negli ultimi 20 minuti, nessuna richiesta senza persona dopo
+  il login del ponte delle 17:39–17:40; le uniche connessioni aperte sulla porta 8443 vengono da
+  un indirizzo della rete interna. Anche se il server fosse raggiungibile, la registrazione con
+  il redirect di claude.ai sarebbe rifiutata: il server accetta solo redirect su loopback
+  (14-C25).
