@@ -196,6 +196,29 @@ class TestServe:
         assert "Testo-riservato-in-eccezione" not in captured.err
         assert "Titolo-riservato" not in captured.err
 
+    # criterio: 14-C50
+    def test_third_party_messages_keep_numbers_and_never_break(
+        self,
+        tmp_path: Path,
+        fake_run: list[dict[str, Any]],
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        mcp_server.serve(SA_PROFILE, config_file=write_config(tmp_path), log_level="DEBUG")
+        capsys.readouterr()
+        log = logging.getLogger("mcp.server.streamable_http_manager")
+        log.warning("Refusing to open a new session: %d sessions are already open", 7)
+        log.warning("Transaction %s expired after %.1f seconds", "stato-riservato", 2.5)
+        log.warning("Odd format %d", "testo-riservato")
+        log.warning("Mapping %(id)s", {"id": "id-riservato"})
+        err = capsys.readouterr().err
+        assert "7 sessions are already open" in err
+        assert "Transaction *** expired after 2.5 seconds" in err
+        assert "Odd format" in err
+        assert "Mapping" in err
+        assert "Logging error" not in err
+        for secret in ("stato-riservato", "testo-riservato", "id-riservato"):
+            assert secret not in err
+
     # criterio: 11-C37
     def test_without_fastmcp_names_the_extra(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

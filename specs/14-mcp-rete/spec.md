@@ -19,7 +19,7 @@ ricordata per 5 minuti, `503` quando Google non risponde, arresto entro 5 second
 Precisata il 2026-12-01 dopo la revisione del codice (task T25 e T26): due ponti vivi e
 rinnovo dei token, proxy dell'ambiente nella verifica, Google che non risponde al rinnovo
 (14-C45, 14-C46, 14-C47); task T27: le chiamate in attesa di una persona non occupano i thread
-del server (14-C48)
+del server (14-C48); task T28: cinque correzioni minori della revisione (14-C49…14-C53)
 
 ## Scopo
 
@@ -98,8 +98,11 @@ L'avvio rifiuta, con codice `2` e il motivo sullo standard error, prima di aprir
   delle persone, il secondo toglie la redazione dei token (RNF-014);
 - un URL pubblico che non è `https`, salvo `localhost` e `127.0.0.1` per le prove;
 - un'impostazione obbligatoria mancante;
-- un file segreto (client secret, chiave del server, chiave TLS) mancante, vuoto o, su POSIX,
-  con permessi più larghi di `0o600`; una chiave del server più corta di 32 byte;
+- un file segreto (client secret, chiave del server, chiave TLS) mancante, vuoto, illeggibile
+  dall'utente del servizio o, su POSIX, con permessi più larghi di `0o600`; una chiave del
+  server più corta di 32 byte; un certificato TLS mancante o illeggibile;
+- un valore numerico non valido: non un numero, un booleano, un decimale dove serve un intero,
+  un valore non finito (`nan`, `inf`) o fuori intervallo;
 - una cartella dello stato con permessi più larghi di `0o700` su POSIX (se manca, il server la
   crea con `0o700`);
 - un certificato TLS senza chiave o una chiave senza certificato;
@@ -139,7 +142,8 @@ aperte, comprese quelle di streaming che i client MCP tengono aperte a lungo, e 
 - Una sessione senza chiamate per `--session-idle-timeout` secondi è chiusa, con il suo
   client. Oltre `--max-sessions` è chiusa la sessione usata meno di recente. Chiudere una
   sessione non toglie il login: alla chiamata successiva il server rifà lo scambio con
-  Interacta.
+  Interacta. Un errore nella chiusura del client di una sessione tolta non tocca la chiamata in
+  corso né le altre sessioni: resta un avviso nel log.
 - Oltre `--rate-limit` chiamate al minuto di una persona lo strumento risponde con un errore
   `rate_limited` che dice di attendere; le altre persone non sono toccate. Il server non ritenta.
 - Il server verifica il token Google della richiesta presso Google e ricorda una verifica
@@ -195,7 +199,9 @@ aperte, comprese quelle di streaming che i client MCP tengono aperte a lungo, e 
   stessa chiave. Mai nome, email o `sub`.
 - Bearer token MCP, token Google, authorization code, `state`, refresh token e client secret non
   compaiono in alcun log, neppure nei messaggi di errore del proxy OAuth di fastmcp, che restano
-  sullo standard error a livello almeno `WARNING`, senza tracce e redatti.
+  sullo standard error a livello almeno `WARNING`, senza tracce e redatti. Nei messaggi di
+  fastmcp, dell'SDK MCP e di uvicorn i testi passati come argomenti diventano `***` e i numeri
+  restano; un messaggio che non si riesce a formattare compare comunque, senza argomenti.
 - `GET /health`, senza autenticazione, risponde `200` con `{"status": "ok"}` e nient'altro;
   non fa richieste a Google né a Interacta.
 
@@ -223,7 +229,8 @@ aperte, comprese quelle di streaming che i client MCP tengono aperte a lungo, e 
   con codice `2` e lo dice sullo standard error, prima di parlare il protocollo; non scrive
   token su file.
 - Server irraggiungibile, login annullato o scaduto: la richiesta del client riceve un errore
-  leggibile che dice cosa è successo; nessun token è salvato da un login non completato.
+  leggibile che dice cosa è successo; nessun token è salvato da un login non completato. Lo
+  stesso quando un altro ponte tiene il lock oltre `--login-timeout`.
 - `pynteracta mcp bridge --logout --url URL` elimina dal portachiavi i token del ponte per quel
   server, senza rete; se non c'è nulla da eliminare lo dice in una nota. Esce con `0`. Non
   revoca il login presso il server né presso Google.
@@ -307,6 +314,11 @@ aperte, comprese quelle di streaming che i client MCP tengono aperte a lungo, e 
 | 14-C45 | Con due ponti vivi verso lo stesso URL e gli stessi token salvati, dopo la scadenza dell'access token il primo ponte rinnova e il secondo, alla sua chiamata successiva, usa i token salvati dal primo: il browser non viene invocato una seconda volta e tutte e due le chiamate riescono. | RF-029 |
 | 14-C46 | Con `HTTPS_PROXY` nell'ambiente, il client HTTP con cui il server verifica i token presso Google instrada le richieste verso `oauth2.googleapis.com` attraverso quel proxy. | RF-028 |
 | 14-C48 | Con il pool di thread del server ridotto a 2 e tre chiamate di A in coda dietro una sua chiamata ferma su una risposta lenta di Interacta, una chiamata di B si completa prima che quella di A sia sbloccata; alla fine tutte le chiamate di A riescono, una alla volta. | RF-028 |
+| 14-C49 | Con un certificato TLS mancante, o con il client secret, la chiave del server o la chiave TLS illeggibili dall'utente del servizio, l'avvio è rifiutato con `ConfigurationError` che nomina l'impostazione e il file, senza il contenuto. | RF-028 |
+| 14-C50 | Un messaggio di fastmcp, dell'SDK MCP o di uvicorn con argomenti numerici (`%d`) e testuali (`%s`) compare sullo standard error con i numeri e con `***` al posto dei testi; un messaggio che non si formatta compare senza argomenti; in nessun caso compare un errore del logging. | RNF-014 |
+| 14-C51 | Con il lock del ponte tenuto da un altro processo oltre `--login-timeout`, la richiesta del client riceve un errore che dice che un altro ponte sta facendo il login. | RF-029 |
+| 14-C52 | Quando la chiusura del client di una sessione tolta solleva un'eccezione, la chiamata in corso riesce, la sua sessione torna "non in uso" e si chiude più tardi per inattività come le altre; il log ha un avviso senza dettagli. | RF-028 |
+| 14-C53 | Le impostazioni numeriche rifiutano con codice `2` un booleano, un decimale non intero per porta, tetto delle sessioni e limite di frequenza, e `nan` o `inf` per l'inattività; un decimale intero (`8765.0`) è accettato. | RF-028 |
 | 14-C47 | Con Google simulato che al rinnovo va in timeout, chiude la connessione o risponde `503`, `POST /token` con il grant `refresh_token` riceve `503` con `Retry-After` e l'errore `temporarily_unavailable`, senza token nel corpo né nei log; tornato Google, lo stesso refresh token ottiene `200`. Il ponte che al rinnovo riceve un `5xx` non invoca il browser, conserva i token e restituisce un errore leggibile; tornato Google, la chiamata successiva riesce senza browser. | RF-028, RF-029 |
 
 ## Casi limite

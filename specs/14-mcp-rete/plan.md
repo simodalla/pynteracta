@@ -338,6 +338,11 @@ Scritti e verdi prima delle modifiche, nel primo task.
 | 14-C46 | `HTTPS_PROXY` nell'ambiente, server costruito senza trasporto dei test: il trasporto che il client della verifica sceglie per `https://oauth2.googleapis.com/tokeninfo` non è quello diretto | unitario |
 | 14-C47 | `FakeGoogle` con il rinnovo che va in timeout, chiude la connessione o risponde `503`: `POST /token` → `503`, `Retry-After`, `temporarily_unavailable`, nessun token in corpo e log; tolto il guasto, lo stesso refresh token → `200`. Ponte in processo con token scaduti e rinnovo che fallisce: errore leggibile, sonda del browser ferma a una apertura, poi chiamata riuscita | unitario |
 | 14-C48 | Come 14-C18, con il limitatore predefinito dei thread di anyio portato a 2 nel ciclo del test: una chiamata di A ferma su Interacta, tre in coda, poi una chiamata di B con un tempo massimo; il registro delle code è vuoto alla fine | unitario |
+| 14-C49 | `load_secrets()` con il certificato TLS mancante e con un file segreto `0o000` (POSIX, non root) → `ConfigurationError` con nome e percorso, contenuto assente | unitario |
+| 14-C50 | Dopo `quiet_third_party_loggers()`: un avviso `%d` con un intero, un `%s` con un testo, un `%d` con un testo; sullo standard error il numero, `***`, il modello senza argomenti, nessun "Logging error" | unitario |
+| 14-C51 | Un `FileLock` sul file del lock del ponte tenuto dal test, ponte in processo con `login_timeout` breve: `MCPError` con il messaggio dell'altro ponte | unitario |
+| 14-C52 | `PersonSessions` con un client che solleva in `close()`: la chiamata di B che chiude la sessione inattiva di A riesce, `in_use` di B torna a 0, la sessione di B si chiude poi per inattività | unitario |
+| 14-C53 | `resolve_http_settings()` parametrizzato su booleani, decimali non interi, stringhe decimali, `nan` e `inf` → `ConfigurationError` con il nome; `8765.0` accettato | unitario |
 | 14-C44 | `make_uvicorn_server()` con un'app ASGI di prova che risponde in streaming senza fine, su `127.0.0.1` porta 0 in un thread; una richiesta aperta; `server.should_exit = True` (lo stesso effetto del segnale); il thread termina entro 5 s più la tolleranza | unitario, uvicorn vero |
 
 Verifica manuale: le quattro prove della spec, con gli esiti in
@@ -400,6 +405,12 @@ Verifica manuale: le quattro prove della spec, con gli esiti in
   middleware `PersonQueueMiddleware`, dopo il limite di frequenza, che fa aspettare le chiamate
   di una persona su un lock asincrono per `sub`, fuori dal pool; il lock della sessione resta
   come seconda difesa.
+- **Correzioni minori della revisione** (task T28): controllo del certificato TLS e degli
+  `OSError` di lettura dei file segreti; nei log di terze parti si mascherano solo gli argomenti
+  non numerici e, se il messaggio non si formatta, si scrive il modello senza argomenti; il
+  timeout del lock del ponte passa da `FailureLog` e da `describe_failure`; la chiusura dei
+  client delle sessioni tolte sta dentro il `try` e i suoi errori diventano un avviso; i numeri
+  delle impostazioni si controllano per tipo e finitezza.
 - **Arresto con stream aperti**: uvicorn senza `timeout_graceful_shutdown` aspetta la chiusura
   di ogni connessione, e i client MCP tengono aperto uno stream `GET /mcp` (sul campo: SIGKILL
   di systemd dopo 90 s). Decisione (task T24): `timeout_graceful_shutdown=5` in

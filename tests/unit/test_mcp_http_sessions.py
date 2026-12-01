@@ -13,6 +13,7 @@ import anyio.to_thread
 import httpx
 import pytest
 import respx
+import structlog
 from mcp_helpers import COMMUNITIES, GOOGLE_EXCHANGE_URL, data_of, text_of
 from mcp_http_helpers import (
     PERSON_A,
@@ -51,6 +52,11 @@ class _FakeClient:
 
     def close(self) -> None:
         self.closed = True
+
+
+def _raise_on_close() -> None:
+    msg = "chiusura fallita"
+    raise RuntimeError(msg)
 
 
 @dataclass
@@ -183,6 +189,31 @@ class TestPersonSessions:
         release.set()
         thread.join(5)
         other.join(5)
+
+    # criterio: 14-C52
+    @pytest.mark.usefixtures("fresh_loggers")
+    def test_failing_close_of_an_evicted_session_does_not_leak(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        h = _Harness()
+        sessions = h.sessions()
+        h.use(sessions, "sub-A")
+        h.built[0].close = _raise_on_close  # type: ignore[method-assign]
+        h.clock.now += _IDLE + 1
+        # B fa scadere la sessione inattiva di A, la cui chiusura fallisce.
+        with structlog.testing.capture_logs() as logs:
+            client_b = h.use(sessions, "sub-B")
+        assert [log["event"] for log in logs] == ["mcp.session_close_failed"]
+        assert logs[0]["error"] == "RuntimeError"
+        assert "chiusura fallita" not in repr(logs)
+        assert client_b is h.built[1]
+        assert len(sessions) == 1
+        assert sessions._sessions["sub-B"].in_use == 0
+        h.clock.now += _IDLE + 1
+        h.use(sessions, "sub-C")
+        assert h.built[1].closed
+        assert "sub-A" not in caplog.text
+        assert "ya29" not in caplog.text
 
     def test_identity_fields(self) -> None:
         assert _Harness().sessions().identity_fields() == {

@@ -237,6 +237,67 @@ class TestSecrets:
         assert "valore" not in " ".join(warnings)
 
 
+class TestReviewFixes:
+    """Correzioni minori della revisione del codice (task 14-T28)."""
+
+    # criterio: 14-C49
+    def test_missing_tls_certificate_is_named(self, tmp_path: Path) -> None:
+        options = _required(tmp_path)
+        key = _secret(tmp_path, "key.pem", _SECRET_VALUE.encode())
+        cert = tmp_path / "manca.pem"
+        options |= {"tls_cert_file": str(cert), "tls_key_file": str(key)}
+        with pytest.raises(ConfigurationError) as info:
+            load_secrets(_resolve(options))
+        assert "tls_cert_file" in str(info.value)
+        assert str(cert) in str(info.value)
+
+    # criterio: 14-C49
+    @POSIX
+    @pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root legge tutto")
+    @pytest.mark.parametrize("name", ["client_secret_file", "server_key_file", "tls_cert_file"])
+    def test_unreadable_file_is_named_without_its_content(self, tmp_path: Path, name: str) -> None:
+        options = _required(tmp_path)
+        cert = _secret(tmp_path, "cert.pem", b"-----BEGIN CERTIFICATE-----", 0o644)
+        key = _secret(tmp_path, "key.pem", _SECRET_VALUE.encode())
+        options |= {"tls_cert_file": str(cert), "tls_key_file": str(key)}
+        path = Path(options[name])
+        path.chmod(0o000)
+        try:
+            with pytest.raises(ConfigurationError) as info:
+                load_secrets(_resolve(options))
+        finally:
+            path.chmod(0o600)
+        assert name in str(info.value)
+        assert str(path) in str(info.value)
+        assert _SECRET_VALUE not in str(info.value)
+
+    # criterio: 14-C53
+    @pytest.mark.parametrize(
+        ("name", "value"),
+        [
+            ("port", True),
+            ("port", 8765.9),
+            ("port", "8765.9"),
+            ("max_sessions", True),
+            ("max_sessions", 2.5),
+            ("rate_limit", False),
+            ("session_idle_timeout", "nan"),
+            ("session_idle_timeout", float("nan")),
+            ("session_idle_timeout", "inf"),
+            ("session_idle_timeout", True),
+        ],
+    )
+    def test_invalid_numbers_are_rejected(self, tmp_path: Path, name: str, value: Any) -> None:
+        with pytest.raises(ConfigurationError, match=name):
+            _resolve({**_required(tmp_path), name: value})
+
+    # criterio: 14-C53
+    def test_whole_decimal_is_accepted(self, tmp_path: Path) -> None:
+        settings = _resolve({**_required(tmp_path), "port": 8765.0, "max_sessions": "3"})
+        assert (settings.port, settings.max_sessions) == (8765, 3)
+        assert isinstance(settings.port, int)
+
+
 class TestStateDir:
     # criterio: 14-C11
     @POSIX

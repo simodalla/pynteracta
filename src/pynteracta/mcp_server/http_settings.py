@@ -13,6 +13,7 @@ il file, mai il contenuto di un segreto. Questo modulo non importa fastmcp.
 
 from __future__ import annotations
 
+import math
 import os
 import stat
 import sys
@@ -125,15 +126,29 @@ def _pick(
 
 
 def _number(name: str, value: Any, kind: type[int] | type[float], minimum: float) -> Any:
+    """Un numero dell'impostazione ``name``: mai un booleano, intero dove serve, finito."""
+    invalid = f"Setting '{name}' must be {'a whole number' if kind is int else 'a number'}."
+    if isinstance(value, bool):
+        raise ConfigurationError(invalid)
     try:
-        number = kind(value)
+        number = float(value) if kind is float else _whole(value)
     except (TypeError, ValueError):
-        msg = f"Setting '{name}' must be a number."
-        raise ConfigurationError(msg) from None
+        raise ConfigurationError(invalid) from None
+    if not math.isfinite(number):
+        raise ConfigurationError(invalid)
     if number < minimum or (name == "port" and number > _MAX_PORT):
         msg = f"Setting '{name}' is out of range."
         raise ConfigurationError(msg)
     return number
+
+
+def _whole(value: Any) -> int:
+    """Un intero da un intero, da un decimale senza parte frazionaria o da un testo intero."""
+    if isinstance(value, float):
+        if not value.is_integer():
+            raise ValueError(value)
+        return int(value)
+    return int(value)
 
 
 def _path(value: Any) -> Path:
@@ -227,19 +242,31 @@ def load_secret_file(path: Path, name: str, *, warn: Callable[[str], None] = _wa
             raise ConfigurationError(msg)
     else:
         warn(f"Permissions of {path} ({name}) are not checked on this system.")
-    content = path.read_bytes()
+    content = _read(path, name)
     if not content.strip():
         msg = f"The file of setting '{name}' is empty: {path}."
         raise ConfigurationError(msg)
     return SecretBytes(content)
 
 
+def _read(path: Path, name: str) -> bytes:
+    """Il contenuto di un file dell'impostazione ``name``; un errore di lettura lo nomina."""
+    try:
+        return path.read_bytes()
+    except OSError as exc:
+        msg = (
+            f"The file of setting '{name}' cannot be read by this user "
+            f"({type(exc).__name__}): {path}."
+        )
+        raise ConfigurationError(msg) from None
+
+
 def load_secrets(settings: HttpSettings) -> HttpSecrets:
     """Legge e controlla client secret, chiave del server e chiave TLS.
 
     Raises:
-        ConfigurationError: file mancante, vuoto o con permessi larghi; chiave del server più
-            corta di 32 byte.
+        ConfigurationError: file mancante, vuoto, illeggibile o con permessi larghi; chiave del
+            server più corta di 32 byte; certificato TLS mancante o illeggibile.
     """
     client_secret = load_secret_file(settings.client_secret_file, "client_secret_file")
     server_key = load_secret_file(settings.server_key_file, "server_key_file")
@@ -249,6 +276,12 @@ def load_secrets(settings: HttpSettings) -> HttpSecrets:
             f"{MIN_SERVER_KEY_BYTES} bytes."
         )
         raise ConfigurationError(msg)
+    if settings.tls_cert_file is not None:
+        # Il certificato non è segreto: deve solo esserci ed essere leggibile da uvicorn.
+        if not settings.tls_cert_file.is_file():
+            msg = f"The file of setting 'tls_cert_file' does not exist: {settings.tls_cert_file}."
+            raise ConfigurationError(msg)
+        _read(settings.tls_cert_file, "tls_cert_file")
     if settings.tls_key_file is not None:
         load_secret_file(settings.tls_key_file, "tls_key_file")
     return HttpSecrets(

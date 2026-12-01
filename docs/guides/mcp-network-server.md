@@ -169,8 +169,11 @@ opening the port, when:
   unredacted tokens);
 - the public URL is not `https` outside `localhost` / `127.0.0.1`;
 - a required setting is missing;
-- a secret file is missing, empty or readable by others, or the server key is shorter than
-  32 bytes;
+- a secret file is missing, empty, unreadable by the service user or readable by others, or
+  the server key is shorter than 32 bytes;
+- the TLS certificate is missing or unreadable;
+- a numeric setting is not a number, is a boolean, is a fraction where a whole number is
+  needed (port, sessions, rate limit), is not finite (`nan`, `inf`) or is out of range;
 - the state directory is readable by others;
 - only one of the TLS certificate and key is given.
 

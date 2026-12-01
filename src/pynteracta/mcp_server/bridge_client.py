@@ -105,16 +105,26 @@ def _contains(exc: BaseException, kind: type[BaseException]) -> bool:
     return any(isinstance(item, kind) for item in _chain(exc))
 
 
+def _known_failure(exc: BaseException, text: str, server: str) -> str | None:
+    """I guasti che non chiedono un nuovo login: Google, lock di un altro ponte, rinnovo."""
+    if GOOGLE_UNAVAILABLE_MESSAGE.lower() in text:
+        # Il server non ha potuto verificare il token presso Google (503): niente login.
+        return f"The Interacta MCP server at {server} {GOOGLE_UNAVAILABLE_MESSAGE}"
+    if _LOCK_BUSY.lower() in text:
+        return _LOCK_BUSY
+    if _contains(exc, RefreshUnavailableError):
+        return f"The Interacta MCP server at {server} {RENEW_UNAVAILABLE_MESSAGE}"
+    return None
+
+
 def describe_failure(exc: BaseException, url: str, login_timeout: float) -> str:
     """Un messaggio leggibile per un collegamento fallito, senza token né dettagli interni."""
     server = normalize_url(url)
     chain = _chain(exc)
     text = " ".join(str(item) for item in chain).lower()
-    if GOOGLE_UNAVAILABLE_MESSAGE.lower() in text:
-        # Il server non ha potuto verificare il token presso Google (503): niente login.
-        return f"The Interacta MCP server at {server} {GOOGLE_UNAVAILABLE_MESSAGE}"
-    if _contains(exc, RefreshUnavailableError):
-        return f"The Interacta MCP server at {server} {RENEW_UNAVAILABLE_MESSAGE}"
+    known = _known_failure(exc, text, server)
+    if known is not None:
+        return known
     if "oauth callback timed out" in text:
         return (
             f"Sign-in to the Interacta MCP server did not complete within {login_timeout:g} "
@@ -451,7 +461,12 @@ class LockedClient(Client[Any]):
 
     async def __aenter__(self) -> LockedClient:
         lock = bridge_lock(self._bridge_url)
-        await _acquire(lock, self._login_timeout)
+        try:
+            await _acquire(lock, self._login_timeout)
+        except ConnectionError:
+            # Il proxy di fastmcp inghiotte gli errori di collegamento: il messaggio passa da qui.
+            self._failures.record(_LOCK_BUSY)
+            raise
         try:
             try:
                 await super().__aenter__()  # type: ignore[no-untyped-call]

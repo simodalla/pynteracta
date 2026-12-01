@@ -18,9 +18,13 @@ from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+import structlog
+
 from pynteracta import keychain
 from pynteracta.client import InteractaClient
 from pynteracta.config import Profile
+
+_log = structlog.get_logger("pynteracta.mcp_server.sessions")
 
 
 class ClientSource(Protocol):
@@ -105,6 +109,17 @@ class PersonSession:
 ClientFactory = Callable[[Callable[[], str]], InteractaClient]
 
 
+def _close_quietly(session: PersonSession) -> None:
+    """Chiude il client di una sessione tolta; un errore resta un avviso, senza dettagli."""
+    if session.client is None:
+        return
+    try:
+        session.client.close()
+    except Exception as exc:
+        # Nessun errore di chiusura tocca la chiamata in corso né le altre sessioni.
+        _log.warning("mcp.session_close_failed", error=type(exc).__name__)
+
+
 class PersonSessions:
     """Una sessione per persona, indicizzata dal ``sub`` di Google (RF-028d).
 
@@ -176,10 +191,9 @@ class PersonSessions:
             session = self._sessions.setdefault(person.sub, PersonSession())
             session.in_use += 1
             session.last_used = self._clock()
-        for old in closed:
-            if old.client is not None:
-                old.client.close()
         try:
+            for old in closed:
+                _close_quietly(old)
             with session.lock:
                 session.google_token = person.google_token
                 if session.client is None:

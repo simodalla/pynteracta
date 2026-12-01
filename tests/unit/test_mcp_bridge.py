@@ -45,6 +45,7 @@ from pynteracta.mcp_server.bridge_client import (
     bridge_entry,
     build_bridge_proxy,
     load_bridge_data,
+    lock_path,
     logout_bridge,
 )
 
@@ -428,6 +429,42 @@ class TestLiveBridges:
             result = await _call(bridge)
         assert len(browser.opened) == 1
         assert result.structured_content["user"]["id"] == USER_IDS["A"]
+
+
+class TestLockHeldElsewhere:
+    # criterio: 14-C51
+    @pytest.mark.asyncio
+    @respx.mock
+    @pytest.mark.usefixtures("isolated_cache")
+    async def test_lock_held_by_another_bridge_gives_a_readable_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from filelock import FileLock  # noqa: PLC0415
+
+        FakeInteracta().install()
+        kc = MemoryKeychain()
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            browser = HeadlessBrowser(http, PERSON_A)
+            monkeypatch.setattr(webbrowser, "open", browser)
+            await _use_bridge(kc, RESOURCE, net.app)
+            store = KeychainTokenStore(kc, bridge_entry(RESOURCE))
+            proxy = build_bridge_proxy(
+                RESOURCE,
+                store,
+                login_timeout=0.3,
+                httpx_client_factory=asgi_client_factory(net.app),
+            )
+            # Un altro oggetto sullo stesso file: per il lock è come un altro processo.
+            other = FileLock(lock_path(RESOURCE), thread_local=False)
+            async with Client(proxy, mode="legacy") as client:
+                other.acquire()
+                try:
+                    with pytest.raises(MCPError, match="Another MCP bridge is still signing in"):
+                        await client.list_tools()
+                finally:
+                    other.release()
+        assert len(browser.opened) == 1
 
 
 class TestGoogleUnavailable:

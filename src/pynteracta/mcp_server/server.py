@@ -94,11 +94,21 @@ class _NoTracebackHandler(logging.StreamHandler):  # type: ignore[type-arg]
         record.exc_text = None
         record.stack_info = None
         if isinstance(record.args, Mapping):
-            record.args = {key: "***" for key in record.args}
+            record.args = {key: _mask(value) for key, value in record.args.items()}
         elif record.args:
-            record.args = tuple("***" for _ in record.args)
+            record.args = tuple(_mask(value) for value in record.args)
         record.msg = redact_third_party(str(record.msg))
+        try:
+            record.getMessage()
+        except (TypeError, ValueError, KeyError):
+            # Un modello che non si formatta con gli argomenti mascherati compare senza.
+            record.args = None
         super().emit(record)
+
+
+def _mask(value: Any) -> Any:
+    """Un argomento di un messaggio di terze parti: i numeri restano, il resto diventa ``***``."""
+    return value if isinstance(value, (int, float)) else "***"
 
 
 def quiet_third_party_loggers() -> None:

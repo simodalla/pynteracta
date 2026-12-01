@@ -423,8 +423,10 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     `config.toml` > predefinito; segreti (client secret, chiave del server, chiave TLS) solo da
     file riservati. Rifiuti all'avvio con codice `2` e il motivo sullo standard error: service
     account, `--enable-task-writes`, `audit_log_bodies` o `audit_log_raw`, URL pubblico non
-    `https` fuori da loopback, impostazioni o file mancanti, permessi larghi, chiave del server
-    sotto 32 byte, TLS incompleto, chiavi sconosciute in `[mcp_server]`. Avvio senza rete e
+    `https` fuori da loopback, impostazioni o file mancanti o illeggibili, permessi larghi,
+    chiave del server sotto 32 byte, TLS incompleto o certificato mancante, numeri non validi
+    (booleani, decimali dove serve un intero, `nan`, `inf`), chiavi sconosciute in
+    `[mcp_server]`. Avvio senza rete e
     senza browser. All'arresto le connessioni ancora aperte, compresi gli stream dei client, si
     chiudono entro 5 secondi. *(Spec 14, 2026-12-01.)*
   - RF-028b. TLS terminato dal server con certificato (catena completa) e chiave, oppure da un

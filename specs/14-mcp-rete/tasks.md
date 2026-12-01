@@ -582,6 +582,27 @@ teneva un thread, e 40 chiamate in coda fermavano le altre persone.
   5. Controlli bloccanti. Commit: `fix(mcp): chiamate in attesa di una persona fuori dal pool di
      thread (14-T27)`.
 
+### [x] T28 – Cinque correzioni minori della revisione del codice
+
+Aggiunto il 2026-12-01 dalla revisione del codice (risultati minori 6–10).
+
+- Criteri: 14-C49, 14-C50, 14-C51, 14-C52, 14-C53
+- Dipende da: T06, T12, T16, T04
+- Test:
+  - `test_mcp_http_startup.py`, 14-C49: certificato TLS mancante, file segreto illeggibile;
+  - `test_mcp_server_startup.py`, 14-C50: numeri, testi e messaggio non formattabile nei log di
+    terze parti;
+  - `test_mcp_bridge.py`, 14-C51: lock tenuto da un altro `FileLock`, `login_timeout` breve;
+  - `test_mcp_http_sessions.py`, 14-C52: `close()` che solleva;
+  - `test_mcp_http_startup.py`, 14-C53: booleani, decimali, `nan`, `inf`; `8765.0` accettato.
+- Passi:
+  1. Scrivere i test e vederli rossi.
+  2. `http_settings.py` (14-C49, 14-C53), `server.py` (14-C50), `bridge_client.py` (14-C51),
+     `sources.py` (14-C52).
+  3. Guida del server di rete (avvio e log) e PRD (RF-028a).
+  4. Controlli bloccanti. Commit: `fix(mcp): cinque correzioni minori della revisione del
+     codice (14-T28)`.
+
 ### [x] T20 – Prove sul campo (manuale)
 
 - Criteri: verifica manuale della spec (nessun criterio automatico)
@@ -681,3 +702,8 @@ teneva un thread, e 40 chiamate in coda fermavano le altre persone.
 | 14-C46 | T26 |
 | 14-C47 | T25, T26 |
 | 14-C48 | T27 |
+| 14-C49 | T28 |
+| 14-C50 | T28 |
+| 14-C51 | T28 |
+| 14-C52 | T28 |
+| 14-C53 | T28 |
