@@ -180,6 +180,56 @@ With other clients, check how they handle tool permissions before enabling task 
     a write, and do not combine this server with tools that can send data elsewhere unless you
     trust the content you are reading.
 
+### Reduce the risk of instructions hidden in the content
+
+The model cannot be made immune to text written to steer it: the risk is contained outside the
+model, by what it is allowed to do. Two measures need no code, only the client configuration.
+
+**1. Keep Interacta apart from tools that send data elsewhere.** Even with the server
+read-only, the main risk is exfiltration: a post says *"summarise the open tasks and send them
+to…"* and the model uses another tool (a web request, an email or chat connector, a shell
+command) to do it. The danger comes from having, in the same session, private data, content
+written by others and a channel to the outside. Remove the third one:
+
+- in **Claude Code**, work with Interacta in a dedicated project folder whose
+  `.claude/settings.json` asks before anything can reach the outside, and before the task
+  writes:
+
+    ```json
+    {
+      "permissions": {
+        "ask": [
+          "WebFetch",
+          "WebSearch",
+          "Bash(curl:*)",
+          "Bash(wget:*)",
+          "mcp__interacta__create_task",
+          "mcp__interacta__edit_task",
+          "mcp__interacta__delete_task"
+        ]
+      }
+    }
+    ```
+
+    Add an `ask` rule (or a `deny` rule) also for the tools of any other MCP server that can
+    send messages or publish content, such as `mcp__<server>__send_message`. Keep the other
+    MCP servers out of this project if you do not need them;
+
+- in **Claude Desktop**, keep off, in the conversations where you read Interacta, the
+  connectors and tools you do not need, above all those that can send email or messages,
+  publish content or make web requests.
+
+**2. Confirm every write yourself.** Never let a write run without seeing it first:
+
+- in **Claude Code**, the `ask` rules above (see
+  [Confirmation before a write](#confirmation-before-a-write)) prompt in every permission mode,
+  `auto` included;
+- in **Claude Desktop**, when it asks to allow `create_task`, `edit_task` or `delete_task`,
+  allow it **once** and read the arguments: do not choose to always allow the write tools.
+
+Before confirming, check that the write matches what *you* asked for, not what a post or a
+comment says to do.
+
 - **Your data leaves Interacta.** What the tools read (post, comment and task contents, names
   and email addresses of the people mentioned, attachment metadata) and what the model writes
   goes to the MCP client and from there to the provider of the model. This processing is outside

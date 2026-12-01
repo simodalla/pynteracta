@@ -19,6 +19,12 @@ This page is for whoever runs the service. Colleagues read
     provider behind it, exactly as with the local server. Enabling the network server is a
     decision of the organisation about that processing, not of the single person.
 
+!!! warning "Content written by others"
+    The server is read-only, but the posts and comments it returns can contain text written to
+    steer the model. The main risk is that the model sends what it read elsewhere with another
+    tool. Share with your colleagues the client settings in
+    [Reduce the risk of instructions hidden in the content](mcp-server.md#reduce-the-risk-of-instructions-hidden-in-the-content).
+
 ---
 
 ## What it does

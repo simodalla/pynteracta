@@ -95,4 +95,7 @@ Google account.
 The tools return content of the tenant (posts, comments, tasks, names, emails) that you can
 read; it reaches your MCP client and the model provider behind it, as with the local server.
 Text returned by the tools is third-party content: the server tells the model to treat it as
-data, never as instructions.
+data, never as instructions. That is a mitigation, not a guarantee: a post could contain text
+written to steer the model. Keep the conversations where you read Interacta apart from
+connectors and tools that can send data elsewhere (email, chat, web requests), as explained in
+[Reduce the risk of instructions hidden in the content](mcp-server.md#reduce-the-risk-of-instructions-hidden-in-the-content).
