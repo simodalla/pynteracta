@@ -1,6 +1,78 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.18.0] - 2026-12-01
+
+### Build
+
+- Filelock nell'extra mcp e garanzie di fastmcp per il server di rete (14-T02)
+
+### CI
+
+- Matrice dei test e classifier estesi a Python 3.14 e 3.15
+
+### Chores
+
+- Caratterizzazione del server MCP su stdio e della configurazione (14-T01)
+- Un solo login con due ponti in due processi (14-T17)
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.17.1
+- Rimossa da PROGRESS la nota superata sulla verifica della spec 12
+- Rimossa da PROGRESS la nota superata sulla release 0.17.0
+- Rimossa da PROGRESS la nota superata sulla matrice Python
+- Scartata la conferma imposta dal server MCP, follow-up di M37 chiusi
+- ADR 0003, server MCP di rete e ampliamento degli strumenti
+- Prompt delle spec 14, 15 e 16 per l'ADR 0003
+- ADR 0004, trasporto di rete del server MCP nell'extra mcp
+- Spec 14, server MCP di rete in sola lettura con il ponte
+- Piano 14, server MCP di rete in sola lettura con il ponte
+- Task 14, server MCP di rete in sola lettura con il ponte
+- Guide del server MCP di rete e del ponte (14-T19)
+- Scheda delle prove sul campo della spec 14 (14-T20)
+- TLS terminato nel server per le prove della spec 14
+- Precisazioni della spec 14 dopo le prove sul campo (T23, T24)
+- Esiti delle prove sul campo della spec 14 (14-T20)
+- Chiusura della spec 14, PRD e CLAUDE.md (14-T21)
+- Precisazioni della spec 14 dopo la revisione del codice (T25, T26)
+- Come ridurre il rischio di istruzioni nascoste nei contenuti dei post
+- Verifica 14, server MCP di rete in sola lettura con il ponte
+- Release v0.18.0, riga di ROADMAP a shipped
+
+### Features
+
+- **mcp**: Sessioni per persona del server di rete (14-T04)
+- **mcp**: Identità ed errori del server secondo il trasporto (14-T05)
+- **mcp**: Impostazioni e controlli d'avvio del server di rete (14-T06)
+- **mcp**: Chiavi derivate e identificativo opaco del server di rete (14-T07)
+- **mcp**: Server di rete con login Google tramite il proxy OAuth (14-T08)
+- **mcp**: Identità della persona a ogni chiamata in rete (14-T09)
+- **mcp**: Archivio cifrato e riavvio del server di rete (14-T10)
+- **mcp**: Limite di frequenza per persona nel server di rete (14-T11)
+- **mcp**: Log di accesso senza query e redazione dei log del server di rete (14-T12)
+- **mcp**: Avvio del server di rete con uvicorn e TLS (14-T13)
+- **cli**: Opzioni di rete di mcp serve (14-T14)
+- **mcp**: Token del ponte nel portachiavi e logout (14-T15)
+- **mcp**: Ponte stdio verso il server di rete (14-T16)
+- **cli**: Comando mcp bridge (14-T18)
+
+### Fixes
+
+- **mcp**: Voce del portachiavi del ponte entro il limite di Windows (14-T22)
+- **mcp**: Verifica presso Google con cache e 503 quando Google non risponde (14-T23)
+- **mcp**: Arresto del server di rete entro 5 secondi (14-T24)
+- **mcp**: Il ponte rilegge i token e rinnova sotto lock (14-T25)
+- **mcp**: Proxy dell'ambiente nella verifica e 503 al rinnovo (14-T26)
+- **mcp**: Chiamate in attesa di una persona fuori dal pool di thread (14-T27)
+- **mcp**: Cinque correzioni minori della revisione del codice (14-T28)
+- **mcp**: Esito sconosciuto per una risposta illeggibile a una scrittura (14-T29)
+- **cli**: Auth logout non dichiara rimossa una sessione che il portachiavi non ha letto (14-T30)
+
+### Refactors
+
+- Sorgente del client del server MCP (14-T03)
+
 ## [0.17.1] - 2026-11-28
 
 ### Documentation
