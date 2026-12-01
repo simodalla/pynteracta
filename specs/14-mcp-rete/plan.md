@@ -337,6 +337,7 @@ Scritti e verdi prima delle modifiche, nel primo task.
 | 14-C45 | Due proxy del ponte costruiti una volta e tenuti (due `OAuth`, come due processi) sullo stesso `MemoryKeychain`; `FakeGoogle` con token di 2 secondi; dopo la scadenza il primo chiama (rinnovo), poi il secondo: una sola apertura del browser, due rinnovi al più verso Google finto, tutte e due le chiamate riuscite | unitario |
 | 14-C46 | `HTTPS_PROXY` nell'ambiente, server costruito senza trasporto dei test: il trasporto che il client della verifica sceglie per `https://oauth2.googleapis.com/tokeninfo` non è quello diretto | unitario |
 | 14-C47 | `FakeGoogle` con il rinnovo che va in timeout, chiude la connessione o risponde `503`: `POST /token` → `503`, `Retry-After`, `temporarily_unavailable`, nessun token in corpo e log; tolto il guasto, lo stesso refresh token → `200`. Ponte in processo con token scaduti e rinnovo che fallisce: errore leggibile, sonda del browser ferma a una apertura, poi chiamata riuscita | unitario |
+| 14-C48 | Come 14-C18, con il limitatore predefinito dei thread di anyio portato a 2 nel ciclo del test: una chiamata di A ferma su Interacta, tre in coda, poi una chiamata di B con un tempo massimo; il registro delle code è vuoto alla fine | unitario |
 | 14-C44 | `make_uvicorn_server()` con un'app ASGI di prova che risponde in streaming senza fine, su `127.0.0.1` porta 0 in un thread; una richiesta aperta; `server.should_exit = True` (lo stesso effetto del segnale); il thread termina entro 5 s più la tolleranza | unitario, uvicorn vero |
 
 Verifica manuale: le quattro prove della spec, con gli esiti in
@@ -393,6 +394,12 @@ Verifica manuale: le quattro prove della spec, con gli esiti in
   che, quando il token in memoria manca o è scaduto, prende il lock del ponte (lo stesso
   oggetto `FileLock` per URL nel processo, rientrante) e riparte dai token del portachiavi; un
   `5xx` al rinnovo solleva un errore del ponte invece di cancellare i token.
+- **Chiamate in coda che occupano thread** (revisione del codice, task T27): gli strumenti sono
+  sincroni e fastmcp li esegue nel pool di thread di anyio (40); con il solo lock della
+  sessione ogni chiamata in attesa della stessa persona teneva un thread. Decisione: un
+  middleware `PersonQueueMiddleware`, dopo il limite di frequenza, che fa aspettare le chiamate
+  di una persona su un lock asincrono per `sub`, fuori dal pool; il lock della sessione resta
+  come seconda difesa.
 - **Arresto con stream aperti**: uvicorn senza `timeout_graceful_shutdown` aspetta la chiusura
   di ogni connessione, e i client MCP tengono aperto uno stream `GET /mcp` (sul campo: SIGKILL
   di systemd dopo 90 s). Decisione (task T24): `timeout_graceful_shutdown=5` in

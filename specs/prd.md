@@ -443,7 +443,8 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     (`HTTPS_PROXY`). *(Spec 14, 2026-12-01; cache e `503` dalle prove sul campo, rinnovo e proxy
     dalla revisione del codice.)*
   - RF-028d. Sessioni per persona in memoria (client Interacta e cache del token), chiamate una
-    alla volta per persona e in parallelo tra persone fuori dal ciclo degli eventi; chiusura
+    alla volta per persona e in parallelo tra persone fuori dal ciclo degli eventi, con le
+    chiamate in attesa di una persona che non occupano i thread del server; chiusura
     per inattività (predefinito 1 h) e oltre un tetto (predefinito 200, la meno recente); la
     chiusura non toglie il login. *(Spec 14, 2026-12-01.)*
   - RF-028e. Limite di frequenza per persona sulle chiamate agli strumenti (predefinito 60 al

@@ -18,7 +18,8 @@ ricordata per 5 minuti, `503` quando Google non risponde, arresto entro 5 second
 14-C43, 14-C44)
 Precisata il 2026-12-01 dopo la revisione del codice (task T25 e T26): due ponti vivi e
 rinnovo dei token, proxy dell'ambiente nella verifica, Google che non risponde al rinnovo
-(14-C45, 14-C46, 14-C47)
+(14-C45, 14-C46, 14-C47); task T27: le chiamate in attesa di una persona non occupano i thread
+del server (14-C48)
 
 ## Scopo
 
@@ -132,7 +133,9 @@ aperte, comprese quelle di streaming che i client MCP tengono aperte a lungo, e 
   scambio successivo con Interacta, senza nuovo login.
 - Le chiamate di una persona passano una alla volta; quelle di persone diverse procedono in
   parallelo, fuori dal ciclo degli eventi, così una chiamata lenta non ferma le altre persone
-  né `/health`. Il client verso Interacta resta sincrono (RNF-004).
+  né `/health`. Il client verso Interacta resta sincrono (RNF-004). Le chiamate di una persona
+  che aspettano il proprio turno non occupano i thread del server: molte chiamate in coda di una
+  persona non fermano quelle delle altre.
 - Una sessione senza chiamate per `--session-idle-timeout` secondi è chiusa, con il suo
   client. Oltre `--max-sessions` è chiusa la sessione usata meno di recente. Chiudere una
   sessione non toglie il login: alla chiamata successiva il server rifà lo scambio con
@@ -303,6 +306,7 @@ aperte, comprese quelle di streaming che i client MCP tengono aperte a lungo, e 
 | 14-C44 | Con uvicorn vero su `127.0.0.1` e una richiesta di streaming aperta che non finisce mai, al segnale di arresto il server termina entro 5 secondi, più un margine di tolleranza del test. | RF-028 |
 | 14-C45 | Con due ponti vivi verso lo stesso URL e gli stessi token salvati, dopo la scadenza dell'access token il primo ponte rinnova e il secondo, alla sua chiamata successiva, usa i token salvati dal primo: il browser non viene invocato una seconda volta e tutte e due le chiamate riescono. | RF-029 |
 | 14-C46 | Con `HTTPS_PROXY` nell'ambiente, il client HTTP con cui il server verifica i token presso Google instrada le richieste verso `oauth2.googleapis.com` attraverso quel proxy. | RF-028 |
+| 14-C48 | Con il pool di thread del server ridotto a 2 e tre chiamate di A in coda dietro una sua chiamata ferma su una risposta lenta di Interacta, una chiamata di B si completa prima che quella di A sia sbloccata; alla fine tutte le chiamate di A riescono, una alla volta. | RF-028 |
 | 14-C47 | Con Google simulato che al rinnovo va in timeout, chiude la connessione o risponde `503`, `POST /token` con il grant `refresh_token` riceve `503` con `Retry-After` e l'errore `temporarily_unavailable`, senza token nel corpo né nei log; tornato Google, lo stesso refresh token ottiene `200`. Il ponte che al rinnovo riceve un `5xx` non invoca il browser, conserva i token e restituisce un errore leggibile; tornato Google, la chiamata successiva riesce senza browser. | RF-028, RF-029 |
 
 ## Casi limite
@@ -330,6 +334,8 @@ aperte, comprese quelle di streaming che i client MCP tengono aperte a lungo, e 
 - Server dietro un proxy HTTP in uscita → la verifica presso Google passa dal proxy (14-C46).
 - Google che non risponde al rinnovo → `503`, refresh token ancora valido; il ponte riprova alla
   chiamata successiva senza browser (14-C47).
+- Un agente che manda molte chiamate insieme mentre Interacta è lenta → le sue chiamate aspettano
+  in coda senza occupare thread; le altre persone continuano a essere servite (14-C48).
 - Stessa persona da due client (Claude Code e ponte) → la stessa sessione per `sub`, chiamate una
   alla volta (14-C18).
 - Tetto delle sessioni raggiunto mentre una chiamata è in corso → la sessione in uso non è chiusa
@@ -393,8 +399,9 @@ ombrello decisi da ADR 0003.
   richiesta riceve `503` con `Retry-After`, non `401`; lo stesso al rinnovo (`POST /token`), con
   l'errore `temporarily_unavailable`. La verifica rispetta i proxy dell'ambiente.
 - RF-028d. Sessioni per persona in memoria (client Interacta e cache del token), chiamate una
-  alla volta per persona e in parallelo tra persone fuori dal ciclo degli eventi; chiusura per
-  inattività (predefinito 1 h) e oltre un tetto (predefinito 200, la meno recente).
+  alla volta per persona e in parallelo tra persone fuori dal ciclo degli eventi, con le
+  chiamate in attesa che non occupano thread; chiusura per inattività (predefinito 1 h) e oltre
+  un tetto (predefinito 200, la meno recente).
 - RF-028e. Limite di frequenza per persona sulle chiamate agli strumenti (predefinito 60 al
   minuto), con errore `rate_limited`.
 - RF-028f. Strumenti in rete: i 12 di lettura, identici a stdio; `get_current_identity` con
@@ -473,6 +480,7 @@ Precisazioni di requisiti esistenti, con il task di chiusura:
 | Google irraggiungibile alla verifica → `503` con `Retry-After` (2026-12-01) | `401`, come fa fastmcp; ritentare la verifica | Un `401` dice al client che il token non vale e lo porta a rifare il login nel browser; un `503` dice di riprovare. Ritentare allungherebbe ogni attesa oltre i 10 s del timeout |
 | Il ponte rilegge i token dal portachiavi e rinnova sotto il lock del ponte (2026-12-01) | Token solo in memoria per processo, come fa l'SDK; un solo ponte per postazione | Il server ruota il refresh token (uso singolo): con due ponti vivi il secondo rinnoverebbe con un token già consumato e riaprirebbe il browser ogni ora. Quanti ponti avviare lo decide Claude Desktop |
 | Google che non risponde al rinnovo → `503` `temporarily_unavailable`, senza ritentare (2026-12-01) | `500`, com'era; un nuovo tentativo del server verso Google | Il `503` dice al client di riprovare e non consuma il refresh token; il ponte, che è nostro, lo rispetta. Un nuovo tentativo del server resta escluso come per la verifica |
+| Coda per persona prima del pool di thread (2026-12-01) | Solo il lock della sessione, preso dentro il thread; un pool più grande | Con il solo lock ogni chiamata in attesa teneva un thread: 40 chiamate di una persona, sotto il limite di 60 al minuto, esaurivano il pool e fermavano tutti. Un pool più grande sposta soltanto la soglia |
 | Arresto entro 5 secondi (2026-12-01) | Attesa senza limite, come uvicorn; `TimeoutStopSec` nell'unità systemd | Sul campo lo stop aspettava gli stream dei client e systemd uccideva il processo dopo 90 s. Il limite sta nel server, così vale anche fuori da systemd |
 
 ## Verifica manuale

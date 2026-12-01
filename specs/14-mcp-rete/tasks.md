@@ -563,6 +563,25 @@ dava `500`.
   5. Controlli bloccanti. Commit: `fix(mcp): proxy dell'ambiente nella verifica e 503 al rinnovo
      (14-T26)`.
 
+### [x] T27 – Server: le chiamate in attesa di una persona fuori dal pool di thread
+
+Aggiunto il 2026-12-01 dalla revisione del codice: ogni chiamata in attesa della stessa persona
+teneva un thread, e 40 chiamate in coda fermavano le altre persone.
+
+- Criteri: 14-C48
+- Dipende da: T04, T11
+- Test: `test_mcp_http_sessions.py`, 14-C48: pool di thread a 2, una chiamata di A ferma su
+  Interacta e tre in coda; una chiamata di B si completa; poi tutte quelle di A riescono, una
+  alla volta, e il registro delle code è vuoto.
+- Passi:
+  1. Scrivere il test e vederlo rosso.
+  2. `mcp_server/rate_limit.py`: `PersonQueueMiddleware`, un lock asincrono per `sub` con il
+     conto di chi aspetta, tolto quando nessuno lo usa.
+  3. `mcp_server/http_server.py`: registrato dopo il limite di frequenza.
+  4. PRD (RF-028d) e `CLAUDE.md` (mappa dei moduli).
+  5. Controlli bloccanti. Commit: `fix(mcp): chiamate in attesa di una persona fuori dal pool di
+     thread (14-T27)`.
+
 ### [x] T20 – Prove sul campo (manuale)
 
 - Criteri: verifica manuale della spec (nessun criterio automatico)
@@ -661,3 +680,4 @@ dava `500`.
 | 14-C45 | T25 |
 | 14-C46 | T26 |
 | 14-C47 | T25, T26 |
+| 14-C48 | T27 |

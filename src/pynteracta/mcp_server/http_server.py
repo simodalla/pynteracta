@@ -49,7 +49,7 @@ from pynteracta.mcp_server.google_check import (
 )
 from pynteracta.mcp_server.http_settings import HttpSecrets, HttpSettings
 from pynteracta.mcp_server.keys import ServerKeys
-from pynteracta.mcp_server.rate_limit import PersonRateLimitMiddleware
+from pynteracta.mcp_server.rate_limit import PersonQueueMiddleware, PersonRateLimitMiddleware
 from pynteracta.mcp_server.server import SERVER_NAME, ServerContext
 from pynteracta.mcp_server.sources import Person, PersonSessions
 
@@ -254,6 +254,8 @@ def _register(mcp: FastMCP[Any], context: ServerContext, *, rate_limit: int) -> 
     register_read_tools(mcp, context)
     mcp.add_middleware(ErrorTranslationMiddleware())
     mcp.add_middleware(PersonRateLimitMiddleware(rate_limit))
+    # Dopo il limite di frequenza: una chiamata rifiutata non aspetta in coda.
+    mcp.add_middleware(PersonQueueMiddleware())
 
     @mcp.custom_route("/health", methods=["GET"])
     async def health(_request: Request) -> JSONResponse:

@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import anyio.to_thread
 import httpx
 import pytest
 import respx
@@ -28,7 +29,7 @@ from mcp_http_helpers import (
     refresh,
 )
 
-from pynteracta.mcp_server.rate_limit import PersonRateLimitMiddleware
+from pynteracta.mcp_server.rate_limit import PersonQueueMiddleware, PersonRateLimitMiddleware
 from pynteracta.mcp_server.sources import Person, PersonSessions
 
 _TENANT = "https://api.example.com"
@@ -263,6 +264,61 @@ class TestPersonPerRequest:
         assert health.status_code == 200  # noqa: PLR2004
         assert started.count("A") == 2  # noqa: PLR2004
         assert all(data_of(result) == {"items": []} for result in results)
+
+    # criterio: 14-C48
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_queued_calls_of_one_person_do_not_use_up_the_thread_pool(
+        self, tmp_path: Path
+    ) -> None:
+        interacta = FakeInteracta()
+        interacta.install()
+        release = threading.Event()
+        started: list[str] = []
+        running = 0
+        overlapped = False
+
+        def slow_communities(request: httpx.Request) -> httpx.Response:
+            nonlocal running, overlapped
+            person = person_of_interacta_token(request.headers["Authorization"])
+            started.append(person.key)
+            if person.key == "A":
+                running += 1
+                overlapped = overlapped or running > 1
+                release.wait(10)
+                running -= 1
+            return httpx.Response(200, json={"communities": []})
+
+        respx.get(f"{COMMUNITIES}/view-post").mock(side_effect=slow_communities)
+        net = network_server(tmp_path)
+        # Il pool di thread del server ridotto a due, per questo ciclo degli eventi soltanto.
+        limiter = anyio.to_thread.current_default_thread_limiter()
+        saved = limiter.total_tokens
+        limiter.total_tokens = 2
+        try:
+            async with http_client(net.app, PUBLIC_URL) as http:
+                a = (await login(http, PERSON_A, resource=RESOURCE)).tokens["access_token"]
+                b = (await login(http, PERSON_B, resource=RESOURCE)).tokens["access_token"]
+                first_a = asyncio.create_task(_call(net, a, "list_communities"))
+                while "A" not in started:
+                    await asyncio.sleep(0.01)
+                queued = [asyncio.create_task(_call(net, a, "list_communities")) for _ in range(3)]
+                # Le chiamate in coda arrivano al server e si mettono in attesa.
+                await asyncio.sleep(0.5)
+                other = await asyncio.wait_for(_call(net, b, "list_communities"), 5)
+                assert started.count("A") == 1
+                release.set()
+                results = await asyncio.wait_for(asyncio.gather(first_a, *queued), 10)
+        finally:
+            release.set()
+            limiter.total_tokens = saved
+        assert data_of(other) == {"items": []}
+        assert started.count("A") == 4  # noqa: PLR2004
+        assert not overlapped
+        assert all(data_of(result) == {"items": []} for result in results)
+        queues = [mw for mw in net.mcp.middleware if isinstance(mw, PersonQueueMiddleware)]
+        assert len(queues) == 1
+        assert queues[0].waiting == {}
 
     # criterio: 14-C19
     @pytest.mark.asyncio
