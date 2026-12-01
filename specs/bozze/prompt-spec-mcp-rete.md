@@ -4,22 +4,21 @@ Tre blocchi, nell'ordine. Ogni blocco è autonomo: non presuppone la conversazio
 brainstorming del 2026-11-29 e si incolla così com'è. I nomi di comandi, flag, extra e
 strumenti sono proposte; la spec li può cambiare.
 
-Numerazione: ADR `0003` (accettato il 2026-11-29); l'ultima spec è la 13 e l'ultimo milestone
-in `PROGRESS.md` è M37, quindi spec `14` su `m38_mcp_rete`, spec `15` su
-`m39_mcp_utenti_gruppi`, spec `16` su `m40_mcp_scritture`. L'ADR ha già assegnato i requisiti
+Stato al 2026-12-01: la spec 14 è chiusa (M38, `specs/14-mcp-rete/`), il suo blocco resta qui
+come storia. Il blocco della spec 15 è stato riletto sul codice della 14 lo stesso giorno;
+quello della 16 no, e va riletto prima di usarlo.
+
+Numerazione: ADR `0003` (accettato il 2026-11-29); l'ultima spec è la 14 e l'ultimo milestone
+in `PROGRESS.md` è M38, quindi spec `15` su `m39_mcp_utenti_gruppi` e spec `16` su
+`m40_mcp_scritture`. L'ADR ha già assegnato i requisiti
 ombrello RF-028 (server di rete), RF-029 (ponte), RF-030 (ricerca di utenti e gruppi), RF-031
 (scritture a gruppi), RNF-013b (browser e canale stdio) e RNF-014 (segreti e log del server
 di rete): ogni spec li precisa con i sottorequisiti (`RF-028a`…), senza aprire numeri nuovi
 per le stesse funzioni.
 
-L'ordine conta. La 14 cambia il contesto su cui gli strumenti si appoggiano (`ServerContext`):
-la 15 e la 16 scrivono gli strumenti nuovi sul contesto già diviso tra stdio e rete. La 15 è
-piccola e si può anticipare alla 14 se serve prima la risoluzione dei nomi su stdio; in quel
-caso il suo blocco va riletto, perché dà la 14 per chiusa.
-
-Prima di aprire la 14 conviene chiudere la prova del rinnovo dopo un'ora con il prototipo
-(`prototipo-mcp-http/README.md`, "Da provare in un secondo giro"): il suo esito entra nei
-criteri.
+L'ordine conta. La 14 ha cambiato il contesto su cui gli strumenti si appoggiano
+(`ServerContext`, con la sorgente del client in `sources.py`): la 15 e la 16 scrivono gli
+strumenti nuovi sul contesto già diviso tra stdio e rete.
 
 ---
 
@@ -178,10 +177,13 @@ cambia lo scope, senza numeri di versione. Avvertenze su dati personali: abilita
 Scopo. Il modello risolve una persona o un gruppo per nome: "assegna il task a Mario Rossi",
 "chi fa parte del gruppo Ragioneria". Oggi `create_task` ed `edit_task` vogliono l'id
 dell'assegnatario e il server non offre alcun modo di trovarlo. Caso d'uso guida: "crea un
-task su questo post e assegnalo a Mario Rossi".
+task su questo post e assegnalo a Mario Rossi". Il caso si chiude solo su stdio con
+`--enable-task-writes`: in rete le scritture dei task non ci sono fino alla spec 16, e lì la
+ricerca serve intanto alle sole letture ("chi è Mario Rossi", "chi fa parte di Ragioneria").
 
-Dipende da. La spec 11 (server MCP su stdio) e la spec 14 (server di rete), chiuse: gli
-strumenti si registrano sul contesto comune ai due trasporti e vanno provati in entrambi.
+Dipende da. La spec 11 (server MCP su stdio) e la spec 14 (server di rete), chiuse, con gli
+ADR 0003 e 0004 (trasporto di rete nell'extra `mcp`): gli strumenti si registrano sul contesto
+comune ai due trasporti e vanno provati in entrambi.
 
 Comportamento voluto.
 - `search_users`: ricerca per testo libero su nome ed email. La query è obbligatoria e ha una
@@ -199,11 +201,26 @@ Comportamento voluto.
 - Le descrizioni dicono al modello di cercare la persona per nome e di chiedere conferma
   quando i risultati sono più di uno, prima di usarne l'id in una scrittura.
 - Le descrizioni di `create_task` ed `edit_task` rimandano a `search_users` per
-  l'assegnatario.
-- Errori: `403` per chi non ha il permesso diventa un errore leggibile ("ricerca non
-  disponibile per questa identità"), non un errore generico.
+  l'assegnatario. Quegli strumenti sono registrati solo su stdio con `--enable-task-writes`:
+  il rimando non compare in rete, e l'elenco in rete non cambia per questo.
+- Errori: `403` per chi non ha il permesso resta un errore leggibile nei due trasporti. Oggi
+  esce come `permission_denied` ("The current identity lacks the permission: do not retry").
+- In rete i nuovi strumenti passano dal limite di frequenza e dalla coda per persona, come gli
+  altri (RF-028e).
 
-Stato del codice da cui partire (verificato il 2026-11-29).
+Stato del codice da cui partire (verificato il 2026-12-01, dopo la spec 14).
+- Gli strumenti ricevono il client da `ctx.session()`, dietro cui sta `sources.py`
+  (`ProfileSource` su stdio, `PersonSessions` in rete): gli strumenti nuovi non devono
+  distinguere il trasporto.
+- `errors.py` traduce già il `403` in `permission_denied`; in rete diventa `authentication`
+  solo il rifiuto dello scambio del token Google, non un `403` su `admin/data/*`.
+- Le scritture dei task in rete sono rifiutate all'avvio (`mcp_server/__init__.py`).
+- `rate_limit.py`: 60 chiamate al minuto per persona, una alla volta (RF-028e).
+- `WebUrls.user` dà `/admin/user/{id}/` e `WebUrls.group` dà `/admin/group/{id}`: pagine
+  dell'area admin.
+- Test dei due trasporti: `tests/unit/test_mcp_http_tools.py` confronta elenco, risultati ed
+  errori tra rete e stdio (criteri 14-C02 e 14-C24), con lo snapshot
+  `test_mcp_http_tools.ambr`; l'elenco su stdio sta in `test_mcp_server_startup.ambr`.
 - `users.list` (`POST admin/data/users`) accetta `full_text_filter`, `status_filter`,
   `page_size`, `page_token`; `groups.list_groups` (`POST admin/data/groups`) accetta
   `full_text_filter`; `groups.list_members` (`POST admin/data/groups/{id}/members`).
@@ -218,7 +235,8 @@ Vincoli.
   nessuno itera su tutte le pagine. Serve un test che lo dimostri.
 - Nessun altro endpoint `admin/*`; nessuna scrittura di utenti o gruppi.
 - Nomi ed email non entrano nei log applicativi, e la query di ricerca nemmeno (è un nome).
-- Test senza rete, nei due trasporti; snapshot dell'elenco degli strumenti aggiornato.
+- Test senza rete, nei due trasporti; snapshot dell'elenco degli strumenti aggiornati, e
+  l'elenco in rete continua a coincidere con quello di stdio senza flag (14-C02).
 
 Fuori da questa spec. Elenchi completi e filtri per stato, ruolo o community; dettaglio di
 un utente oltre i campi ridotti; creazione e modifica di utenti e gruppi; menzioni nei post.
@@ -231,21 +249,31 @@ Da decidere nella spec.
 - Se escludere per default gli utenti disattivati.
 - Se l'email va sempre restituita o solo quando serve a distinguere omonimi.
 - Nomi definitivi degli strumenti.
+- Link web di persone e gruppi: puntano all'area admin, che un utente ordinario con ogni
+  probabilità non apre. Restituirli sempre, solo se la prova sul campo dice che si aprono, o
+  mai.
+- Se il messaggio di `permission_denied` basta o se la ricerca ne vuole uno proprio ("ricerca
+  non disponibile per questa identità").
+- Se in rete la ricerca di persone vuole un limite di frequenza più stretto di quello comune.
 
 Da verificare sul campo, con esiti in `specs/bozze/`.
 - `admin/data/groups` e `admin/data/groups/{id}/members` con un utente ordinario.
+- Se un utente ordinario apre i link `/admin/user/{id}/` e `/admin/group/{id}`.
 - Che cosa cerca davvero `fullTextFilter` sugli utenti: nome, cognome, email, prefisso o
   sottostringa.
 
 PRD toccato. La spec realizza e precisa RF-030; tocca RF-005 e RF-011 (letture esistenti di
-utenti e gruppi, senza cambiarle), RF-027b (elenco degli strumenti) e §6 (nomi ed email delle
-persone cercate passano al fornitore del modello). Chiede la riconferma di §6 e §7.
+utenti e gruppi, senza cambiarle), RF-027b e RF-028f (elenco degli strumenti: entrambi dicono
+"12"), RF-028e (limite di frequenza, se la spec lo stringe) e §6 (nomi ed email delle persone
+cercate passano al fornitore del modello). Chiede la riconferma di §6 e §7.
 `CLAUDE.md`: la regola sulle scritture a gruppi vieta già gli elenchi completi; la spec
-aggiorna la mappa dei moduli se nasce un modulo nuovo.
+aggiorna il conteggio degli strumenti di lettura nell'introduzione e la mappa dei moduli se
+nasce un modulo nuovo.
 
-Documentazione. La guida al server MCP elenca i nuovi strumenti e dice che cosa arriva al
-fornitore del modello; `docs/index.md` e `README.md` se cambia lo scope, senza numeri di
-versione. Riga ⏳ in `ROADMAP.md` (M39).
+Documentazione. Le guide al server locale e al server di rete (`mcp-network-server.md`)
+elencano i nuovi strumenti e dicono che cosa arriva al fornitore del modello; la guida al
+ponte solo se cita l'elenco. `docs/index.md` e `README.md` se cambia lo scope, senza numeri
+di versione. Riga ⏳ in `ROADMAP.md` (M39).
 ```
 
 ---
