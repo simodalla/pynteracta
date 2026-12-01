@@ -6,6 +6,10 @@ Stato: accettato
 > Nota del 2026-11-29: per la parte sull'extra, la decisione 1 è precisata da
 > [ADR 0004](0004-trasporto-di-rete-nell-extra-mcp.md): il trasporto di rete e il ponte stanno
 > nell'extra `mcp`, perché con fastmcp 4.2.x un extra distinto non aggiungerebbe pacchetti.
+>
+> Nota del 2026-12-01: la decisione 6 (ricerca di utenti e gruppi) è sostituita da
+> [ADR 0005](0005-ricerca-di-utenti-e-gruppi-via-mcp-ritirata.md): per un utente ordinario
+> Interacta non trova né persone né gruppi, e RF-030 è ritirato.
 
 ## Contesto
 

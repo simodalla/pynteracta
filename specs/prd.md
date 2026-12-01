@@ -28,8 +28,10 @@ rinnovo automatico della sessione (RF-026). Il login Google è realizzato dalla
 Con [ADR 0003](adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md) il server MCP
 ha anche un trasporto di rete (HTTP), in sola lettura, con identità Google per persona, per i
 colleghi dell'ente, e un ponte locale per i client che avviano solo processi (RF-028, RF-029,
-realizzati dalla [spec 14](14-mcp-rete/spec.md)); la ricerca di utenti e gruppi e le scritture
-su commenti, post e workflow accese a gruppi sono decise e da realizzare (RF-030, RF-031).
+realizzati dalla [spec 14](14-mcp-rete/spec.md)); le scritture su commenti, post e workflow
+accese a gruppi sono decise e da realizzare (RF-031). La ricerca di utenti e gruppi (RF-030) è
+ritirata da [ADR 0005](adr/0005-ricerca-di-utenti-e-gruppi-via-mcp-ritirata.md): per un
+utente ordinario Interacta non trova nessuno.
 La superficie è sincrona. Fino alla versione 0.9.4 era di sola lettura; con
 [ADR 0001](adr/0001-apertura-della-superficie-di-scrittura.md) le scritture (post, post evento e
 commenti, task, anagrafiche admin, upload di allegati) sono entrate nell'ambito e le spec dalla 02
@@ -367,7 +369,8 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
   un errore che indica di rieseguire il login. *(ADR 0002, 2026-11-20; realizzato dalla
   spec 11, 2026-11-28.)* I limiti su trasporto, utenti e gruppi e scritture descrivono il
   server realizzato dalla spec 11: ADR 0003 li supera con RF-028…RF-031. *(Precisato da
-  ADR 0003, 2026-11-29.)* Il server ha due trasporti: stdio, il predefinito, descritto qui, e
+  ADR 0003, 2026-11-29.)* Il limite su utenti e gruppi resta: RF-030 è ritirato. *(Precisato
+  da ADR 0005, 2026-12-01.)* Il server ha due trasporti: stdio, il predefinito, descritto qui, e
   HTTP (RF-028), realizzato dalla spec 14. *(Precisato dalla spec 14, 2026-12-01.)*
   - RF-027a. Avvio: `pynteracta mcp serve [--profile] [--enable-task-writes]`, con le opzioni
     globali della CLI. Senza la libreria MCP, o con profilo inesistente o configurazione non
@@ -407,7 +410,8 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
 
 Server MCP di rete e ampliamento degli strumenti, decisi con
 [ADR 0003](adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md): RF-028 e RF-029
-realizzati dalla [spec 14](14-mcp-rete/spec.md) (2026-12-01), RF-030 e RF-031 da realizzare;
+realizzati dalla [spec 14](14-mcp-rete/spec.md) (2026-12-01), RF-030 ritirato da
+[ADR 0005](adr/0005-ricerca-di-utenti-e-gruppi-via-mcp-ritirata.md), RF-031 da realizzare;
 ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
 
 - RF-028. Server MCP di rete: lo stesso server parla anche HTTP, accanto a stdio, con gli
@@ -477,11 +481,15 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     `5xx` → errore leggibile che dice di riprovare, token conservati, nessun browser; una
     scrittura rifiutata dal portachiavi → avviso sullo standard error, token solo in memoria.
     *(Spec 14, 2026-12-01.)*
-- RF-030. Ricerca di utenti e gruppi via MCP: strumenti di ricerca con una query minima,
-  pagina piccola e pochi campi (id, nome, email), senza iterazione automatica, su stdio e in
-  rete; mai elenchi completi. I gruppi e i loro membri entrano solo se la prova sul tenant con
-  un utente ordinario dà esito positivo. Nessun altro endpoint `admin/*`. *(ADR 0003,
-  2026-11-29; da realizzare.)*
+- RF-030. *Ritirato.* Ricerca di utenti e gruppi via MCP. *(ADR 0003, 2026-11-29; ritirato
+  da [ADR 0005](adr/0005-ricerca-di-utenti-e-gruppi-via-mcp-ritirata.md), 2026-12-01: per un
+  utente ordinario `admin/data/users` e `admin/data/groups` rispondono `200` senza elementi, e
+  i membri di un gruppo, leggibili da chiunque ne conosca l'id, permetterebbero di ricostruire
+  l'anagrafica.)* Il server MCP non cerca né elenca utenti, gruppi o membri dei gruppi; il
+  modello prende l'id di una persona da quelle che gli strumenti di lettura già restituiscono
+  (autore del post, commenti, storia, assegnatari e osservatori dei task) o lo chiede a chi
+  lo usa, come diranno le descrizioni delle scritture dei task (RF-031). Il numero non si
+  riusa.
 - RF-031. Scritture via MCP a gruppi: ai task si aggiungono commenti, post (creazione e
   modifica dei post custom) e workflow (transizioni). Ogni gruppo è registrato solo se acceso
   in modo esplicito all'avvio: su stdio da chi avvia il server, in rete da chi lo gestisce; il
@@ -611,7 +619,8 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dell'API `extern
 ## 6. Dati personali trattati
 
 Confermato dal maintainer il 2026-10-13 (le voci sulle scritture erano già confermate spec per
-spec); riconfermato il 2026-11-21 per il login Google integrato (spec 10).
+spec); riconfermato il 2026-11-21 per il login Google integrato (spec 10) e il 2026-12-01 per
+il ritiro della ricerca di utenti e gruppi (ADR 0005).
 
 - **Dati letti dal tenant**: anagrafiche degli utenti Interacta (nome, cognome, email, id, stato,
   provider di login), contenuti di post, commenti, allegati e task, membri dei gruppi. La libreria
@@ -634,9 +643,9 @@ spec); riconfermato il 2026-11-21 per il login Google integrato (spec 10).
   a carico di chi abilita il server; la guida al server lo dichiara. Con ADR 0003: il server di
   rete (RF-028, realizzato dalla spec 14) tratta i dati di più persone e custodisce i loro
   refresh token Google (RNF-014), e abilitarlo è una scelta dell'ente, non della singola
-  persona, che richiede un parere sul trattamento dei dati; la guida del server lo dichiara. La
-  ricerca di utenti e gruppi (RF-030, da realizzare) aggiungerà nomi ed email delle persone
-  cercate.
+  persona, che richiede un parere sul trattamento dei dati; la guida del server lo dichiara. Le
+  persone che arrivano al fornitore del modello sono solo quelle che compaiono nei contenuti
+  letti: il server non cerca né elenca l'anagrafica (RF-030 ritirato, ADR 0005).
 - **Dati scritti sul tenant** (dalle spec di scrittura, ADR 0001): anagrafiche di utenti
   (compresi i dati di credenziale), appartenenze ai gruppi, contenuti di post, commenti, task e
   allegati forniti dal chiamante. La libreria li inoltra al tenant così come li riceve; non li
@@ -673,7 +682,7 @@ spec); riconfermato il 2026-11-21 per il login Google integrato (spec 10).
 ## 7. Fuori ambito
 
 Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconfermato il
-2026-11-21 (spec 10).
+2026-11-21 (spec 10) e il 2026-12-01 (ADR 0005).
 
 - Client asincrono.
 - Autenticazione Microsoft OAuth2 e username/password.
@@ -683,7 +692,9 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   rete interna dell'ente (ADR 0003).
 - Server MCP di rete con un service account: in rete l'identità è solo personale (ADR 0003).
 - Via MCP, senza un nuovo ADR: eliminazione dei post, marcatura per cancellazione, scritture
-  dell'area admin, elenchi completi di utenti e gruppi. Post evento, osservatori, copia e
+  dell'area admin, elenchi completi di utenti e gruppi, ricerca di utenti e gruppi e membri
+  dei gruppi (ADR 0005: si riapre solo se Interacta espone una ricerca di persone che
+  risponde agli utenti ordinari). Post evento, osservatori, copia e
   upload di allegati via MCP richiedono una spec che citi ADR 0003.
 - Un client OAuth (id o segreto) distribuito con il pacchetto: lo fornisce l'organizzazione.
 - Versione 1.0 con semver stretto, finché la superficie di lettura non è completa e stabile.
@@ -761,3 +772,8 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   verifica presso Google ricordata 5 minuti e `503` quando Google non risponde (RF-028c),
   arresto entro 5 secondi (RF-028a), voci del ponte divise in parti per Windows (RF-029a), ponte
   necessario per Claude Desktop (RF-029). RF-030 e RF-031 restano da realizzare.
+- 2026-12-01: ricerca di utenti e gruppi via MCP ritirata, vedi
+  [ADR 0005](adr/0005-ricerca-di-utenti-e-gruppi-via-mcp-ritirata.md) (sostituisce la
+  decisione 6 di ADR 0003; prove in `bozze/verifiche-adr-0005.md`): RF-030 ritirato; RF-027
+  precisato; §1, §6 e §7 aggiornati (via MCP la ricerca di utenti e gruppi e i membri dei
+  gruppi richiedono un nuovo ADR).

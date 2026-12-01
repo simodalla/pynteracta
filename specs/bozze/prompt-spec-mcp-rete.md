@@ -5,12 +5,16 @@ brainstorming del 2026-11-29 e si incolla così com'è. I nomi di comandi, flag,
 strumenti sono proposte; la spec li può cambiare.
 
 Stato al 2026-12-01: la spec 14 è chiusa (M38, `specs/14-mcp-rete/`), il suo blocco resta qui
-come storia. Il blocco della spec 15 è stato riletto sul codice della 14 lo stesso giorno;
-quello della 16 no, e va riletto prima di usarlo.
+come storia. Il blocco della ricerca di utenti e gruppi è stato riletto sul codice della 14
+lo stesso giorno, ma la spec non è stata scritta: le prove sul campo hanno portato ad
+[ADR 0005](../adr/0005-ricerca-di-utenti-e-gruppi-via-mcp-ritirata.md), che ritira RF-030, e
+il blocco resta qui come storia. Il blocco delle scritture a gruppi non è ancora stato riletto
+sul codice, e va riletto prima di usarlo.
 
 Numerazione: ADR `0003` (accettato il 2026-11-29); l'ultima spec è la 14 e l'ultimo milestone
-in `PROGRESS.md` è M38, quindi spec `15` su `m39_mcp_utenti_gruppi` e spec `16` su
-`m40_mcp_scritture`. L'ADR ha già assegnato i requisiti
+in `PROGRESS.md` è M38. Con la ricerca ritirata (ADR 0005) il numero 15 non è stato usato: le
+scritture a gruppi diventano la spec `15` su `m39_mcp_scritture` (nel blocco qui sotto è
+ancora "Spec 16" e M40). L'ADR ha già assegnato i requisiti
 ombrello RF-028 (server di rete), RF-029 (ponte), RF-030 (ricerca di utenti e gruppi), RF-031
 (scritture a gruppi), RNF-013b (browser e canale stdio) e RNF-014 (segreti e log del server
 di rete): ogni spec li precisa con i sottorequisiti (`RF-028a`…), senza aprire numeri nuovi
@@ -169,7 +173,11 @@ cambia lo scope, senza numeri di versione. Avvertenze su dati personali: abilita
 
 ---
 
-## 2. Spec 15 – Ricerca di utenti e gruppi via MCP
+## 2. Spec 15 – Ricerca di utenti e gruppi via MCP (ritirata)
+
+Ritirata il 2026-12-01 da [ADR 0005](../adr/0005-ricerca-di-utenti-e-gruppi-via-mcp-ritirata.md):
+per un utente ordinario `admin/data/users` e `admin/data/groups` rispondono senza elementi
+(`../bozze/verifiche-adr-0005.md`). Il blocco resta come storia; non va usato.
 
 ```
 /sddpa:specifica Ricerca di utenti e gruppi negli strumenti del server MCP (ADR 0003, decisione 6; RF-030)
@@ -289,8 +297,8 @@ deciso. Casi d'uso guida: "rispondi a questo post riassumendo i tre commenti", "
 segnalazione nella community X con questi dati", "porta questa pratica allo stato
 successivo".
 
-Dipende da. Le spec 03 (scrittura dei post), 11 (server MCP su stdio), 14 (server di rete) e
-15 (ricerca di utenti e gruppi), chiuse. Lasciano pronto:
+Dipende da. Le spec 03 (scrittura dei post), 11 (server MCP su stdio) e 14 (server di rete),
+chiuse; ADR 0005 (ricerca di utenti e gruppi ritirata). Lasciano pronto:
 - `posts.add_comment`, `posts.create`, `posts.edit`, `posts.edit_custom_data`,
   `posts.get_for_create`, `posts.get_for_edit`, `posts.capabilities`,
   `posts.get_workflow_screen`, `posts.execute_workflow_operation`.
@@ -337,6 +345,10 @@ Comportamento voluto: difese sul server, indipendenti dal client.
   dice, fino a una nuova sessione.
 - Modalità di prova: accesa all'avvio, ogni strumento di scrittura restituisce la richiesta
   che invierebbe (con i campi validati) senza inviarla.
+- Le descrizioni di `create_task` ed `edit_task` dicono dove trovare l'id dell'assegnatario
+  (ADR 0005, decisione 2): tra le persone che gli strumenti di lettura restituiscono (autore
+  del post, commenti, storia, assegnatari e osservatori dei task), altrimenti chiedendolo a
+  chi usa il modello. Nessuno strumento di ricerca di persone.
 - Le descrizioni degli strumenti dicono di chiedere conferma alla persona prima di scrivere,
   ma nessuna difesa dipende da questo: la conferma del client è un di più (ADR 0003,
   decisione 8; il maintainer ha scartato il 2026-11-29 la conferma imposta dal server con
