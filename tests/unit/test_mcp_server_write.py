@@ -385,6 +385,39 @@ class TestUnknownOutcome:
         assert "Do not repeat" in text
         assert route.call_count == 1
 
+    # criterio: 14-C54
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("tool", "arguments", "method", "url"), _WRITES)
+    @pytest.mark.parametrize(
+        "response",
+        [
+            httpx.Response(200, text="<html>non è JSON</html>"),
+            httpx.Response(200, json=[1, 2]),
+        ],
+        ids=["non-json", "lista"],
+    )
+    @respx.mock
+    async def test_unreadable_response_to_a_write_is_an_unknown_outcome(  # noqa: PLR0913, PLR0917
+        self,
+        tmp_path: Path,
+        tool: str,
+        arguments: dict[str, Any],
+        method: str,
+        url: str,
+        response: httpx.Response,
+    ) -> None:
+        mock_sa_token()
+        _mock_get()
+        route = respx.request(method, url).mock(return_value=response)
+        async with connect(tmp_path, writes=True) as client:
+            result = await call(client, tool, arguments)
+        text = text_of(result)
+        assert result.is_error is True
+        assert text.startswith("[unknown_outcome] ")
+        assert "Do not repeat" in text
+        assert "html" not in text
+        assert route.call_count == 1
+
     # criterio: 11-C30
     @pytest.mark.asyncio
     @pytest.mark.parametrize(("tool", "arguments", "method", "url"), _WRITES)

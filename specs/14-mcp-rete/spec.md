@@ -20,6 +20,10 @@ Precisata il 2026-12-01 dopo la revisione del codice (task T25 e T26): due ponti
 rinnovo dei token, proxy dell'ambiente nella verifica, Google che non risponde al rinnovo
 (14-C45, 14-C46, 14-C47); task T27: le chiamate in attesa di una persona non occupano i thread
 del server (14-C48); task T28: cinque correzioni minori della revisione (14-C49…14-C53)
+Precisata il 2026-12-01 dopo la revisione di sicurezza delle spec 11, 12 e 13 (task T29 e T30):
+esito sconosciuto per una risposta illeggibile a una scrittura MCP (14-C54), messaggio
+veritiero di `auth logout` quando il portachiavi non si legge (14-C55). Sono correzioni di
+comportamenti delle spec 10, 11 e 13, fatte qui per scelta del maintainer
 
 ## Scopo
 
@@ -319,6 +323,8 @@ aperte, comprese quelle di streaming che i client MCP tengono aperte a lungo, e 
 | 14-C51 | Con il lock del ponte tenuto da un altro processo oltre `--login-timeout`, la richiesta del client riceve un errore che dice che un altro ponte sta facendo il login. | RF-029 |
 | 14-C52 | Quando la chiusura del client di una sessione tolta solleva un'eccezione, la chiamata in corso riesce, la sua sessione torna "non in uso" e si chiude più tardi per inattività come le altre; il log ha un avviso senza dettagli. | RF-028 |
 | 14-C53 | Le impostazioni numeriche rifiutano con codice `2` un booleano, un decimale non intero per porta, tetto delle sessioni e limite di frequenza, e `nan` o `inf` per l'inattività; un decimale intero (`8765.0`) è accettato. | RF-028 |
+| 14-C54 | Su stdio con `--enable-task-writes`, quando Interacta risponde `2xx` a `create_task`, `edit_task` o `delete_task` con un corpo che non è JSON o non è un oggetto, lo strumento restituisce l'errore `unknown_outcome` che dice di non ripetere senza controllare, e la richiesta di scrittura è partita una sola volta; un errore inatteso prima della richiesta di scrittura resta l'errore generico mascherato. | RF-027c, RNF-009 |
+| 14-C55 | `pynteracta auth logout` su un profilo Google, quando il portachiavi si apre ma la lettura o l'eliminazione della sessione falliscono, non stampa "Google session removed"; dice che la sessione non è stata rimossa ed esce con un codice d'errore; con la sola revoca fallita il messaggio resta quello di 10-C29. | RF-026, RNF-012 |
 | 14-C47 | Con Google simulato che al rinnovo va in timeout, chiude la connessione o risponde `503`, `POST /token` con il grant `refresh_token` riceve `503` con `Retry-After` e l'errore `temporarily_unavailable`, senza token nel corpo né nei log; tornato Google, lo stesso refresh token ottiene `200`. Il ponte che al rinnovo riceve un `5xx` non invoca il browser, conserva i token e restituisce un errore leggibile; tornato Google, la chiamata successiva riesce senza browser. | RF-028, RF-029 |
 
 ## Casi limite
@@ -493,6 +499,8 @@ Precisazioni di requisiti esistenti, con il task di chiusura:
 | Il ponte rilegge i token dal portachiavi e rinnova sotto il lock del ponte (2026-12-01) | Token solo in memoria per processo, come fa l'SDK; un solo ponte per postazione | Il server ruota il refresh token (uso singolo): con due ponti vivi il secondo rinnoverebbe con un token già consumato e riaprirebbe il browser ogni ora. Quanti ponti avviare lo decide Claude Desktop |
 | Google che non risponde al rinnovo → `503` `temporarily_unavailable`, senza ritentare (2026-12-01) | `500`, com'era; un nuovo tentativo del server verso Google | Il `503` dice al client di riprovare e non consuma il refresh token; il ponte, che è nostro, lo rispetta. Un nuovo tentativo del server resta escluso come per la verifica |
 | Coda per persona prima del pool di thread (2026-12-01) | Solo il lock della sessione, preso dentro il thread; un pool più grande | Con il solo lock ogni chiamata in attesa teneva un thread: 40 chiamate di una persona, sotto il limite di 60 al minuto, esaurivano il pool e fermavano tutti. Un pool più grande sposta soltanto la soglia |
+| Risposta illeggibile a una scrittura MCP → `unknown_outcome` (2026-12-01) | Errore generico mascherato, com'era | La scrittura può essere già applicata: l'errore generico non dice di controllare, e il modello potrebbe ripeterla creando un doppione (RNF-009) |
+| `auth logout` distingue il guasto del portachiavi dalla revoca fallita (2026-12-01) | Un solo ramo di errore, com'era | Il ramo della revoca fallita dichiarava rimossa una sessione che il portachiavi non aveva né letto né eliminato |
 | Arresto entro 5 secondi (2026-12-01) | Attesa senza limite, come uvicorn; `TimeoutStopSec` nell'unità systemd | Sul campo lo stop aspettava gli stream dei client e systemd uccideva il processo dopo 90 s. Il limite sta nel server, così vale anche fuori da systemd |
 
 ## Verifica manuale

@@ -183,6 +183,17 @@ def _hint(category: str, message: str, mode: Mode) -> str:
     return HINTS[category]
 
 
+_UNREADABLE_WRITE = "The write request was sent but its response could not be read"
+
+
+def unknown_outcome_error() -> ToolError:
+    """L'esito sconosciuto di una scrittura partita la cui risposta non si legge (RNF-009).
+
+    Il messaggio è fisso: i dettagli dell'eccezione possono contenere la risposta di Interacta.
+    """
+    return ToolError(format_error(UNKNOWN_OUTCOME, _UNREADABLE_WRITE, HINTS[UNKNOWN_OUTCOME]))
+
+
 def _exchange_rejected(error: Exception) -> bool:
     """Dice se l'errore è il rifiuto dello scambio del token Google da parte di Interacta."""
     if not isinstance(error, (exc.AuthenticationError, exc.PermissionError)):

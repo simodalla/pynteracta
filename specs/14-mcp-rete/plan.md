@@ -343,6 +343,8 @@ Scritti e verdi prima delle modifiche, nel primo task.
 | 14-C51 | Un `FileLock` sul file del lock del ponte tenuto dal test, ponte in processo con `login_timeout` breve: `MCPError` con il messaggio dell'altro ponte | unitario |
 | 14-C52 | `PersonSessions` con un client che solleva in `close()`: la chiamata di B che chiude la sessione inattiva di A riesce, `in_use` di B torna a 0, la sessione di B si chiude poi per inattività | unitario |
 | 14-C53 | `resolve_http_settings()` parametrizzato su booleani, decimali non interi, stringhe decimali, `nan` e `inf` → `ConfigurationError` con il nome; `8765.0` accettato | unitario |
+| 14-C54 | `test_mcp_server_write.py`: per i tre strumenti di scrittura, la richiesta di scrittura risponde `200` con un testo non JSON o con una lista: `[unknown_outcome]`, "Do not repeat", una sola richiesta | unitario |
+| 14-C55 | `test_cli_auth.py`: portachiavi in memoria che solleva in lettura o in eliminazione della sessione, con e senza `--revoke`: niente "Google session removed", nota che la sessione non è stata rimossa, codice d'errore | unitario |
 | 14-C44 | `make_uvicorn_server()` con un'app ASGI di prova che risponde in streaming senza fine, su `127.0.0.1` porta 0 in un thread; una richiesta aperta; `server.should_exit = True` (lo stesso effetto del segnale); il thread termina entro 5 s più la tolleranza | unitario, uvicorn vero |
 
 Verifica manuale: le quattro prove della spec, con gli esiti in
@@ -411,6 +413,12 @@ Verifica manuale: le quattro prove della spec, con gli esiti in
   timeout del lock del ponte passa da `FailureLog` e da `describe_failure`; la chiusura dei
   client delle sessioni tolte sta dentro il `try` e i suoi errori diventano un avviso; i numeri
   delle impostazioni si controllano per tipo e finitezza.
+- **Esito sconosciuto e logout** (revisione di sicurezza delle spec 11–13, task T29 e T30):
+  `ServerContext.session()` tratta come `unknown_outcome` ogni eccezione inattesa che arriva
+  dopo `WritePhase.begin()`, con un messaggio fisso senza i dettagli dell'eccezione; prima di
+  `begin()` resta il mascheramento di fastmcp. `auth logout` intercetta `ConfigurationError`
+  (portachiavi) prima del ramo della revoca fallita: gli errori della revoca non sono mai
+  `ConfigurationError`.
 - **Arresto con stream aperti**: uvicorn senza `timeout_graceful_shutdown` aspetta la chiusura
   di ogni connessione, e i client MCP tengono aperto uno stream `GET /mcp` (sul campo: SIGKILL
   di systemd dopo 90 s). Decisione (task T24): `timeout_graceful_shutdown=5` in

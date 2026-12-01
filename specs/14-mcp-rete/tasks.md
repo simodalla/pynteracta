@@ -603,6 +603,37 @@ Aggiunto il 2026-12-01 dalla revisione del codice (risultati minori 6–10).
   4. Controlli bloccanti. Commit: `fix(mcp): cinque correzioni minori della revisione del
      codice (14-T28)`.
 
+### [x] T29 – Server MCP: esito sconosciuto per una risposta illeggibile a una scrittura
+
+Aggiunto il 2026-12-01 dalla revisione di sicurezza della spec 11.
+
+- Criteri: 14-C54
+- Dipende da: nessuno
+- Test: `test_mcp_server_write.py`, 14-C54, parametrizzato sui tre strumenti e su corpo non
+  JSON e lista.
+- Passi:
+  1. Scrivere il test e vederlo rosso.
+  2. `mcp_server/errors.py`: `unknown_outcome_error()` con un messaggio fisso;
+     `mcp_server/server.py`: in `session()` un'eccezione inattesa dopo `begin()` la usa.
+  3. PRD (RF-027c).
+  4. Controlli bloccanti. Commit: `fix(mcp): esito sconosciuto per una risposta illeggibile a
+     una scrittura (14-T29)`.
+
+### [x] T30 – `auth logout`: sessione non dichiarata rimossa se il portachiavi non si legge
+
+Aggiunto il 2026-12-01 dalla revisione di sicurezza delle spec 12 e 13 (comportamento della
+spec 10).
+
+- Criteri: 14-C55
+- Dipende da: nessuno
+- Test: `test_cli_auth.py`, 14-C55, portachiavi che solleva in lettura o in eliminazione, con
+  e senza `--revoke`.
+- Passi:
+  1. Scrivere il test e vederlo rosso.
+  2. `cli/auth.py`: ramo `ConfigurationError` prima del ramo della revoca fallita.
+  3. Controlli bloccanti. Commit: `fix(cli): auth logout non dichiara rimossa una sessione che
+     il portachiavi non ha letto (14-T30)`.
+
 ### [x] T20 – Prove sul campo (manuale)
 
 - Criteri: verifica manuale della spec (nessun criterio automatico)
@@ -707,3 +738,5 @@ Aggiunto il 2026-12-01 dalla revisione del codice (risultati minori 6–10).
 | 14-C51 | T28 |
 | 14-C52 | T28 |
 | 14-C53 | T28 |
+| 14-C54 | T29 |
+| 14-C55 | T30 |

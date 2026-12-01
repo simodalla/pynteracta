@@ -390,7 +390,9 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     profilo: `create_task` (titolo, scadenza con fuso e assegnatario obbligatori),
     `edit_task` come patch con rilettura e token di concorrenza del modello, `delete_task`
     dichiarato distruttivo. `409` → conflitto senza rilettura; timeout, rete o `5xx` sulla
-    richiesta di scrittura → esito sconosciuto. *(Spec 11, 2026-11-28.)*
+    richiesta di scrittura → esito sconosciuto. *(Spec 11, 2026-11-28.)* Lo stesso per una
+    risposta `2xx` che non si legge (non JSON, non un oggetto): la scrittura può essere
+    applicata. *(Precisato dalla spec 14, 2026-12-01.)*
   - RF-027d. Errori come risultati leggibili dal modello: categoria, messaggio, cosa fare,
     stato HTTP e `request_id`; mai body, URL completi, tracce dello stack o segreti. Dopo un
     errore il server resta attivo. *(Spec 11, 2026-11-28.)* Categoria `rate_limited` per il

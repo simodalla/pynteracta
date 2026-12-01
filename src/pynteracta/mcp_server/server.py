@@ -20,6 +20,7 @@ from typing import Any
 import pydantic
 import structlog
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
 
 from pynteracta import __version__
 from pynteracta.client import InteractaClient
@@ -33,6 +34,7 @@ from pynteracta.mcp_server.errors import (
     Phase,
     WritePhase,
     tool_error,
+    unknown_outcome_error,
 )
 from pynteracta.mcp_server.sources import ClientSource, ProfileSource
 
@@ -173,7 +175,8 @@ class ServerContext:
 
         La sorgente tiene il suo lock per tutta la chiamata. Gli errori tipizzati della libreria e
         degli argomenti, anche quelli nati costruendo il client, diventano il ``ToolError`` del
-        server; le eccezioni inattese risalgono e fastmcp le maschera. Uno strumento di scrittura
+        server; le eccezioni inattese risalgono e fastmcp le maschera, salvo dopo l'inizio di
+        una scrittura, dove diventano un esito sconosciuto. Uno strumento di scrittura
         passa la sua ``WritePhase``: un errore nato dalla richiesta di scrittura già partita
         diventa un esito sconosciuto (RNF-009).
         """
@@ -184,6 +187,14 @@ class ServerContext:
             request = write.request if write is not None else None
             phase: Phase = "write" if request is not None else "read"
             raise tool_error(error, phase=phase, write_request=request, mode=self.mode) from None
+        except ToolError:
+            raise
+        except Exception:
+            if write is None or write.request is None:
+                raise
+            # Dopo l'inizio della scrittura un errore inatteso (risposta non JSON, corpo che
+            # non è un oggetto, risultato illeggibile) non dice se la scrittura è applicata.
+            raise unknown_outcome_error() from None
 
 
 def load_server_config(config_file: Path | None) -> Config:
