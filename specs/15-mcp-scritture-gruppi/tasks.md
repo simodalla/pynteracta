@@ -301,7 +301,7 @@ Regole comuni a ogni task con codice:
   3. Controlli bloccanti. Commit: `feat(mcp): gruppo posts, creazione e ricerca per client_uid
      (15-T14)`.
 
-### [ ] T15 – Gruppo `posts`: `get_post_for_edit` ed `edit_post`
+### [x] T15 – Gruppo `posts`: `get_post_for_edit` ed `edit_post`
 
 - Criteri: 15-C25, 15-C26, 15-C27, 15-C28, 15-C18 (modifica), 15-C46 (modifica di una bozza),
   15-C48 (`get_post_for_edit`), 15-C34/35 (modifica)

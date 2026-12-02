@@ -7,6 +7,7 @@ import json
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -504,3 +505,314 @@ class TestFindPostByClientUid:
         async with _connect(tmp_path, groups="posts") as client:
             data = data_of(await call(client, "find_post_by_client_uid", {"client_uid": "uid-2"}))
         assert data == {"post": None}
+
+
+# --- posts: modifica come patch -------------------------------------------------------------
+
+_EDIT_URL = f"{_MANAGE}/edit-post/{_POST_ID}"
+_FOR_EDIT_URL = f"{_MANAGE}/post-data-for-edit/{_POST_ID}"
+_READ_DELTA = json.dumps(
+    {
+        "ops": [
+            {"insert": "Letta "},
+            {"insert": "sottolineata", "attributes": {"underline": True}},
+            {"insert": "\n"},
+        ]
+    }
+)
+_READ_NOTE = json.dumps([{"insert": "nota letta\n"}])
+_READ_EPOCH = 1748000000000
+_READ_OCC = 9
+_MODEL_OCC = 5
+
+
+def _for_edit(*, draft: bool = False, community_id: int = _ALLOWED) -> dict[str, Any]:
+    return {
+        "contentData": {
+            "title": "Titolo letto",
+            "descriptionDelta": _READ_DELTA,
+            "visibility": 1,
+            "customData": {
+                "3006": "codice letto",
+                "3007": {"id": 71, "label": "Aperto"},
+                "3005": _READ_EPOCH,
+                "3011": _READ_NOTE,
+                "3014": {"url": "https://esempio.it", "label": "Sito"},
+                "3015": [{"id": 5, "catalogId": 12, "label": "x"}],
+                "3017": [{"id": 1042, "caption": "Maria Rossi"}],
+            },
+            "draft": draft,
+        },
+        "occToken": _READ_OCC,
+        "communityId": community_id,
+    }
+
+
+def _mock_for_edit(**kwargs: Any) -> respx.Route:
+    return respx.get(_FOR_EDIT_URL).mock(return_value=httpx.Response(200, json=_for_edit(**kwargs)))
+
+
+def _mock_edit(response: Any = None) -> respx.Route:
+    route = respx.put(f"{_EDIT_URL}/{_MODEL_OCC}")
+    if response is None:
+        response = httpx.Response(200, json=load_payload("edit_post_response.json"))
+    return _mock(route, response)
+
+
+async def _edit(tmp_path: Path, arguments: dict[str, Any], **kwargs: Any) -> Any:
+    async with _connect(tmp_path, groups="posts", **kwargs) as client:
+        return await call(
+            client, "edit_post", {"post_id": _POST_ID, "occ_token": _MODEL_OCC, **arguments}
+        )
+
+
+def _field(fields: list[dict[str, Any]], field_id: int) -> dict[str, Any]:
+    return next(field for field in fields if field["id"] == field_id)
+
+
+class TestGetPostForEdit:
+    # criterio: 15-C25
+    # criterio: 15-C48
+    # criterio: 15-C45
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_editable_data(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_for_edit(draft=True)
+        _mock_definition()
+        async with _connect(tmp_path, groups="posts") as client:
+            data = data_of(await call(client, "get_post_for_edit", {"post_id": _POST_ID}))
+        assert data["post_id"] == _POST_ID
+        assert data["community_id"] == _ALLOWED
+        assert data["title"] == "Titolo letto"
+        assert data["description"].startswith("Letta sottolineata")
+        assert data["formatting_lost"] is True
+        assert data["draft"] is True
+        assert data["visibility"] == 1
+        assert data["occ_token"] == _READ_OCC
+        fields = data["custom_fields"]
+        assert _field(fields, 3006) == {
+            "id": 3006,
+            "label": "Codice",
+            "type": "STRING",
+            "required": True,
+            "catalog_id": None,
+            "notifies": False,
+            "value": "codice letto",
+        }
+        assert _field(fields, 3007)["value"] == 71  # noqa: PLR2004
+        assert _field(fields, 3015)["value"] == [5]
+        assert _field(fields, 3015)["catalog_id"] == 12  # noqa: PLR2004
+        assert _field(fields, 3017)["value"] == [1042]
+        assert _field(fields, 3017)["notifies"] is True
+        assert _field(fields, 3018)["notifies"] is False
+        assert _field(fields, 3011)["value"] == "nota letta"
+        assert _field(fields, 3014)["value"] == {"url": "https://esempio.it", "label": "Sito"}
+        moment = datetime.fromisoformat(_field(fields, 3005)["value"])
+        assert moment.utcoffset() is not None
+        assert int(moment.timestamp() * 1000) == _READ_EPOCH
+        assert _field(fields, 3001)["value"] is None
+
+    # criterio: 15-C25
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_published_without_lost_formatting(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        payload = _for_edit()
+        payload["contentData"]["descriptionDelta"] = json.dumps({"ops": [{"insert": "x\n"}]})
+        respx.get(_FOR_EDIT_URL).mock(return_value=httpx.Response(200, json=payload))
+        _mock_definition()
+        async with _connect(tmp_path, groups="posts") as client:
+            data = data_of(await call(client, "get_post_for_edit", {"post_id": _POST_ID}))
+        assert data["draft"] is False
+        assert data["formatting_lost"] is False
+        assert data["description"] == "x"
+
+
+class TestEditPost:
+    # criterio: 15-C26
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_title_only_published(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_for_edit()
+        _mock_definition()
+        route = _mock_edit()
+        data = data_of(await _edit(tmp_path, {"title": "Titolo nuovo"}))
+        assert route.call_count == 1
+        body = body_of(route)
+        assert body["title"] == "Titolo nuovo"
+        assert body["description"] == _READ_DELTA
+        assert body["descriptionFormat"] == 1
+        assert body["visibility"] == 1
+        assert body["customData"] == {
+            "3006": "codice letto",
+            "3007": 71,
+            "3005": _READ_EPOCH,
+            "3011": _READ_NOTE,
+            "3014": {"url": "https://esempio.it", "label": "Sito"},
+            "3015": [5],
+            "3017": [1042],
+        }
+        assert "draft" not in body
+        assert data == {
+            "post_id": _POST_ID,
+            "occ_token": 6,
+            "web_url": _POST_LINK,
+        }
+
+    # criterio: 15-C26
+    # criterio: 15-C46
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_draft_stays_draft_and_skips_required(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_for_edit(draft=True)
+        _mock_definition()
+        route = _mock_edit()
+        await _edit(tmp_path, {"custom_fields": {"3006": None}})
+        assert route.call_count == 1
+        body = body_of(route)
+        assert body["draft"] is True
+        assert body["customData"]["3006"] is None
+
+    # criterio: 15-C46
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "fields", [{"9999": "x"}, {"3001": "non è un numero"}, {"3015": [999]}]
+    )
+    @respx.mock
+    async def test_draft_still_validates(self, tmp_path: Path, fields: dict[str, Any]) -> None:
+        mock_sa_token()
+        _mock_for_edit(draft=True)
+        _mock_definition()
+        _mock_catalog([5, 6])
+        route = _mock_edit()
+        result = await _edit(tmp_path, {"custom_fields": fields})
+        assert text_of(result).startswith("[validation] ")
+        assert route.call_count == 0
+
+    # criterio: 15-C27
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_new_description(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_for_edit()
+        _mock_definition()
+        route = _mock_edit()
+        await _edit(tmp_path, {"description": "**nuova**"})
+        body = body_of(route)
+        assert json.loads(body["description"]) == {
+            "ops": [{"insert": "nuova", "attributes": {"bold": True}}, {"insert": "\n"}]
+        }
+        assert "Letta" not in body["description"]
+        assert body["descriptionFormat"] == 1
+        assert body["title"] == "Titolo letto"
+
+    # criterio: 15-C27
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("arguments", [{}, {"custom_fields": {}}])
+    @respx.mock
+    async def test_nothing_to_change(self, tmp_path: Path, arguments: dict[str, Any]) -> None:
+        catch_all = respx.route().mock(return_value=httpx.Response(500))
+        result = await _edit(tmp_path, arguments)
+        assert text_of(result).startswith("[validation] ")
+        assert catch_all.call_count == 0
+
+    # criterio: 15-C28
+    # criterio: 15-C18
+    # criterio: 15-C38
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_custom_fields_merged_key_by_key(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_for_edit()
+        _mock_definition()
+        _mock_catalog([5, 6])
+        route = _mock_edit()
+        await _edit(
+            tmp_path,
+            {"custom_fields": {"3015": [6], "3014": None, "3009": "*nota*", "3011": "nuova"}},
+        )
+        body = body_of(route)
+        custom = body["customData"]
+        assert custom["3015"] == [6]
+        assert "3014" in custom
+        assert custom["3014"] is None
+        assert custom["3009"] == "*nota*"
+        assert json.loads(custom["3011"])["ops"][0]["insert"].startswith("nuova")
+        assert custom["3006"] == "codice letto"
+        assert custom["3007"] == 71  # noqa: PLR2004
+        assert body["deltaAreaFormat"] == 1
+        assert body["description"] == _READ_DELTA
+
+    # criterio: 15-C28
+    # criterio: 15-C18
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_null_on_required_of_published_post(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_for_edit()
+        _mock_definition()
+        route = _mock_edit()
+        result = await _edit(tmp_path, {"custom_fields": {"3015": None}})
+        text = text_of(result)
+        assert text.startswith("[validation] ")
+        assert "3015" in text
+        assert route.call_count == 0
+
+    # criterio: 15-C13
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_community_outside_the_allowlist(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_for_edit(community_id=_OTHER)
+        _mock_definition(_OTHER)
+        route = _mock_edit()
+        result = await _edit(tmp_path, {"title": "x"})
+        assert text_of(result).startswith("[write_not_allowed] ")
+        assert route.call_count == 0
+
+    # criterio: 15-C35
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_dry_run(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_for_edit()
+        _mock_definition()
+        route = _mock_edit()
+        data = data_of(await _edit(tmp_path, {"title": "Nuovo"}, dry_run_writes=True))
+        assert route.call_count == 0
+        assert data["dry_run"] is True
+        assert data["method"] == "PUT"
+        assert data["path"].endswith(f"edit-post/{_POST_ID}/{_MODEL_OCC}")
+        assert data["body"]["title"] == "Nuovo"
+
+    # criterio: 15-C34
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_conflict(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_for_edit()
+        _mock_definition()
+        route = _mock_edit(httpx.Response(409, json={}))
+        result = await _edit(tmp_path, {"title": "Nuovo"})
+        text = text_of(result)
+        assert text.startswith("[conflict] ")
+        assert "get_post_for_edit" in text
+        assert route.call_count == 1
+
+    # criterio: 15-C34
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("failure", _FAILURES, ids=_FAILURE_IDS)
+    @respx.mock
+    async def test_unknown_outcome(self, tmp_path: Path, failure: Any) -> None:
+        mock_sa_token()
+        _mock_for_edit()
+        _mock_definition()
+        route = _mock_edit(failure)
+        result = await _edit(tmp_path, {"title": "Nuovo"})
+        text = text_of(result)
+        assert text.startswith("[unknown_outcome] ")
+        assert "get_post_for_edit" in text
+        assert route.call_count == 1
