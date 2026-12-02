@@ -11,7 +11,7 @@ il logging: lo fa :func:`serve`, quando viene chiamata.
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, Literal
@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
     from pynteracta.config import Profile
     from pynteracta.mcp_server.http_settings import HttpSecrets, HttpSettings
+    from pynteracta.mcp_server.writes import WritePolicy
 
 __all__ = [
     "bridge",
@@ -94,12 +95,16 @@ def build_asgi_app(server: FastMCP[Any], settings: HttpSettings, secrets: HttpSe
     return app
 
 
-def build_server(
+def build_server(  # noqa: PLR0913
     profile_name: str | None = None,
     *,
     enable_task_writes: bool = False,
     config_file: Path | None = None,
     overrides: dict[str, Any] | None = None,
+    enable_writes: Iterable[str] | None = None,
+    write_communities: Iterable[str | int] | None = None,
+    max_writes: int | str | None = None,
+    dry_run_writes: bool = False,
 ) -> FastMCP[Any]:
     """Costruisce il server senza avviarlo: nessuna richiesta di rete, nessun logging.
 
@@ -107,15 +112,35 @@ def build_server(
 
     Raises:
         ImportError: se manca l'extra ``pynteracta[mcp]``.
-        pynteracta.exceptions.ConfigurationError: profilo inesistente o configurazione non
-            valida.
+        pynteracta.exceptions.ConfigurationError: profilo inesistente, configurazione non
+            valida o scritture non valide.
     """
+    policy = _write_policy(
+        enable_writes, write_communities, max_writes, dry_run_writes, enable_task_writes
+    )
     module = _server_module()
     name, profile = module.resolve_server_profile(profile_name, config_file, overrides)
-    server: FastMCP[Any] = module.create_server(
-        name, profile, enable_task_writes=enable_task_writes
-    )
+    server: FastMCP[Any] = module.create_server(name, profile, policy=policy)
     return server
+
+
+def _write_policy(
+    enable_writes: Iterable[str] | None,
+    write_communities: Iterable[str | int] | None,
+    max_writes: int | str | None,
+    dry_run_writes: bool,
+    enable_task_writes: bool,
+) -> WritePolicy:
+    """La politica delle scritture su stdio: solo dagli argomenti, mai da variabili o file."""
+    from pynteracta.mcp_server.writes import WritePolicy  # noqa: PLC0415
+
+    return WritePolicy.from_arguments(
+        enable_writes=enable_writes,
+        write_communities=write_communities,
+        max_writes=max_writes,
+        dry_run_writes=dry_run_writes,
+        enable_task_writes=enable_task_writes,
+    )
 
 
 Transport = Literal["stdio", "http"]
@@ -130,6 +155,10 @@ def serve(  # noqa: PLR0913
     overrides: dict[str, Any] | None = None,
     transport: Transport = "stdio",
     http: Mapping[str, Any] | None = None,
+    enable_writes: Iterable[str] | None = None,
+    write_communities: Iterable[str | int] | None = None,
+    max_writes: int | str | None = None,
+    dry_run_writes: bool = False,
 ) -> None:
     """Avvia il server MCP e resta in ascolto: su stdio (predefinito) o in rete (HTTP).
 
@@ -146,7 +175,7 @@ def serve(  # noqa: PLR0913
         profile_name: Profilo di ``config.toml``; ``None`` usa, in rete, ``profile`` delle
             impostazioni di rete e poi il profilo corrente.
         enable_task_writes: Registra anche ``create_task``, ``edit_task`` e ``delete_task``
-            (solo su stdio). Senza, il server espone solo le letture.
+            (solo su stdio); equivale a ``tasks`` in ``enable_writes``.
         log_level: Livello dei log su standard error; ``None`` usa quello del profilo.
         config_file: Percorso di ``config.toml``; ``None`` usa quello predefinito.
         overrides: Campi del profilo da sovrascrivere (li usa la CLI per le opzioni globali).
@@ -154,6 +183,13 @@ def serve(  # noqa: PLR0913
         http: Le impostazioni del server di rete date esplicitamente (nomi della tabella
             ``[mcp_server]``); le altre arrivano da ``PYNTERACTA_MCP_*``, da ``[mcp_server]`` o
             dai valori predefiniti.
+        enable_writes: Gruppi di scritture da accendere (``tasks``, ``comments``, ``posts``,
+            ``workflow``), anche separati da virgole. Senza, il server espone solo le letture.
+        write_communities: Id delle community in cui le scritture sono permesse; obbligatori
+            con ``comments``, ``posts`` e ``workflow``.
+        max_writes: Tetto delle scritture di ``comments``, ``posts`` e ``workflow`` per
+            sessione; ``None`` vale 20.
+        dry_run_writes: Le scritture restituiscono il corpo che invierebbero, senza inviarlo.
 
     Raises:
         ImportError: se manca l'extra ``pynteracta[mcp]``.
@@ -164,6 +200,9 @@ def serve(  # noqa: PLR0913
     module = _server_module()
     module.quiet_third_party_loggers()
     if transport == "http":
+        if enable_writes or write_communities or max_writes is not None or dry_run_writes:
+            msg = "The network MCP server does not accept write groups yet."
+            raise ConfigurationError(msg)
         _serve_http(
             module,
             profile_name,
@@ -177,6 +216,9 @@ def serve(  # noqa: PLR0913
     if http:
         msg = "Network server settings require --transport http."
         raise ConfigurationError(msg)
+    policy = _write_policy(
+        enable_writes, write_communities, max_writes, dry_run_writes, enable_task_writes
+    )
     name, profile = module.resolve_server_profile(profile_name, config_file, overrides)
     setup_default_logging(
         level=log_level or profile.log_level,
@@ -187,7 +229,7 @@ def serve(  # noqa: PLR0913
         audit_bodies=profile.audit_log_bodies,
         audit_raw=profile.audit_log_raw,
     )
-    server = module.create_server(name, profile, enable_task_writes=enable_task_writes)
+    server = module.create_server(name, profile, policy=policy)
     server.run(transport="stdio", show_banner=False)
 
 

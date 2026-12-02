@@ -100,6 +100,15 @@ class TestPersonSessions:
         assert other is not first
         assert len(h.built) == 2  # noqa: PLR2004
 
+    # criterio: 15-C16
+    def test_budget_key_is_the_person_of_the_request(self) -> None:
+        h = _Harness()
+        sessions = h.sessions()
+        h.current = Person("sub-A", "ya29.A")
+        assert sessions.budget_key() == "sub-A"
+        h.current = Person("sub-B", "ya29.B")
+        assert sessions.budget_key() == "sub-B"
+
     def test_google_token_of_the_request_is_used(self) -> None:
         h = _Harness()
         sessions = h.sessions()

@@ -8,10 +8,11 @@ impostazioni di fastmcp sono state forzate.
 from __future__ import annotations
 
 import copy
+import dataclasses
 import logging
 import re
 import tomllib
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,11 +33,14 @@ from pynteracta.mcp_server.errors import (
     ErrorTranslationMiddleware,
     Mode,
     Phase,
+    WriteLimitReachedError,
+    WriteNotAllowedError,
     WritePhase,
     tool_error,
     unknown_outcome_error,
 )
 from pynteracta.mcp_server.sources import ClientSource, ProfileSource
+from pynteracta.mcp_server.writes import WriteBudget, WriteGroup, WritePolicy
 
 _log = structlog.get_logger("pynteracta.mcp_server")
 
@@ -135,10 +139,12 @@ def quiet_third_party_loggers() -> None:
 
 @dataclass
 class ServerContext:
-    """Ciò che gli strumenti condividono: profilo, avvisi, modo e sorgente del client.
+    """Ciò che gli strumenti condividono: profilo, avvisi, modo, sorgente del client, politica
+    delle scritture e contatore del tetto.
 
     Su stdio la sorgente è il profilo locale (:class:`ProfileSource`), costruita qui se non è
-    data; in rete è la sessione della persona che fa la richiesta.
+    data; in rete è la sessione della persona che fa la richiesta. ``enable_task_writes``
+    aggiunge il gruppo ``tasks`` alla politica e, dopo la costruzione, dice se è acceso.
     """
 
     profile: Profile
@@ -147,8 +153,16 @@ class ServerContext:
     warnings: tuple[str, ...]
     mode: Mode = "stdio"
     source: ClientSource = field(default=None, repr=False)  # type: ignore[assignment]
+    policy: WritePolicy = field(default_factory=WritePolicy)
+    budget: WriteBudget = field(default=None, repr=False)  # type: ignore[assignment]
 
     def __post_init__(self) -> None:
+        if self.enable_task_writes and not self.policy.enabled(WriteGroup.TASKS):
+            groups = self.policy.groups | {WriteGroup.TASKS}
+            self.policy = dataclasses.replace(self.policy, groups=groups)
+        self.enable_task_writes = self.policy.enabled(WriteGroup.TASKS)
+        if self.budget is None:
+            self.budget = WriteBudget(self.policy.max_writes)
         if self.source is None:
             self.source = ProfileSource(
                 profile=self.profile,
@@ -163,6 +177,45 @@ class ServerContext:
             msg = "get_client() is only available with the local profile source."
             raise TypeError(msg)
         return self.source.get_client()
+
+    def check_community(self, community_id: int) -> None:
+        """Rifiuta una scrittura fuori dall'allowlist, se l'allowlist è data."""
+        communities = self.policy.communities
+        if communities and community_id not in communities:
+            raise WriteNotAllowedError(community_id)
+
+    def _limit_reached(self) -> WriteLimitReachedError:
+        return WriteLimitReachedError(self.policy.max_writes, idle_timeout=self.budget.idle_timeout)
+
+    def require_budget(self, group: WriteGroup) -> None:
+        """Rifiuta una scrittura di un gruppo con tetto se il tetto è raggiunto (anche in prova)."""
+        if group.budgeted and self.budget.remaining(self.source.budget_key()) == 0:
+            raise self._limit_reached()
+
+    def send_write[T](  # noqa: PLR0913
+        self,
+        write: WritePhase,
+        group: WriteGroup,
+        method: str,
+        path: str,
+        body: Any,
+        *,
+        send: Callable[[], T],
+        result: Callable[[T], Any] | None = None,
+    ) -> Any:
+        """L'unico punto da cui parte una scrittura degli strumenti.
+
+        In prova restituisce metodo, percorso e corpo senza inviare e senza toccare il tetto.
+        Altrimenti conta la scrittura nel tetto (gruppi diversi da ``tasks``), segna l'inizio
+        della richiesta nella ``WritePhase`` e invia; ``result`` riduce la risposta.
+        """
+        if self.policy.dry_run:
+            return {"dry_run": True, "method": method, "path": path, "body": body}
+        if group.budgeted and not self.budget.consume(self.source.budget_key()):
+            raise self._limit_reached()
+        write.begin(method, path)
+        response = send()
+        return result(response) if result is not None else response
 
     @property
     def tenant(self) -> str:
@@ -273,17 +326,27 @@ def _identity_warnings(profile: Profile, *, enable_task_writes: bool) -> tuple[s
 
 
 def create_server(
-    profile_name: str, profile: Profile, *, enable_task_writes: bool = False
+    profile_name: str,
+    profile: Profile,
+    *,
+    enable_task_writes: bool = False,
+    policy: WritePolicy | None = None,
 ) -> FastMCP[Any]:
-    """Crea il server per un profilo già risolto: nessuna rete, nessun accesso al portachiavi."""
-    warnings = _identity_warnings(profile, enable_task_writes=enable_task_writes)
+    """Crea il server per un profilo già risolto: nessuna rete, nessun accesso al portachiavi.
+
+    ``policy`` sono le scritture accese all'avvio; ``enable_task_writes`` vi aggiunge ``tasks``.
+    """
+    policy = policy or WritePolicy()
+    task_writes = enable_task_writes or policy.enabled(WriteGroup.TASKS)
+    warnings = _identity_warnings(profile, enable_task_writes=task_writes)
     for warning in warnings:
         _log.warning("mcp.identity_warning", detail=warning)
     context = ServerContext(
         profile=profile,
         profile_name=profile_name,
-        enable_task_writes=enable_task_writes,
+        enable_task_writes=task_writes,
         warnings=warnings,
+        policy=policy,
     )
     mcp: FastMCP[Any] = FastMCP(
         SERVER_NAME,
@@ -300,9 +363,20 @@ def _register(mcp: FastMCP[Any], context: ServerContext) -> None:
     from pynteracta.mcp_server.tools_read import register_read_tools  # noqa: PLC0415
     from pynteracta.mcp_server.tools_write import register_write_tools  # noqa: PLC0415
 
+    registrars: dict[WriteGroup, Callable[[FastMCP[Any], ServerContext], None]] = {
+        WriteGroup.TASKS: register_write_tools,
+        # Gli strumenti degli altri gruppi arrivano con i task della spec 15 che li realizzano.
+        WriteGroup.COMMENTS: _register_nothing,
+        WriteGroup.POSTS: _register_nothing,
+        WriteGroup.WORKFLOW: _register_nothing,
+    }
     register_read_tools(mcp, context)
-    # Senza l'abilitazione le scritture non sono registrate: il client non le elenca e una
-    # chiamata diretta risponde che lo strumento non esiste (RF-027c).
-    if context.enable_task_writes:
-        register_write_tools(mcp, context)
+    # Solo i gruppi accesi sono registrati: il client non elenca gli altri e una chiamata
+    # diretta risponde che lo strumento non esiste (RF-027c, RF-031).
+    for group in context.policy.ordered_groups:
+        registrars[group](mcp, context)
     mcp.add_middleware(ErrorTranslationMiddleware())
+
+
+def _register_nothing(_mcp: FastMCP[Any], _context: ServerContext) -> None:
+    """Un gruppo i cui strumenti non sono ancora realizzati."""

@@ -138,6 +138,28 @@ class WritePolicy:
             dry_run=dry_run,
         )
 
+    @classmethod
+    def from_arguments(
+        cls,
+        *,
+        enable_writes: Iterable[str] | None = None,
+        write_communities: Iterable[object] | None = None,
+        max_writes: object | None = None,
+        dry_run_writes: bool = False,
+        enable_task_writes: bool = False,
+    ) -> WritePolicy:
+        """La politica dagli argomenti di ``serve()`` e ``build_server()`` (stdio).
+
+        ``enable_task_writes`` equivale a ``tasks`` tra i gruppi; ``None`` vale il predefinito.
+        """
+        groups = [*(enable_writes or ()), *(["tasks"] if enable_task_writes else [])]
+        return cls.from_values(
+            groups=groups,
+            communities=write_communities or (),
+            max_writes=DEFAULT_MAX_WRITES if max_writes is None else max_writes,
+            dry_run=dry_run_writes,
+        )
+
     @property
     def ordered_groups(self) -> tuple[WriteGroup, ...]:
         return tuple(group for group in WriteGroup if group in self.groups)

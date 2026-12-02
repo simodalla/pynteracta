@@ -388,6 +388,29 @@ class TestServe:
             )
         assert run_probe == []
 
+    # criterio: 15-C43
+    @pytest.mark.parametrize(
+        "writes",
+        [
+            {"enable_writes": ["tasks"]},
+            {"write_communities": [12]},
+            {"max_writes": 5},
+            {"dry_run_writes": True},
+        ],
+    )
+    def test_write_groups_are_not_accepted_yet(
+        self, tmp_path: Path, run_probe: list[dict[str, Any]], writes: dict[str, Any]
+    ) -> None:
+        with pytest.raises(ConfigurationError, match="write groups"):
+            mcp_server.serve(
+                GOOGLE_PROFILE,
+                transport="http",
+                http=_serve_options(tmp_path),
+                config_file=write_config(tmp_path),
+                **writes,
+            )
+        assert run_probe == []
+
     # criterio: 14-C07
     @pytest.mark.parametrize("setting", ["audit_log_bodies", "audit_log_raw"])
     def test_audit_with_bodies_or_raw_is_rejected(

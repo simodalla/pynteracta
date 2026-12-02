@@ -152,7 +152,7 @@ Regole comuni a ogni task con codice:
   3. Controlli bloccanti (T02 verde). Commit: `feat(mcp): errori delle scritture a gruppi
      (15-T07)`.
 
-### [ ] T08 – Contesto, registrazione per gruppo e argomenti di `serve()` su stdio
+### [x] T08 – Contesto, registrazione per gruppo e argomenti di `serve()` su stdio
 
 - Criteri: 15-C01 (stdio), 15-C03, 15-C07, 15-C43
 - Dipende da: T06, T07

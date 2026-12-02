@@ -23,6 +23,7 @@ import structlog
 from pynteracta import keychain
 from pynteracta.client import InteractaClient
 from pynteracta.config import Profile
+from pynteracta.mcp_server.writes import LOCAL_KEY
 
 _log = structlog.get_logger("pynteracta.mcp_server.sessions")
 
@@ -36,6 +37,10 @@ class ClientSource(Protocol):
 
     def identity_fields(self) -> dict[str, Any]:
         """I campi di ``get_current_identity`` che dipendono dalla sorgente."""
+        ...
+
+    def budget_key(self) -> str:
+        """La chiave del tetto di scritture: il processo su stdio, la persona in rete."""
         ...
 
 
@@ -76,6 +81,10 @@ class ProfileSource:
         """Il client del profilo, una chiamata alla volta."""
         with self.lock:
             yield self.get_client()
+
+    def budget_key(self) -> str:
+        """Su stdio il tetto è uno solo e dura quanto il processo."""
+        return LOCAL_KEY
 
     def identity_fields(self) -> dict[str, Any]:
         """Tipo di identità, nome del profilo, scritture e avvisi dell'avvio."""
@@ -203,6 +212,10 @@ class PersonSessions:
             with self._guard:
                 session.in_use -= 1
                 session.last_used = self._clock()
+
+    def budget_key(self) -> str:
+        """In rete il tetto è per persona: il ``sub`` Google della richiesta."""
+        return self._current_person().sub
 
     def identity_fields(self) -> dict[str, Any]:
         """In rete l'identità è personale e arriva dal login sul server; scritture spente."""
