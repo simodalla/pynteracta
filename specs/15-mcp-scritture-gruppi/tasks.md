@@ -121,7 +121,7 @@ Regole comuni a ogni task con codice:
   2. `delta_to_markdown(delta) -> tuple[str, bool]` in `delta.py`.
   3. Controlli bloccanti. Commit: `feat(mcp): conversione del delta in Markdown (15-T05)`.
 
-### [ ] T06 – Politica delle scritture e contatore del tetto
+### [x] T06 – Politica delle scritture e contatore del tetto
 
 - Criteri: 15-C16 (contatore), parte di 15-C04 e 15-C05 (rifiuti della politica)
 - Dipende da: nessuno
