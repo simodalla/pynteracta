@@ -13,6 +13,9 @@ scritture dei post custom, dei commenti e del workflow nella libreria, patch dei
 [spec 11](../11-mcp-server/spec.md) (chiusa): server MCP su stdio, scritture dei task,
 traduzione degli errori; [spec 14](../14-mcp-rete/spec.md) (chiusa): server di rete in sola
 lettura, sessioni per persona, limite di frequenza
+Precisata il 2026-12-02 durante il piano: in rete il tetto è per persona, azzerato dopo una
+pausa senza chiamate, perché la sessione MCP non regge tra le chiamate (15-C16);
+`find_post_by_client_uid` senza community, perché l'endpoint non la accetta (15-C24)
 
 ## Scopo
 
@@ -113,8 +116,12 @@ Valgono in tutti e due i trasporti e non dipendono dal client.
   (argomenti, validazione, allowlist, transizione non permessa), le letture e le chiamate in
   modalità di prova. I task non contano e non sono bloccati dal tetto. Raggiunto il tetto, ogni
   strumento di scrittura dei tre gruppi risponde con la categoria `write_limit_reached`, senza
-  richieste, fino a una nuova sessione. Su stdio la sessione è il processo del server; in rete
-  è la sessione MCP del client, separata per persona: rinasce quando il client si ricollega.
+  richieste, fino a una nuova sessione. Su stdio la sessione è il processo del server. In rete
+  il conteggio è per persona (il `sub` di Google), in memoria, e si azzera dopo
+  `session_idle_timeout` (predefinito 1 h) senza alcuna chiamata di strumenti di quella persona:
+  un modello che continua a chiamare resta bloccato, e serve una pausa a misura di persona. Il
+  conteggio non si azzera quando la sessione Interacta della persona è chiusa per fare posto ad
+  altre (RF-028d), e nemmeno quando il client si ricollega.
 - **Modalità di prova.** Con `--dry-run-writes` ogni strumento di scrittura, task compresi, fa
   tutto ciò che farebbe prima della scrittura (argomenti, allowlist, riletture, validazione,
   conversione del testo) e invece di inviare restituisce `{"dry_run": true, "method", "path",
@@ -182,7 +189,7 @@ Visibilità, annuncio e stato iniziale del workflow restano quelli predefiniti d
 server genera un `client_uid` e lo invia. Restituisce id del post, `occ_token` per la modifica
 successiva, titolo, `draft`, link web e `client_uid`.
 
-**`find_post_by_client_uid(community_id, client_uid)`** — gruppo `posts`, lettura. Il post
+**`find_post_by_client_uid(client_uid)`** — gruppo `posts`, lettura. Il post
 creato con quel `client_uid`, nella forma ridotta di `search_posts`, oppure un risultato vuoto.
 Serve a controllare una creazione dopo un esito sconosciuto.
 
@@ -249,9 +256,9 @@ Valgono RF-027d, RF-025 e RNF-009. In più:
 
 - `write_not_allowed`: scrittura su una community fuori allowlist. Cosa fare: non riprovare; la
   community non è abilitata alle scritture su questo server, chiederlo a chi lo gestisce.
-- `write_limit_reached`: tetto della sessione raggiunto. Cosa fare: dirlo alla persona; una
-  nuova sessione (riavvio del server su stdio, nuovo collegamento del client in rete) riparte
-  da zero.
+- `write_limit_reached`: tetto della sessione raggiunto. Cosa fare: dirlo alla persona; su
+  stdio riparte da zero un server riavviato, in rete il conteggio della persona dopo la pausa
+  di `session_idle_timeout` senza chiamate (il messaggio dice la durata).
 - `validation` per una transizione non permessa: nomina l'`operation_id` e invita a leggere
   `get_post_capabilities`.
 - `conflict` (`409`): il suggerimento nomina che cosa rileggere secondo lo strumento —
@@ -318,7 +325,7 @@ task. Il comportamento della CLI non cambia: i suoi test restano verdi senza mod
 | 15-C13 | Con l'allowlist `[12]`, `add_comment`, `edit_post`, `execute_workflow_operation` ed `edit_workflow_screen` su un post della community `34`, e `create_post` nella community `34`, rispondono con la categoria `write_not_allowed` e nessuna richiesta di scrittura parte; sulla community `12` le stesse chiamate inviano la scrittura. | RF-031 |
 | 15-C14 | Con l'allowlist `[12]` e i task accesi, `create_task`, `edit_task` e `delete_task` su un post (o un task di un post) della community `34` rispondono `write_not_allowed` senza scrittura; con i soli task accesi e nessuna allowlist inviano la scrittura come oggi. | RF-031, RF-027c |
 | 15-C15 | Con `--max-writes 2`, dopo due scritture partite dei gruppi `comments`, `posts` o `workflow` (una riuscita e una con `409`) la terza chiamata di uno di quegli strumenti risponde `write_limit_reached` senza richiesta; un rifiuto per validazione o allowlist prima del tetto non consuma scritture; le scritture dei task continuano a partire. | RF-031 |
-| 15-C16 | Su stdio il tetto dura quanto il processo: un server nuovo riparte dal tetto pieno. In rete il conteggio è per sessione MCP: due sessioni della stessa persona e due persone diverse hanno conteggi separati, e una sessione nuova della persona che ha raggiunto il tetto può scrivere. | RF-031 |
+| 15-C16 | Su stdio il tetto dura quanto il processo: un server nuovo riparte dal tetto pieno. In rete il conteggio è per persona: due persone hanno conteggi separati; per la persona che ha raggiunto il tetto, una chiamata qualunque prima di `session_idle_timeout` (orologio simulato) non lo azzera e la scrittura successiva è ancora rifiutata, mentre dopo `session_idle_timeout` senza chiamate può scrivere di nuovo; la chiusura della sua sessione Interacta oltre il tetto di sessioni non azzera il conteggio. | RF-031, RF-028d |
 | 15-C17 | Con `--dry-run-writes`, ogni strumento di scrittura (task compresi) restituisce `dry_run: true`, metodo, percorso e corpo che invierebbe; le riletture partono, nessuna richiesta di scrittura parte, `writes_remaining` non cambia; allowlist e validazione rifiutano come senza prova. | RF-031 |
 | 15-C18 | `create_post` e `edit_post` con un campo custom sconosciuto, con un valore del tipo sbagliato per ciascun tipo della tabella in "Validazione dei campi", con una voce di catalogo che non è nel catalogo del campo, con un campo `FEEDBACK`, o senza un campo obbligatorio, rispondono con la categoria `validation`, il messaggio nomina il campo e il motivo e non contiene il valore, e nessuna richiesta di scrittura parte. | RF-031 |
 | 15-C19 | `execute_workflow_operation` ed `edit_workflow_screen` validano i campi dello screen come 15-C18, contro i metadati dello screen riletto. | RF-031 |
@@ -326,7 +333,7 @@ task. Il comportamento della CLI non cambia: i suoi test restano verdi senza mod
 | 15-C21 | Le descrizioni di tutti gli strumenti di scrittura dicono di chiedere conferma alla persona prima di scrivere e che cosa fare con `unknown_outcome`. | RF-031, RNF-009 |
 | 15-C22 | `add_comment(post_id, text, parent_comment_id)` invia una sola richiesta `create-comment` con il testo convertito in delta, formato `1`, `parentCommentId` e un `client_uid` generato, e restituisce id del commento, id del post, `client_uid` e link web; un testo vuoto o di soli spazi è rifiutato con `validation`. | RF-031, RF-021 |
 | 15-C23 | `create_post` invia una sola richiesta di creazione con titolo, descrizione in delta (formato `1`), campi custom, `draft` e un `client_uid` generato, senza visibilità, annuncio né stato iniziale, e restituisce id del post, `occ_token`, titolo, `draft`, link web e `client_uid`. | RF-031, RF-021 |
-| 15-C24 | `find_post_by_client_uid(community_id, client_uid)` restituisce il post creato con quel `client_uid` nella forma ridotta di `search_posts`, e un risultato vuoto se non c'è. | RF-031 |
+| 15-C24 | `find_post_by_client_uid(client_uid)` restituisce il post creato con quel `client_uid` nella forma ridotta di `search_posts`, e un risultato vuoto se Interacta risponde `404`. | RF-031 |
 | 15-C25 | `get_post_for_edit` restituisce titolo, descrizione in Markdown, `formatting_lost`, campi custom con id, etichetta e valore nella forma di scrittura (id per voci, utenti e gruppi; Markdown per `DELTA_AREA`), visibilità, community e `occ_token`. | RF-031, RF-021a, RF-021d |
 | 15-C26 | `edit_post` con il solo titolo invia un corpo con il titolo nuovo, la descrizione come delta letto (formato `1`), i campi custom letti tradotti in id e la visibilità letta, sul percorso con l'`occ_token` passato dal modello e non con quello della rilettura. | RF-031, RF-021b, RF-021d, RF-025 |
 | 15-C27 | `edit_post` con una descrizione invia il delta della descrizione nuova e nessuna parte di quello letto; senza descrizione il corpo non ha mai una descrizione vuota; senza alcun campo da cambiare risponde `validation` senza richieste. | RF-031, RF-021d |
@@ -342,7 +349,7 @@ task. Il comportamento della CLI non cambia: i suoi test restano verdi senza mod
 | 15-C37 | La conversione da delta a Markdown restituisce, per ogni delta prodotto dal sottoinsieme, il Markdown da cui era nato (andata e ritorno); un delta con sottolineato, colore, titolo di terzo livello, menzione o immagine dà il testo e `formatting_lost: true`; senza quella formattazione `formatting_lost` è `false`. | RF-031 |
 | 15-C38 | Un campo custom o di screen di tipo `DELTA_AREA` passato in Markdown arriva a Interacta come delta convertito, in `create_post`, `edit_post`, `execute_workflow_operation` ed `edit_workflow_screen`. | RF-031 |
 | 15-C39 | Con log di livello `DEBUG` e un titolo, una descrizione, un commento e un valore di campo custom con stringhe note, nessuna riga dei log applicativi le contiene, con e senza `--dry-run-writes`; in rete l'avvio con `audit_log_bodies` resta rifiutato anche con gruppi accesi. | RF-031, RNF-001, RNF-014 |
-| 15-C40 | Verifiche sul campo con la libreria sul tenant di prova, con esiti in `specs/bozze/verifiche-spec-15.md`: un utente ordinario commenta, crea, modifica ed esegue una transizione nelle community di prova, e l'errore dove non può; che cosa notifica Interacta per ogni scrittura; la resa nell'interfaccia web del delta di ogni elemento del sottoinsieme Markdown, nei post e nei commenti; i commenti in formato delta; il formato di scrittura dei campi `DATE`, `DATETIME`, `LINK`, `GENERIC_ENTITY_LIST` e `DELTA_AREA`; `get_by_client_uid` su un post appena creato, anche in bozza; con Claude Code e con il ponte la sessione MCP resta la stessa tra le chiamate e cambia dopo un nuovo collegamento. Un esito che contraddice la spec la fa precisare prima di proseguire. | RF-031 |
+| 15-C40 | Verifiche sul campo con la libreria sul tenant di prova, con esiti in `specs/bozze/verifiche-spec-15.md`: un utente ordinario commenta, crea, modifica ed esegue una transizione nelle community di prova, e l'errore dove non può; che cosa notifica Interacta per ogni scrittura; la resa nell'interfaccia web del delta di ogni elemento del sottoinsieme Markdown, nei post e nei commenti; i commenti in formato delta; il formato di scrittura dei campi `DATE`, `DATETIME`, `LINK`, `GENERIC_ENTITY_LIST` e `DELTA_AREA`; `get_by_client_uid` su un post appena creato, anche in bozza. Un esito che contraddice la spec la fa precisare prima di proseguire. | RF-031 |
 | 15-C41 | Su stdio, con un service account e almeno un gruppo acceso, il secondo avviso sullo standard error e in `get_current_identity` nomina i gruppi accesi. | RF-027a, RF-031 |
 | 15-C42 | I test esistenti di `posts edit`, `posts workflow execute` e `posts workflow edit-screen` della CLI passano senza modifiche dopo lo spostamento della patch dei post nel modulo condiviso. | RF-021b |
 | 15-C43 | `serve()` e `build_server()` accettano gruppi, allowlist, tetto e prova come argomenti, con la stessa validazione delle opzioni; senza argomenti nuovi si comportano come prima. | RF-027e, RF-031 |
@@ -380,9 +387,8 @@ task. Il comportamento della CLI non cambia: i suoi test restano verdi senza mod
   invia senza token e Interacta decide; l'errore torna con la sua categoria (15-C31).
 - `edit_workflow_screen` su un post il cui stato non ha screen → `validation` "lo stato corrente
   non ha campi di screen", senza scrittura (15-C19).
-- In rete, una richiesta che non porta un id di sessione MCP riconosciuto → il server non la
-  conta in una sessione nuova a ogni chiamata: lo strumento di scrittura risponde con un errore
-  che invita a ricollegare il client, senza scrittura (15-C16).
+- In rete, il client che si ricollega, o il ponte che apre una connessione nuova a ogni
+  chiamata → il conteggio è della persona e non cambia (15-C16).
 - Un `401` o il rinnovo del token che fallisce prima della scrittura → errore di autenticazione,
   non `unknown_outcome` (15-C35, come 14-C54 e 11).
 - Limite di frequenza in rete (60 al minuto) → vale anche per le scritture, prima del tetto
@@ -403,8 +409,9 @@ task. Il comportamento della CLI non cambia: i suoi test restano verdi senza mod
 - **Audit log della libreria**: le scritture vi passano come ogni richiesta, quando è attivo; in
   rete senza body (l'avvio con `audit_log_bodies` resta rifiutato); su stdio con i body solo se
   chi avvia il server ha acceso `audit_log_bodies` (eccezione documentata).
-- **In memoria**: i contatori del tetto per processo (stdio) o per sessione MCP (rete), fino alla
-  fine del processo o della sessione; nessun dato su disco.
+- **In memoria**: i contatori del tetto per processo (stdio) o per persona, indicizzati dal
+  `sub` di Google (rete), fino alla fine del processo o alla pausa di `session_idle_timeout`;
+  nessun dato su disco, nessun `sub` nei log.
 - **Configurazione**: l'allowlist contiene solo id di community, non dati personali. Nessun
   elenco di persone.
 - **`client_uid`**: identificativo casuale generato dal server, non personale.
@@ -419,7 +426,8 @@ Id provvisori; entrano nel PRD con il task di chiusura, come sottorequisiti di R
   tutte le persone; `comments`, `posts` e `workflow` richiedono l'allowlist.
 - RF-031b. Difese sul server: allowlist di community per id (`--write-communities`), che se data
   vale anche per i task; tetto per sessione (`--max-writes`, predefinito 20) sulle scritture
-  partite dei gruppi diversi da `tasks`, per processo su stdio e per sessione MCP in rete;
+  partite dei gruppi diversi da `tasks`, per processo su stdio e per persona in rete, azzerato
+  dopo `session_idle_timeout` senza chiamate;
   modalità di prova (`--dry-run-writes`) su tutti i gruppi, con riletture vere, che restituisce
   metodo, percorso e corpo; validazione dei campi custom e di screen contro la definizione o lo
   screen prima dell'invio; nessuna difesa dipende dalla conferma del client.
@@ -477,7 +485,7 @@ Precisati con il task di chiusura:
 | In rete accensione, allowlist, tetto e prova con le fonti delle altre impostazioni di rete; su stdio solo l'opzione | Solo l'opzione anche in rete; opzione e file senza variabili | Il servizio di rete si configura in un file gestito da chi lo amministra; su stdio resta il motivo di RF-027c (la configurazione del client non accende scritture) |
 | L'allowlist, se data, vale anche per i task; obbligatoria solo per i gruppi nuovi | Mai per i task; obbligatoria per tutti | Una sola regola per chi la usa, senza rompere `--enable-task-writes` |
 | Gruppi validi per tutte le persone in rete | Elenco di persone ammesse | Rimandato: metterebbe dati personali nella configurazione; il filtro resta l'app "Internal" e i permessi Interacta |
-| Sessione del tetto: processo su stdio, sessione MCP in rete | Finestra di tempo; sessione Interacta della persona | Un modello fuori controllo resta fermo finché una persona non riavvia o ricollega; la sessione Interacta si azzera per inattività o per il traffico degli altri |
+| Sessione del tetto: processo su stdio; in rete per persona, azzerata dopo `session_idle_timeout` senza chiamate (precisata durante il piano, 2026-12-02) | Sessione MCP del client (decisa nell'intervista); finestra mobile per persona; persona fino al riavvio; sessione Interacta della persona | La sessione MCP non regge tra le chiamate: il ponte apre un client nuovo per ogni richiesta inoltrata e il protocollo 2026-07-28 è senza stato, e le sessioni di fastmcp per quel protocollo le crea il modello stesso. Con la pausa un modello in ciclo resta fermo; la finestra mobile lo lascerebbe ripartire da solo; la sessione Interacta si azzera anche per il traffico degli altri |
 | Tetto predefinito 20, task esclusi | 20 su tutti i gruppi; 50 | Nessun cambiamento per chi usa oggi le scritture dei task |
 | Prova su tutti i gruppi, con riletture vere | Solo gruppi nuovi; senza riletture | Mostra il corpo esatto che partirebbe, patch comprese |
 | `client_uid` generato dal server, con `find_post_by_client_uid` per i post | Solo un suggerimento; `client_uid` senza lettura | Rende verificabile una creazione dopo un esito sconosciuto senza ripeterla (RNF-009) |
