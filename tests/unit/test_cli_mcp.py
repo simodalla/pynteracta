@@ -7,7 +7,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
+import respx
 from mcp_helpers import GOOGLE_PROFILE, SA_PROFILE, write_config
 from typer.testing import CliRunner
 
@@ -258,13 +260,13 @@ class TestMcpServeNetwork:
         assert "http" not in call
 
     # criterio: 14-C05
-    # criterio: 14-C06
+    # criterio: 15-C05
     # criterio: 14-C09
     @pytest.mark.parametrize(
         ("extra", "message"),
         [
             (["--profile", SA_PROFILE], "personal identity"),
-            (["--profile", GOOGLE_PROFILE, "--enable-task-writes"], "read-only"),
+            (["--profile", GOOGLE_PROFILE, "--enable-writes", "comments"], "--write-communities"),
             (["--profile", GOOGLE_PROFILE], "public_url"),
         ],
         ids=["service_account", "writes", "missing_setting"],
@@ -376,3 +378,88 @@ class TestMcpBridge:
         assert result.exit_code == EXIT_CONFIG
         assert "keychain" in result.stderr
         assert result.stdout == ""
+
+
+class TestMcpServeWriteGroups:
+    # criterio: 15-C04
+    def test_write_options_reach_serve(
+        self, runner: CliRunner, tmp_path: Path, fake_serve: list[dict[str, Any]]
+    ) -> None:
+        result = runner.invoke(
+            app,
+            [
+                "--config-file",
+                str(write_config(tmp_path)),
+                "mcp",
+                "serve",
+                "--transport",
+                "stdio",
+                "--enable-writes",
+                "tasks,comments",
+                "--enable-writes",
+                "posts",
+                "--write-communities",
+                "12,34",
+                "--write-communities",
+                "56",
+                "--max-writes",
+                "5",
+                "--dry-run-writes",
+            ],
+        )
+        assert result.exit_code == 0, result.stderr
+        (call,) = fake_serve
+        assert call["enable_writes"] == ["tasks,comments", "posts"]
+        assert call["write_communities"] == ["12,34", "56"]
+        assert call["max_writes"] == "5"
+        assert call["dry_run_writes"] is True
+        assert "http" not in call
+
+    # criterio: 15-C04
+    # criterio: 15-C05
+    @pytest.mark.parametrize(
+        ("options", "option"),
+        [
+            (["--enable-writes", "tasks,admin"], "--enable-writes"),
+            (["--enable-writes", "tasks", "--write-communities", "12,x"], "--write-communities"),
+            (["--max-writes", "0"], "--max-writes"),
+            (["--max-writes", "abc"], "--max-writes"),
+            (["--enable-writes", "comments"], "--write-communities"),
+        ],
+    )
+    @respx.mock
+    def test_invalid_write_options_exit_2(
+        self,
+        runner: CliRunner,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        options: list[str],
+        option: str,
+    ) -> None:
+        from fastmcp import FastMCP  # noqa: PLC0415
+
+        def run(*_args: Any, **_kwargs: Any) -> None:
+            pytest.fail("the server must not start")
+
+        monkeypatch.setattr(FastMCP, "run", run)
+        catch_all = respx.route().mock(return_value=httpx.Response(500))
+        result = runner.invoke(
+            app, ["--config-file", str(write_config(tmp_path)), "mcp", "serve", *options]
+        )
+        assert result.exit_code == EXIT_CONFIG
+        assert option in result.stderr
+        assert result.stdout == ""
+        assert catch_all.call_count == 0
+
+    # criterio: 15-C04
+    def test_help_lists_the_write_options(self, runner: CliRunner) -> None:
+        result = runner.invoke(app, ["mcp", "serve", "--help"], env={"COLUMNS": "200"})
+        assert result.exit_code == 0, result.output
+        for option in (
+            "--enable-writes",
+            "--write-communities",
+            "--max-writes",
+            "--dry-run-writes",
+        ):
+            assert option in result.output
+        assert "comments" in result.output

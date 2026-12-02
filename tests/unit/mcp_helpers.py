@@ -349,6 +349,7 @@ ALL_TOOL_CALLS: list[tuple[str, dict[str, Any]]] = [
     ("list_post_attachments", {"post_id": 501}),
     ("list_catalog_entries", {"catalog_id": 55, "label": "Ufficio"}),
     ("get_task", {"task_id": 7001}),
+    ("get_post_capabilities", {"post_id": 501}),
     (
         "create_task",
         {
@@ -400,6 +401,9 @@ def mock_all_tools() -> dict[str, respx.Route]:
         ),
         "entries": respx.post(CATALOG_ENTRIES.format(catalog_id=55)).mock(
             return_value=ok(catalog_entries_payload())
+        ),
+        "capabilities": respx.get(f"{POSTS_DATA}/post-capabilities/501").mock(
+            return_value=ok(load_payload("get_post_capabilities_response.json"))
         ),
         "task": respx.get(f"{TASKS}/data/task-detail-by-id/7001").mock(
             return_value=ok(task_payload())

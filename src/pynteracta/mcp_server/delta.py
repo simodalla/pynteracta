@@ -1,0 +1,546 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Conversione tra il Markdown degli strumenti MCP e il delta (Quill) di Interacta (spec 15).
+
+Il modello scrive descrizioni, commenti e campi ``DELTA_AREA`` in Markdown; Interacta li vuole
+come delta. Il sottoinsieme convertito è quello della spec 15: paragrafi e a capo, grassetto,
+corsivo, link, elenchi puntati e numerati annidati, titoli di primo e secondo livello,
+citazione, codice in linea. Tutto il resto resta testo letterale, senza errori.
+
+Nel delta una riga è il testo fino a un ``\\n``; gli attributi di riga (titolo, elenco,
+citazione) stanno su quel ``\\n``. Un a capo nel Markdown è un ``\\n`` semplice; una riga vuota
+tra due blocchi è una riga vuota anche nel delta, così il ritorno al Markdown distingue un
+paragrafo nuovo da un a capo.
+
+``mistune`` (extra ``mcp``) si importa solo dentro le funzioni.
+"""
+
+from __future__ import annotations
+
+import functools
+import json
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+Attributes = dict[str, Any]
+Op = dict[str, Any]
+
+_MAX_HEADER = 2  # titoli dal terzo livello in giù: testo letterale
+
+
+class _DeltaBuilder:
+    """Accumula le operazioni del delta, unendo gli inserimenti con gli stessi attributi."""
+
+    def __init__(self) -> None:
+        self.ops: list[Op] = []
+
+    def insert(self, text: str, attributes: Attributes | None = None) -> None:
+        if not text:
+            return
+        attrs = {key: value for key, value in (attributes or {}).items() if value}
+        last = self.ops[-1] if self.ops else None
+        if last is not None and last.get("attributes", {}) == attrs:
+            last["insert"] += text
+            return
+        op: Op = {"insert": text}
+        if attrs:
+            op["attributes"] = attrs
+        self.ops.append(op)
+
+    def newline(self, line_attributes: Attributes | None = None) -> None:
+        self.insert("\n", line_attributes)
+
+    def ends_with_newline(self) -> bool:
+        return bool(self.ops) and str(self.ops[-1]["insert"]).endswith("\n")
+
+
+def _plain_text(nodes: list[dict[str, Any]]) -> str:
+    """Il testo dei nodi in linea, senza formattazione (per i casi letterali)."""
+    parts: list[str] = []
+    for node in nodes:
+        if "raw" in node:
+            parts.append(str(node["raw"]))
+        elif node.get("type") in {"softbreak", "linebreak"}:
+            parts.append("\n")
+        else:
+            parts.append(_plain_text(node.get("children", [])))
+    return "".join(parts)
+
+
+def _inline(
+    builder: _DeltaBuilder,
+    nodes: list[dict[str, Any]],
+    attributes: Attributes,
+    line_attributes: Attributes | None,
+) -> None:
+    for node in nodes:
+        kind = node.get("type")
+        children = node.get("children", [])
+        if kind == "text":
+            builder.insert(str(node["raw"]), attributes)
+        elif kind == "strong":
+            _inline(builder, children, {**attributes, "bold": True}, line_attributes)
+        elif kind == "emphasis":
+            _inline(builder, children, {**attributes, "italic": True}, line_attributes)
+        elif kind == "codespan":
+            builder.insert(str(node["raw"]), {**attributes, "code": True})
+        elif kind == "link":
+            url = str(node.get("attrs", {}).get("url", ""))
+            _inline(builder, children, {**attributes, "link": url}, line_attributes)
+        elif kind in {"softbreak", "linebreak"}:
+            builder.newline(line_attributes)
+        elif kind == "image":
+            alt = _plain_text(children)
+            url = node.get("attrs", {}).get("url", "")
+            builder.insert(f"![{alt}]({url})", attributes)
+        elif "raw" in node:  # HTML in linea e ogni altro nodo con il testo originale
+            builder.insert(str(node["raw"]), attributes)
+        else:
+            _inline(builder, children, attributes, line_attributes)
+
+
+def _list_attributes(ordered: bool, depth: int) -> Attributes:
+    attributes: Attributes = {"list": "ordered" if ordered else "bullet"}
+    if depth:
+        attributes["indent"] = depth
+    return attributes
+
+
+def _list(builder: _DeltaBuilder, node: dict[str, Any], depth: int) -> None:
+    ordered = bool(node.get("attrs", {}).get("ordered"))
+    line_attributes = _list_attributes(ordered, depth)
+    for item in node.get("children", []):
+        if not item.get("children"):  # voce vuota: una riga vuota dell'elenco
+            builder.newline(line_attributes)
+        for child in item.get("children", []):
+            kind = child.get("type")
+            if kind == "list":
+                _list(builder, child, depth + 1)
+            elif kind in {"block_text", "paragraph"}:
+                _inline(builder, child.get("children", []), {}, line_attributes)
+                builder.newline(line_attributes)
+            elif kind != "blank_line":
+                _block(builder, child)
+
+
+def _literal_lines(builder: _DeltaBuilder, text: str) -> None:
+    builder.insert(text if text.endswith("\n") else text + "\n")
+
+
+def _block(builder: _DeltaBuilder, node: dict[str, Any]) -> None:  # noqa: PLR0912
+    kind = node.get("type")
+    children = node.get("children", [])
+    if kind == "paragraph":
+        _inline(builder, children, {}, None)
+        builder.newline()
+    elif kind == "heading":
+        level = int(node.get("attrs", {}).get("level", 1))
+        if level <= _MAX_HEADER:
+            header = {"header": level}
+            _inline(builder, children, {}, header)
+            builder.newline(header)
+        else:
+            _literal_lines(builder, "#" * level + " " + _plain_text(children))
+    elif kind == "blank_line":
+        builder.newline()
+    elif kind == "list":
+        _list(builder, node, 0)
+    elif kind == "block_quote":
+        quote = {"blockquote": True}
+        for child in children:
+            if child.get("type") == "paragraph":
+                _inline(builder, child.get("children", []), {}, quote)
+                builder.newline(quote)
+            elif child.get("type") == "blank_line":  # riga vuota della citazione
+                builder.newline(quote)
+            else:
+                _block(builder, child)
+    elif kind == "block_code" and node.get("style") == "indent":
+        # Codice rientrato: le righe restano com'erano scritte, rientro compreso.
+        lines = str(node.get("raw", "")).rstrip("\n").split("\n")
+        _literal_lines(builder, "\n".join(f"    {line}" if line else line for line in lines))
+    elif kind == "block_code":
+        info = node.get("attrs", {}).get("info") or ""
+        code = str(node.get("raw", ""))
+        if code and not code.endswith("\n"):
+            code += "\n"
+        marker = str(node.get("marker") or "```")
+        _literal_lines(builder, f"{marker}{info}\n{code}{marker}")
+    elif kind == "thematic_break":
+        _literal_lines(builder, "---")
+    elif "raw" in node:  # HTML a blocco e ogni altro blocco con il testo originale
+        _literal_lines(builder, str(node["raw"]))
+    else:
+        _inline(builder, children, {}, None)
+        if not builder.ends_with_newline():
+            builder.newline()
+
+
+def _strip_blank_lines(nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    start, end = 0, len(nodes)
+    while start < end and nodes[start].get("type") == "blank_line":
+        start += 1
+    while end > start and nodes[end - 1].get("type") == "blank_line":
+        end -= 1
+    return nodes[start:end]
+
+
+@functools.cache
+def _parser() -> Callable[[str], Any]:
+    import mistune  # noqa: PLC0415 - extra ``mcp``, importato solo quando serve
+
+    parse: Callable[[str], Any] = mistune.create_markdown(renderer=None)
+    return parse
+
+
+def markdown_to_delta(text: str) -> str:
+    """Il Markdown ``text`` come delta di Interacta: stringa JSON ``{"ops": [...]}``.
+
+    Il delta finisce sempre con ``\\n``; un testo vuoto o di soli spazi è il delta di una riga
+    vuota.
+    """
+    nodes: list[dict[str, Any]] = _parser()(text.strip("\n") if text.strip() else "")
+    builder = _DeltaBuilder()
+    for node in _strip_blank_lines(nodes):
+        _block(builder, node)
+    if not builder.ends_with_newline():
+        builder.newline()
+    return json.dumps({"ops": builder.ops}, ensure_ascii=False)
+
+
+# --- delta → Markdown ------------------------------------------------------------------------
+
+_INLINE_KEYS = frozenset({"bold", "italic", "link", "code"})
+_LINE_KEYS = frozenset({"header", "list", "indent", "blockquote"})
+_LIST_KINDS = frozenset({"bullet", "ordered"})
+_ESCAPED = frozenset("\\`*_[]<&")
+_LINE_START = re.compile(r"^(\s*)(?:([#>+=-])|(\d+)([.)]))")
+_BULLET_WIDTH = 2  # "- "
+
+Run = tuple[str, Attributes]
+
+
+@dataclass
+class _Line:
+    runs: list[Run] = field(default_factory=list)
+    attributes: Attributes = field(default_factory=dict)
+
+    @property
+    def is_empty(self) -> bool:
+        return not self.attributes and not any(text for text, _ in self.runs)
+
+
+class _Reader:
+    """Legge le operazioni del delta riga per riga e annota la formattazione persa."""
+
+    def __init__(self) -> None:
+        self.lines: list[_Line] = []
+        self.current = _Line()
+        self.lost = False
+
+    def _attributes(self, op: Op) -> Attributes:
+        raw = op.get("attributes")
+        if raw is None:
+            return {}
+        if not isinstance(raw, dict):
+            self.lost = True
+            return {}
+        return {key: value for key, value in raw.items() if value}
+
+    def _embed(self, value: Any) -> str:
+        """Il testo di un inserimento non testuale: la menzione resta come ``@nome``."""
+        self.lost = True
+        mention = value.get("mention") if isinstance(value, dict) else None
+        if isinstance(mention, dict) and mention.get("value"):
+            return f"{mention.get('denotationChar') or '@'}{mention['value']}"
+        return ""
+
+    def feed(self, op: Any) -> None:
+        if not isinstance(op, dict) or "insert" not in op:
+            self.lost = True
+            return
+        attributes = self._attributes(op)
+        value = op["insert"]
+        if not isinstance(value, str):
+            self.current.runs.append((self._embed(value), self._inline(attributes)))
+            return
+        inline = self._inline(attributes)
+        chunks = value.split("\n")
+        for index, chunk in enumerate(chunks):
+            if chunk:
+                self.current.runs.append((chunk, inline))
+            if index < len(chunks) - 1:
+                self.current.attributes = self._line(attributes)
+                self.lines.append(self.current)
+                self.current = _Line()
+
+    def _inline(self, attributes: Attributes) -> Attributes:
+        if set(attributes) - _INLINE_KEYS - _LINE_KEYS:
+            self.lost = True
+        return {
+            key: str(value) if key == "link" else True
+            for key, value in attributes.items()
+            if key in _INLINE_KEYS
+        }
+
+    def _line(self, attributes: Attributes) -> Attributes:
+        line = {key: value for key, value in attributes.items() if key in _LINE_KEYS}
+        header = line.get("header")
+        if header is not None and (not isinstance(header, int) or header > _MAX_HEADER):
+            self.lost = True
+            del line["header"]
+        if "list" in line and line["list"] not in _LIST_KINDS:
+            self.lost = True
+            del line["list"]
+        indent = line.get("indent")
+        if indent is not None and (
+            "list" not in line
+            or isinstance(indent, bool)
+            or not isinstance(indent, int)
+            or indent < 0
+        ):
+            self.lost = True
+            del line["indent"]
+        return line
+
+    def finish(self) -> list[_Line]:
+        if self.current.runs:
+            self.lines.append(self.current)
+            self.current = _Line()
+        return self.lines
+
+
+def _escape(text: str) -> str:
+    return "".join(f"\\{char}" if char in _ESCAPED else char for char in text)
+
+
+def _code_span(text: str) -> str:
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * (longest + 1)
+    padding = " " if text.startswith("`") or text.endswith("`") else ""
+    return f"{fence}{padding}{text}{padding}{fence}"
+
+
+def _link_target(url: str) -> str:
+    if any(char in url for char in " ()<>"):
+        return "<" + url.replace("<", "%3C").replace(">", "%3E") + ">"
+    return url
+
+
+def _wrap(inner: str, marker: str) -> str:
+    """``inner`` tra i delimitatori, con gli spazi ai bordi lasciati fuori."""
+    stripped = inner.strip()
+    if not stripped:
+        return inner
+    start = inner[: len(inner) - len(inner.lstrip())]
+    end = inner[len(inner.rstrip()) :]
+    return f"{start}{marker}{stripped}{marker}{end}"
+
+
+def _group(runs: list[Run], key: str) -> list[tuple[Any, list[Run]]]:
+    groups: list[tuple[Any, list[Run]]] = []
+    for run in runs:
+        value = run[1].get(key)
+        if groups and groups[-1][0] == value:
+            groups[-1][1].append(run)
+        else:
+            groups.append((value, [run]))
+    return groups
+
+
+def _render_runs(runs: list[Run], keys: tuple[str, ...] = ("bold", "italic", "link")) -> str:
+    """Il testo in linea, annidato dal grassetto (esterno) al link (interno)."""
+    if not keys:
+        return "".join(
+            _code_span(text) if attributes.get("code") else _escape(text)
+            for text, attributes in runs
+        )
+    key, rest = keys[0], keys[1:]
+    parts: list[str] = []
+    for value, group in _group(runs, key):
+        inner = _render_runs(group, rest)
+        if not value:
+            parts.append(inner)
+        elif key == "bold":
+            parts.append(_wrap(inner, "**"))
+        elif key == "italic":
+            parts.append(_wrap(inner, "*"))
+        else:
+            parts.append(f"[{inner}]({_link_target(str(value))})")
+    return "".join(parts)
+
+
+def _flat(ops: list[Op]) -> list[tuple[str, tuple[tuple[str, Any], ...]]]:
+    """Le ops come caratteri con i loro attributi, senza spazi e a capo ai bordi."""
+    chars = [
+        (char, tuple(sorted((op.get("attributes") or {}).items())))
+        for op in ops
+        for char in str(op["insert"])
+    ]
+    while chars and chars[-1][0].isspace():
+        chars.pop()
+    while chars and chars[0][0].isspace():
+        chars.pop(0)
+    return chars
+
+
+def _reads_back(markdown: str, runs: list[Run]) -> bool:
+    """Dice se ``markdown``, riletto come paragrafo, dà di nuovo ``runs``."""
+    expected = _DeltaBuilder()
+    for text, attributes in runs:
+        expected.insert(text, attributes)
+    actual = json.loads(markdown_to_delta(markdown))["ops"]
+    return _flat(actual) == _flat(expected.ops)
+
+
+def _lstrip(runs: list[Run]) -> list[Run]:
+    """Senza gli spazi a inizio riga: nel Markdown un rientro diventerebbe codice."""
+    stripped = list(runs)
+    while stripped:
+        text, attributes = stripped[0]
+        if text.lstrip():
+            stripped[0] = (text.lstrip(), attributes)
+            break
+        stripped.pop(0)
+    return stripped
+
+
+def _edge_punctuation(text: str) -> bool:
+    return any(not char.isalnum() and not char.isspace() for char in (text[:1], text[-1:]))
+
+
+def _without_emphasis(runs: list[Run], *, edges_only: bool) -> list[Run]:
+    return [
+        (text, {k: v for k, v in attributes.items() if k not in {"bold", "italic"}})
+        if not edges_only or _edge_punctuation(text)
+        else (text, attributes)
+        for text, attributes in runs
+    ]
+
+
+def _render_content(runs: list[Run]) -> tuple[str, bool]:
+    """Il contenuto di una riga e se si è persa formattazione.
+
+    Ogni riga è riletta: dove il Markdown non regge il grassetto o il corsivo (per esempio
+    accanto alla punteggiatura, dentro una parola) si toglie l'enfasi invece di scrivere
+    asterischi nel testo.
+    """
+    runs = _lstrip(runs)
+    markdown = _escape_line_start(_render_runs(runs))
+    if _reads_back(markdown, runs):
+        return markdown, False
+    for edges_only in (True, False):
+        plain = _without_emphasis(runs, edges_only=edges_only)
+        candidate = _escape_line_start(_render_runs(plain))
+        if _reads_back(candidate, plain):
+            return candidate, True
+    return markdown, True
+
+
+def _escape_line_start(text: str) -> str:
+    """Un inizio di riga che il Markdown leggerebbe come blocco resta testo letterale."""
+    match = _LINE_START.match(text)
+    if match is None:
+        return text
+    if match.group(2):
+        return f"{match.group(1)}\\{text[match.end(1) :]}"
+    return f"{text[: match.end(3)]}\\{text[match.end(3) :]}"
+
+
+class _ListState:
+    """Numerazione e rientri degli elenchi, livello per livello."""
+
+    def __init__(self) -> None:
+        self.levels: list[tuple[str, int, int]] = []  # (tipo, numero, larghezza del marcatore)
+
+    def reset(self) -> None:
+        self.levels = []
+
+    def marker(self, kind: str, depth: int) -> str:
+        del self.levels[depth + 1 :]
+        while len(self.levels) < depth:
+            self.levels.append(("bullet", 0, _BULLET_WIDTH))
+        indent = " " * sum(width for _, _, width in self.levels[:depth])
+        previous = self.levels[depth] if len(self.levels) > depth else None
+        number = previous[1] + 1 if previous and previous[0] == kind else 1
+        marker = f"{number}. " if kind == "ordered" else "- "
+        entry = (kind, number, len(marker))
+        if len(self.levels) > depth:
+            self.levels[depth] = entry
+        else:
+            self.levels.append(entry)
+        return indent + marker
+
+
+def _render_lines(lines: list[_Line]) -> tuple[str, bool]:
+    out: list[str] = []
+    lost = False
+    lists = _ListState()
+    previous_block = False  # riga precedente in un elenco o in una citazione
+    for index, line in enumerate(lines):
+        content, line_lost = _render_content(line.runs)
+        lost = lost or line_lost
+        attributes = line.attributes
+        if "list" in attributes:
+            depth = int(attributes.get("indent") or 0)
+            prefix = lists.marker(str(attributes["list"]), depth)
+            out.append(prefix + content)
+            previous_block = True
+            continue
+        lists.reset()
+        if "header" in attributes:
+            out.append("#" * int(attributes["header"]) + " " + content)
+            previous_block = False
+        elif attributes.get("blockquote"):
+            out.append("> " + content)
+            previous_block = True
+        else:
+            if previous_block and not line.is_empty:
+                out.append("")  # senza riga vuota il testo continuerebbe l'elenco
+            elif line.is_empty and _between_list_items(lines, index):
+                lost = True  # il Markdown non tiene una riga vuota tra due voci
+            out.append(content)
+            previous_block = False
+    return "\n".join(out).strip("\n"), lost
+
+
+def _between_list_items(lines: list[_Line], index: int) -> bool:
+    before = lines[index - 1] if index > 0 else None
+    after = lines[index + 1] if index + 1 < len(lines) else None
+    return (
+        before is not None
+        and after is not None
+        and "list" in before.attributes
+        and "list" in after.attributes
+    )
+
+
+def _parse_ops(delta: Any) -> list[Any] | None:
+    if isinstance(delta, str):
+        try:
+            delta = json.loads(delta)
+        except ValueError:
+            return None
+    if isinstance(delta, dict):
+        delta = delta.get("ops")
+    return delta if isinstance(delta, list) else None
+
+
+def delta_to_markdown(delta: Any) -> tuple[str, bool]:
+    """Il delta di Interacta come Markdown del sottoinsieme, e se si è persa formattazione.
+
+    Accetta ``{"ops": [...]}`` o la lista nuda, come stringa JSON o già letti. Ciò che il
+    sottoinsieme non rappresenta (sottolineato, colori, titoli dal terzo livello, menzioni,
+    immagini, ...) si perde e il secondo valore è ``True``; un delta illeggibile dà testo vuoto.
+    """
+    if delta is None or delta == "":
+        return "", False
+    ops = _parse_ops(delta)
+    if ops is None:
+        return "", True
+    reader = _Reader()
+    for op in ops:
+        reader.feed(op)
+    text, lost = _render_lines(reader.finish())
+    return text, reader.lost or lost

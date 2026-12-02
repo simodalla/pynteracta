@@ -1,0 +1,344 @@
+{
+  "communityId": 12,
+  "workflowDefinition": null,
+  "titleEnabled": true,
+  "descriptionEnabled": true,
+  "customFieldsEnabled": true,
+  "fieldDefinitions": [
+    {
+      "id": 3001,
+      "name": "campo_3001",
+      "label": "Numero",
+      "description": null,
+      "type": 1,
+      "required": false,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {},
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [],
+      "validations": []
+    },
+    {
+      "id": 3002,
+      "name": "campo_3002",
+      "label": "Numero grande",
+      "description": null,
+      "type": 2,
+      "required": false,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {},
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [],
+      "validations": []
+    },
+    {
+      "id": 3003,
+      "name": "campo_3003",
+      "label": "Importo",
+      "description": null,
+      "type": 3,
+      "required": false,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {},
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [],
+      "validations": []
+    },
+    {
+      "id": 3004,
+      "name": "campo_3004",
+      "label": "Giorno",
+      "description": null,
+      "type": 4,
+      "required": false,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {},
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [],
+      "validations": []
+    },
+    {
+      "id": 3005,
+      "name": "campo_3005",
+      "label": "Momento",
+      "description": null,
+      "type": 5,
+      "required": false,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {},
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [],
+      "validations": []
+    },
+    {
+      "id": 3006,
+      "name": "campo_3006",
+      "label": "Codice",
+      "description": null,
+      "type": 6,
+      "required": true,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {},
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [],
+      "validations": []
+    },
+    {
+      "id": 3007,
+      "name": "campo_3007",
+      "label": "Stato",
+      "description": null,
+      "type": 7,
+      "required": false,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {},
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [
+        {
+          "id": 71,
+          "label": "Voce 71",
+          "parentId": null,
+          "externalId": null,
+          "deleted": false
+        },
+        {
+          "id": 72,
+          "label": "Voce 72",
+          "parentId": null,
+          "externalId": null,
+          "deleted": false
+        }
+      ],
+      "validations": []
+    },
+    {
+      "id": 3008,
+      "name": "campo_3008",
+      "label": "Etichette",
+      "description": null,
+      "type": 8,
+      "required": false,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {},
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [
+        {
+          "id": 81,
+          "label": "Voce 81",
+          "parentId": null,
+          "externalId": null,
+          "deleted": false
+        },
+        {
+          "id": 82,
+          "label": "Voce 82",
+          "parentId": null,
+          "externalId": null,
+          "deleted": false
+        }
+      ],
+      "validations": []
+    },
+    {
+      "id": 3009,
+      "name": "campo_3009",
+      "label": "Note",
+      "description": null,
+      "type": 9,
+      "required": false,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {},
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [],
+      "validations": []
+    },
+    {
+      "id": 3010,
+      "name": "campo_3010",
+      "label": "Urgente",
+      "description": null,
+      "type": 10,
+      "required": false,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {},
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [],
+      "validations": []
+    },
+    {
+      "id": 3011,
+      "name": "campo_3011",
+      "label": "Resoconto",
+      "description": null,
+      "type": 11,
+      "required": false,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {},
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [],
+      "validations": []
+    },
+    {
+      "id": 3012,
+      "name": "campo_3012",
+      "label": "Gradimento",
+      "description": null,
+      "type": 12,
+      "required": false,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {
+        "feedback_max_value": "5",
+        "feedback_min_value": "0",
+        "feedback_icon_type": "star",
+        "feedback_step": "1"
+      },
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [],
+      "validations": []
+    },
+    {
+      "id": 3013,
+      "name": "campo_3013",
+      "label": "Ufficio",
+      "description": null,
+      "type": 13,
+      "required": false,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {},
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [
+        {
+          "id": 131,
+          "label": "Voce 131",
+          "parentId": null,
+          "externalId": null,
+          "deleted": false
+        },
+        {
+          "id": 132,
+          "label": "Voce 132",
+          "parentId": null,
+          "externalId": null,
+          "deleted": false
+        }
+      ],
+      "validations": []
+    },
+    {
+      "id": 3014,
+      "name": "campo_3014",
+      "label": "Collegamento",
+      "description": null,
+      "type": 14,
+      "required": false,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {},
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [],
+      "validations": []
+    },
+    {
+      "id": 3015,
+      "name": "campo_3015",
+      "label": "Tipologia",
+      "description": null,
+      "type": 15,
+      "required": true,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {
+        "catalog_id": "12",
+        "hierarchical": "false",
+        "generic_entity_list_config_id": "communication.catalog"
+      },
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [],
+      "validations": []
+    },
+    {
+      "id": 3016,
+      "name": "campo_3016",
+      "label": "Post collegati",
+      "description": null,
+      "type": 15,
+      "required": false,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {
+        "community_id": "79",
+        "generic_entity_list_config_id": "communication.post"
+      },
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [],
+      "validations": []
+    },
+    {
+      "id": 3017,
+      "name": "campo_3017",
+      "label": "Referenti",
+      "description": null,
+      "type": 15,
+      "required": false,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {
+        "sends_notifications": "true",
+        "user_picker_from_group": "91",
+        "generic_entity_list_config_id": "core.user",
+        "extends_post_visibility": "true"
+      },
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [],
+      "validations": []
+    },
+    {
+      "id": 3018,
+      "name": "campo_3018",
+      "label": "Osservatori",
+      "description": null,
+      "type": 15,
+      "required": false,
+      "readonly": false,
+      "externalId": null,
+      "metadata": {
+        "sends_notifications": "false",
+        "generic_entity_list_config_id": "core.user"
+      },
+      "searchable": false,
+      "sortable": false,
+      "enumValues": [],
+      "validations": []
+    }
+  ]
+}

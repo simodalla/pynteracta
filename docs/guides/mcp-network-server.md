@@ -20,18 +20,18 @@ This page is for whoever runs the service. Colleagues read
     decision of the organisation about that processing, not of the single person.
 
 !!! warning "Content written by others"
-    The server is read-only, but the posts and comments it returns can contain text written to
-    steer the model. The main risk is that the model sends what it read elsewhere with another
-    tool. Share with your colleagues the client settings in
+    The posts and comments the server returns can contain text written to steer the model. The
+    main risk is that the model sends what it read elsewhere with another tool and, with writes
+    enabled, that it writes because a post asks for it. Share with your colleagues the client
+    settings in
     [Reduce the risk of instructions hidden in the content](mcp-server.md#reduce-the-risk-of-instructions-hidden-in-the-content).
 
 ---
 
 ## What it does
 
-- **Read-only**: the same 12 read tools as the local server, with the same arguments, results
-  and errors. Task writes are not available over the network: `--enable-task-writes` is
-  rejected at startup.
+- **The same tools as the local server**, with the same arguments, results and errors: the read
+  tools always, and the [write groups](#writes) you enable for everyone.
 - **Personal identity only**: the server is an OAuth resource server and a proxy to Google for
   the organisation's OAuth "Web" client (scopes `openid` and `email`). A profile with a service
   account is rejected at startup.
@@ -143,6 +143,10 @@ precedence option > variable > file > default.
 | `session_idle_timeout` | `--session-idle-timeout` | `3600` seconds |
 | `max_sessions` | `--max-sessions` | `200` |
 | `rate_limit` | `--rate-limit` | `60` tool calls per person per minute |
+| `enable_writes` | `--enable-writes` | none: read-only |
+| `write_communities` | `--write-communities` | none |
+| `max_writes` | `--max-writes` | `20` writes per person |
+| `dry_run_writes` | `--dry-run-writes` | `false` |
 
 From the profile the server takes only the tenant address, base path, API version and timeout;
 the profile's credentials are not used.
@@ -164,13 +168,42 @@ state_dir = "/var/lib/pynteracta/mcp-server"
 An unknown key in `[mcp_server]` stops the server at startup; the other CLI commands ignore the
 table.
 
+## Writes
+
+Without write settings the network server is read-only. The write groups, the community
+allowlist, the limit and the dry run work as on the [local server](mcp-server.md#writes); here
+they are decided by whoever runs the service and hold for everyone who signs in, each person
+writing with their own permissions on Interacta. They are given like the other settings:
+
+| Setting | Variable | In `[mcp_server]` |
+|---|---|---|
+| `enable_writes` | `PYNTERACTA_MCP_ENABLE_WRITES=comments,posts` | `enable_writes = ["comments", "posts"]` |
+| `write_communities` | `PYNTERACTA_MCP_WRITE_COMMUNITIES=12,13` | `write_communities = [12, 13]` |
+| `max_writes` | `PYNTERACTA_MCP_MAX_WRITES=10` | `max_writes = 10` |
+| `dry_run_writes` | `PYNTERACTA_MCP_DRY_RUN_WRITES=true` (only `true` or `false`) | `dry_run_writes = true` |
+
+`--enable-task-writes` is accepted too and is the same as `tasks`. `comments`, `posts` and
+`workflow` need `write_communities`: without it the server does not start.
+
+The write limit is counted **per person**, in memory: it starts again after
+`session_idle_timeout` without any tool call from that person, so a model that keeps calling
+stays blocked until the person pauses. Closing a person's session to make room for others, a
+client reconnecting or the bridge signing in again do not reset it; restarting the server does.
+
+Before enabling writes for everyone, read the warnings of the local server on
+[content written by others](mcp-server.md#what-you-should-know-before-enabling-it) and on
+[who is notified](mcp-server.md#who-is-notified), and start with `dry_run_writes` on one
+community.
+
 ### Startup checks
 
 The server refuses to start, with exit code `2` and the reason on standard error, before
 opening the port, when:
 
 - the profile uses a service account;
-- `--enable-task-writes` is given;
+- a write group is unknown, a community id or the write limit is not a whole number of at least
+  1, `dry_run_writes` is not a boolean, or `comments`, `posts` or `workflow` are enabled without
+  `write_communities`;
 - the profile enables `audit_log_bodies` or `audit_log_raw` (they would log people's data or
   unredacted tokens);
 - the public URL is not `https` outside `localhost` / `127.0.0.1`;
@@ -271,7 +304,9 @@ Tool errors have the same format and categories as on the local server (see
 - `authentication` (Google token rejected, renewal failed, exchange refused by the tenant — for
   example a Google account not linked to an Interacta user) asks to sign in again **from the MCP
   client**, not to run `pynteracta auth login`;
-- `rate_limited` appears when a person exceeds `--rate-limit`.
+- `rate_limited` appears when a person exceeds `--rate-limit`;
+- `write_limit_reached` says that the limit starts again after a pause without calls, not after
+  a restart.
 
 ## From Python
 

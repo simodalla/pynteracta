@@ -25,7 +25,7 @@
       'annotations': dict({
         'read_only_hint': True,
       }),
-      'description': 'Who this server acts as on Interacta. Returns the authenticated user (id, name, email), the identity type (`google_oauth2` for a person, `service_account` for a technical identity), the tenant address, whether task writes are enabled, and any startup warnings. On the local server the identity is the one of a local pynteracta profile, whose profile name is returned; on the network server the identity is personal and comes from the sign-in on the server (`origin` is `server_login`).',
+      'description': 'Who this server acts as on Interacta. Returns the authenticated user (id, name, email), the identity type (`google_oauth2` for a person, `service_account` for a technical identity), the tenant address, the writes enabled on this server (`write_groups`, `write_communities`, `dry_run`, `max_writes` and `writes_remaining`, the writes still possible in this session, null when no capped group is enabled) and any startup warnings. On the local server the identity is the one of a local pynteracta profile, whose profile name is returned; on the network server the identity is personal and comes from the sign-in on the server (`origin` is `server_login`).',
       'input_schema': dict({
         'additionalProperties': False,
         'properties': dict({
@@ -53,6 +53,26 @@
         'type': 'object',
       }),
       'name': 'get_post',
+    }),
+    dict({
+      'annotations': dict({
+        'read_only_hint': True,
+      }),
+      'description': 'What the current identity can do on a post: `can_modify`, `can_add_comment`, `can_edit_workflow_screen_data`, and the workflow transitions it may execute now, each with id, name, target state (id and name) and whether it asks for a screen (`has_screen`).',
+      'input_schema': dict({
+        'additionalProperties': False,
+        'properties': dict({
+          'post_id': dict({
+            'description': 'Id of the post.',
+            'type': 'integer',
+          }),
+        }),
+        'required': list([
+          'post_id',
+        ]),
+        'type': 'object',
+      }),
+      'name': 'get_post_capabilities',
     }),
     dict({
       'annotations': dict({
@@ -590,7 +610,7 @@
         'destructive_hint': False,
         'read_only_hint': False,
       }),
-      'description': 'Create a task on a post. Title, due date and one assignee (a user or a group) are required; description, priority and watchers are optional. Only the fields you pass are sent. Returns the task id, its `occ_token`, title and the web link of the post. Take user and group ids from what you have read (post author, comment authors, history users, the current identity) or ask the person: this server cannot list users or groups. Ask the person to confirm before creating. If the result is `unknown_outcome`, do not call again before checking the state of the task.',
+      'description': 'Create a task on a post. Title, due date and one assignee (a user or a group) are required; description, priority and watchers are optional. Only the fields you pass are sent. Returns the task id, its `occ_token`, title and the web link of the post. Take user and group ids from what you have read (post author, comment authors, history users, assignees and watchers of tasks read with `get_task`, the current identity) or ask the person: this server cannot search or list users or groups. Ask the person to confirm before creating. If the result is `unknown_outcome`, do not call again before checking the state of the task.',
       'input_schema': dict({
         'additionalProperties': False,
         'properties': dict({
@@ -705,7 +725,7 @@
         'destructive_hint': False,
         'read_only_hint': False,
       }),
-      'description': 'Edit a task. Pass the `occ_token` read with `get_task` and only the fields to change: the others are kept as they are. If the task changed after you read it the result is a `conflict`: read it again with `get_task` and decide again. Returns the task id, the next `occ_token`, title and the web link of the post. Take user and group ids from what you have read (post author, comment authors, history users, the current identity) or ask the person: this server cannot list users or groups. Ask the person to confirm before editing. If the result is `unknown_outcome`, do not call again before checking the state of the task.',
+      'description': 'Edit a task. Pass the `occ_token` read with `get_task` and only the fields to change: the others are kept as they are. If the task changed after you read it the result is a `conflict`: read it again with `get_task` and decide again. Returns the task id, the next `occ_token`, title and the web link of the post. Take user and group ids from what you have read (post author, comment authors, history users, assignees and watchers of tasks read with `get_task`, the current identity) or ask the person: this server cannot search or list users or groups. Ask the person to confirm before editing. If the result is `unknown_outcome`, do not call again before checking the state of the task.',
       'input_schema': dict({
         'additionalProperties': False,
         'properties': dict({
@@ -852,7 +872,7 @@
       'annotations': dict({
         'read_only_hint': True,
       }),
-      'description': 'Who this server acts as on Interacta. Returns the authenticated user (id, name, email), the identity type (`google_oauth2` for a person, `service_account` for a technical identity), the tenant address, whether task writes are enabled, and any startup warnings. On the local server the identity is the one of a local pynteracta profile, whose profile name is returned; on the network server the identity is personal and comes from the sign-in on the server (`origin` is `server_login`).',
+      'description': 'Who this server acts as on Interacta. Returns the authenticated user (id, name, email), the identity type (`google_oauth2` for a person, `service_account` for a technical identity), the tenant address, the writes enabled on this server (`write_groups`, `write_communities`, `dry_run`, `max_writes` and `writes_remaining`, the writes still possible in this session, null when no capped group is enabled) and any startup warnings. On the local server the identity is the one of a local pynteracta profile, whose profile name is returned; on the network server the identity is personal and comes from the sign-in on the server (`origin` is `server_login`).',
       'input_schema': dict({
         'additionalProperties': False,
         'properties': dict({
@@ -880,6 +900,26 @@
         'type': 'object',
       }),
       'name': 'get_post',
+    }),
+    dict({
+      'annotations': dict({
+        'read_only_hint': True,
+      }),
+      'description': 'What the current identity can do on a post: `can_modify`, `can_add_comment`, `can_edit_workflow_screen_data`, and the workflow transitions it may execute now, each with id, name, target state (id and name) and whether it asks for a screen (`has_screen`).',
+      'input_schema': dict({
+        'additionalProperties': False,
+        'properties': dict({
+          'post_id': dict({
+            'description': 'Id of the post.',
+            'type': 'integer',
+          }),
+        }),
+        'required': list([
+          'post_id',
+        ]),
+        'type': 'object',
+      }),
+      'name': 'get_post_capabilities',
     }),
     dict({
       'annotations': dict({

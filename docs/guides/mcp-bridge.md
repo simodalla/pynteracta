@@ -6,9 +6,12 @@ once with your Google account, through the server, and the server acts as you.
 
 You need the server's URL from whoever runs it, for example `https://mcp.example.org/mcp`.
 
-The network server is **read-only**: you can search and read posts, communities, catalogs,
-comments, history, attachments metadata and tasks. To create or edit tasks from Claude, use the
-[local server](mcp-server.md) with `--enable-task-writes`.
+Through the network server you can search and read posts, communities, catalogs, comments,
+history, attachments metadata and tasks. Writes (tasks, comments, posts, workflow transitions)
+are available only if whoever runs the server has enabled them, only in the communities they
+chose, and always with your own permissions: `get_current_identity` tells you which ones. Read
+[what you should know before writing](mcp-server.md#what-you-should-know-before-enabling-it)
+and confirm every write the model proposes.
 
 ---
 

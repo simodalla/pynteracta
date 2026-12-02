@@ -23,6 +23,7 @@ import structlog
 from pynteracta import keychain
 from pynteracta.client import InteractaClient
 from pynteracta.config import Profile
+from pynteracta.mcp_server.writes import LOCAL_KEY
 
 _log = structlog.get_logger("pynteracta.mcp_server.sessions")
 
@@ -38,6 +39,10 @@ class ClientSource(Protocol):
         """I campi di ``get_current_identity`` che dipendono dalla sorgente."""
         ...
 
+    def budget_key(self) -> str:
+        """La chiave del tetto di scritture: il processo su stdio, la persona in rete."""
+        ...
+
 
 @dataclass
 class ProfileSource:
@@ -45,7 +50,6 @@ class ProfileSource:
 
     profile: Profile
     profile_name: str
-    enable_task_writes: bool
     warnings: tuple[str, ...]
     # Una chiamata verso Interacta alla volta: il client è sincrono e il rinnovo del token non
     # deve sovrapporsi (RF-027a).
@@ -77,12 +81,15 @@ class ProfileSource:
         with self.lock:
             yield self.get_client()
 
+    def budget_key(self) -> str:
+        """Su stdio il tetto è uno solo e dura quanto il processo."""
+        return LOCAL_KEY
+
     def identity_fields(self) -> dict[str, Any]:
-        """Tipo di identità, nome del profilo, scritture e avvisi dell'avvio."""
+        """Tipo di identità, nome del profilo e avvisi dell'avvio."""
         return {
             "identity_type": self.profile.auth_method,
             "profile_name": self.profile_name,
-            "task_writes_enabled": self.enable_task_writes,
             "warnings": self.warnings,
         }
 
@@ -204,11 +211,14 @@ class PersonSessions:
                 session.in_use -= 1
                 session.last_used = self._clock()
 
+    def budget_key(self) -> str:
+        """In rete il tetto è per persona: il ``sub`` Google della richiesta."""
+        return self._current_person().sub
+
     def identity_fields(self) -> dict[str, Any]:
-        """In rete l'identità è personale e arriva dal login sul server; scritture spente."""
+        """In rete l'identità è personale e arriva dal login sul server."""
         return {
             "identity_type": "google_oauth2",
             "origin": "server_login",
-            "task_writes_enabled": False,
             "warnings": (),
         }

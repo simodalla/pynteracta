@@ -1,0 +1,478 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Conversione tra il Markdown degli strumenti MCP e il delta di Interacta (spec 15)."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+from api_helpers import load_payload
+
+from pynteracta.mcp_server.delta import delta_to_markdown, markdown_to_delta
+
+_NL: dict[str, Any] = {"insert": "\n"}
+
+
+def _line(attributes: dict[str, Any]) -> dict[str, Any]:
+    return {"insert": "\n", "attributes": attributes}
+
+
+def _ops(text: str) -> list[dict[str, Any]]:
+    delta = markdown_to_delta(text)
+    parsed = json.loads(delta)
+    assert list(parsed) == ["ops"]
+    return parsed["ops"]  # type: ignore[no-any-return]
+
+
+# Il sottoinsieme della spec: Markdown → ops attese.
+_SUBSET: list[tuple[str, str, list[dict[str, Any]]]] = [
+    ("paragrafo", "Paragrafo semplice.", [{"insert": "Paragrafo semplice.\n"}]),
+    ("a-capo", "Riga uno\nRiga due", [{"insert": "Riga uno\nRiga due\n"}]),
+    ("due-paragrafi", "Primo.\n\nSecondo.", [{"insert": "Primo.\n\nSecondo.\n"}]),
+    (
+        "grassetto",
+        "Un **grassetto** qui",
+        [
+            {"insert": "Un "},
+            {"insert": "grassetto", "attributes": {"bold": True}},
+            {"insert": " qui\n"},
+        ],
+    ),
+    (
+        "corsivo-asterisco",
+        "Un *corsivo* qui",
+        [
+            {"insert": "Un "},
+            {"insert": "corsivo", "attributes": {"italic": True}},
+            {"insert": " qui\n"},
+        ],
+    ),
+    (
+        "corsivo-trattino-basso",
+        "Un _corsivo_ qui",
+        [
+            {"insert": "Un "},
+            {"insert": "corsivo", "attributes": {"italic": True}},
+            {"insert": " qui\n"},
+        ],
+    ),
+    (
+        "grassetto-e-corsivo",
+        "***entrambi***",
+        [{"insert": "entrambi", "attributes": {"bold": True, "italic": True}}, _NL],
+    ),
+    (
+        "link",
+        "Vedi [il sito](https://example.com/a).",
+        [
+            {"insert": "Vedi "},
+            {"insert": "il sito", "attributes": {"link": "https://example.com/a"}},
+            {"insert": ".\n"},
+        ],
+    ),
+    (
+        "link-in-grassetto",
+        "**[il sito](https://example.com/a)**",
+        [
+            {
+                "insert": "il sito",
+                "attributes": {"bold": True, "link": "https://example.com/a"},
+            },
+            _NL,
+        ],
+    ),
+    (
+        "codice-in-linea",
+        "Usa `codice()` qui",
+        [
+            {"insert": "Usa "},
+            {"insert": "codice()", "attributes": {"code": True}},
+            {"insert": " qui\n"},
+        ],
+    ),
+    (
+        "puntato-due-livelli",
+        "- uno\n  - due\n- tre",
+        [
+            {"insert": "uno"},
+            _line({"list": "bullet"}),
+            {"insert": "due"},
+            _line({"list": "bullet", "indent": 1}),
+            {"insert": "tre"},
+            _line({"list": "bullet"}),
+        ],
+    ),
+    (
+        "puntato-asterisco",
+        "* uno",
+        [{"insert": "uno"}, _line({"list": "bullet"})],
+    ),
+    (
+        "numerato-due-livelli",
+        "1. uno\n   1. due\n2. tre",
+        [
+            {"insert": "uno"},
+            _line({"list": "ordered"}),
+            {"insert": "due"},
+            _line({"list": "ordered", "indent": 1}),
+            {"insert": "tre"},
+            _line({"list": "ordered"}),
+        ],
+    ),
+    (
+        "puntato-dentro-numerato",
+        "1. uno\n   - due",
+        [
+            {"insert": "uno"},
+            _line({"list": "ordered"}),
+            {"insert": "due"},
+            _line({"list": "bullet", "indent": 1}),
+        ],
+    ),
+    (
+        "voce-con-grassetto",
+        "- una **voce**",
+        [
+            {"insert": "una "},
+            {"insert": "voce", "attributes": {"bold": True}},
+            _line({"list": "bullet"}),
+        ],
+    ),
+    ("titolo-1", "# Titolo", [{"insert": "Titolo"}, _line({"header": 1})]),
+    ("titolo-2", "## Titolo", [{"insert": "Titolo"}, _line({"header": 2})]),
+    (
+        "titolo-e-paragrafo",
+        "# Titolo\n\nTesto.",
+        [{"insert": "Titolo"}, _line({"header": 1}), {"insert": "\nTesto.\n"}],
+    ),
+    ("citazione", "> Citazione", [{"insert": "Citazione"}, _line({"blockquote": True})]),
+    (
+        "citazione-due-righe",
+        "> uno\n> due",
+        [
+            {"insert": "uno"},
+            _line({"blockquote": True}),
+            {"insert": "due"},
+            _line({"blockquote": True}),
+        ],
+    ),
+]
+
+
+# criterio: 15-C36
+@pytest.mark.parametrize(
+    ("markdown", "expected"),
+    [(markdown, expected) for _, markdown, expected in _SUBSET],
+    ids=[case_id for case_id, _, _ in _SUBSET],
+)
+def test_subset_becomes_the_expected_delta(markdown: str, expected: list[dict[str, Any]]) -> None:
+    assert _ops(markdown) == expected
+
+
+# Ciò che il sottoinsieme non converte resta testo letterale, senza errori.
+_LITERAL: list[tuple[str, str, str]] = [
+    ("titolo-3", "### Titolo", "### Titolo\n"),
+    ("titolo-4", "#### Titolo", "#### Titolo\n"),
+    ("blocco-di-codice", "```\nx = 1\n```", "```\nx = 1\n```\n"),
+    ("blocco-di-codice-con-lingua", "```python\nx = 1\n```", "```python\nx = 1\n```\n"),
+    ("tabella", "| a | b |\n|---|---|\n| 1 | 2 |", "| a | b |\n|---|---|\n| 1 | 2 |\n"),
+    ("immagine", "![logo](https://example.com/l.png)", "![logo](https://example.com/l.png)\n"),
+    ("barrato", "~~via~~", "~~via~~\n"),
+    ("html-in-linea", "un <b>tag</b>", "un <b>tag</b>\n"),
+    ("html-a-blocco", "<div>blocco</div>", "<div>blocco</div>\n"),
+    ("grassetto-non-chiuso", "**grassetto", "**grassetto\n"),
+    ("corsivo-non-chiuso", "_corsivo", "_corsivo\n"),
+    ("linea-orizzontale", "---", "---\n"),
+]
+
+
+# criterio: 15-C36
+@pytest.mark.parametrize(
+    ("markdown", "expected_text"),
+    [(markdown, text) for _, markdown, text in _LITERAL],
+    ids=[case_id for case_id, _, _ in _LITERAL],
+)
+def test_unsupported_markdown_stays_literal(markdown: str, expected_text: str) -> None:
+    ops = _ops(markdown)
+    assert all("attributes" not in op for op in ops)
+    assert "".join(op["insert"] for op in ops) == expected_text
+
+
+# criterio: 15-C36
+@pytest.mark.parametrize("text", ["", "   ", "\n\n"], ids=["vuoto", "spazi", "righe-vuote"])
+def test_empty_text_is_a_single_newline(text: str) -> None:
+    assert _ops(text) == [_NL]
+
+
+# criterio: 15-C36
+def test_result_is_a_json_string_ending_with_a_newline() -> None:
+    delta = markdown_to_delta("Testo **finale**\n\n\n")
+    ops = json.loads(delta)["ops"]
+    assert ops[-1]["insert"].endswith("\n")
+    assert ops[-1] == _NL
+    assert "".join(op["insert"] for op in ops) == "Testo finale\n"
+
+
+# criterio: 15-C36
+def test_non_ascii_text_is_kept() -> None:
+    assert _ops("Perché è così") == [{"insert": "Perché è così\n"}]
+
+
+# criterio: 15-C36
+def test_whole_sample_of_the_field_checks() -> None:
+    markdown = (
+        "# Titolo di primo livello\n"
+        "## Titolo di secondo livello\n"
+        "Paragrafo semplice.\n\n"
+        "Testo con **grassetto**, *corsivo*, [un link](https://example.com/) e `codice()`.\n\n"
+        "- Puntato livello 1\n"
+        "  - Puntato livello 2\n\n"
+        "1. Numerato livello 1\n"
+        "   1. Numerato livello 2\n\n"
+        "> Citazione"
+    )
+    ops = _ops(markdown)
+    assert ops[0:4] == [
+        {"insert": "Titolo di primo livello"},
+        _line({"header": 1}),
+        {"insert": "Titolo di secondo livello"},
+        _line({"header": 2}),
+    ]
+    assert _line({"list": "ordered", "indent": 1}) in ops
+    assert ops[-2:] == [{"insert": "Citazione"}, _line({"blockquote": True})]
+
+
+# --- delta → Markdown (T05) --------------------------------------------------------------
+
+# Casi del sottoinsieme che tornano identici: le forme alternative (`_corsivo_`, `* voce`)
+# tornano nella forma canonica (`*corsivo*`, `- voce`).
+_CANONICAL = {"corsivo-trattino-basso": "Un *corsivo* qui", "puntato-asterisco": "- uno"}
+
+
+# criterio: 15-C37
+@pytest.mark.parametrize(
+    ("case_id", "markdown"),
+    [(case_id, markdown) for case_id, markdown, _ in _SUBSET],
+    ids=[case_id for case_id, _, _ in _SUBSET],
+)
+@pytest.mark.parametrize("shape", ["ops", "lista"])
+def test_round_trip_of_the_subset(case_id: str, markdown: str, shape: str) -> None:
+    ops = _ops(markdown)
+    delta = json.dumps({"ops": ops}) if shape == "ops" else json.dumps(ops)
+    text, lost = delta_to_markdown(delta)
+    assert text == _CANONICAL.get(case_id, markdown)
+    assert lost is False
+
+
+# criterio: 15-C37
+def test_round_trip_of_the_whole_sample() -> None:
+    markdown = (
+        "# Titolo di primo livello\n"
+        "## Titolo di secondo livello\n"
+        "Paragrafo semplice.\n"
+        "Riga uno dell'a capo\n"
+        "Riga due dell'a capo\n"
+        "Testo con **grassetto**, *corsivo*, [un link](https://example.com/) e "
+        "`codice_in_linea()`.\n"
+        "- Puntato livello 1\n"
+        "  - Puntato livello 2\n"
+        "1. Numerato livello 1\n"
+        "   1. Numerato livello 2\n"
+        "> Citazione"
+    )
+    text, lost = delta_to_markdown(markdown_to_delta(markdown))
+    assert text == markdown
+    assert lost is False
+
+
+_LOSING: list[tuple[str, list[dict[str, Any]], str]] = [
+    (
+        "sottolineato",
+        [{"insert": "sotto", "attributes": {"underline": True}}, _NL],
+        "sotto",
+    ),
+    (
+        "colore",
+        [{"insert": "rosso", "attributes": {"color": "#ff0000"}}, _NL],
+        "rosso",
+    ),
+    ("titolo-3", [{"insert": "Terzo"}, _line({"header": 3}), _NL], "Terzo"),
+    (
+        "menzione",
+        [
+            {"insert": "Ciao "},
+            {"insert": {"mention": {"denotationChar": "@", "id": "7", "value": "Persona"}}},
+            {"insert": "\n"},
+        ],
+        "Ciao @Persona",
+    ),
+    (
+        "immagine",
+        [{"insert": "prima "}, {"insert": {"image": "https://example.com/i.png"}}, _NL],
+        "prima ",
+    ),
+    ("allineamento", [{"insert": "centro"}, _line({"align": "center"})], "centro"),
+    ("barrato", [{"insert": "via", "attributes": {"strike": True}}, _NL], "via"),
+]
+
+
+# criterio: 15-C37
+@pytest.mark.parametrize(
+    ("ops", "expected"),
+    [(ops, expected) for _, ops, expected in _LOSING],
+    ids=[case_id for case_id, _, _ in _LOSING],
+)
+def test_formatting_outside_the_subset_is_lost(ops: list[dict[str, Any]], expected: str) -> None:
+    text, lost = delta_to_markdown(json.dumps({"ops": ops}))
+    assert text == expected
+    assert lost is True
+
+
+# criterio: 15-C37
+def test_description_of_the_fixture_loses_nothing() -> None:
+    delta = load_payload("post_for_edit_response.json")["contentData"]["descriptionDelta"]
+    text, lost = delta_to_markdown(delta)
+    assert text
+    assert lost is False
+
+
+# criterio: 15-C37
+@pytest.mark.parametrize("delta", ["non è json", '{"ops": "x"}', "42", '{"altro": []}'], ids=str)
+def test_unreadable_delta_is_empty_and_lost(delta: str) -> None:
+    assert delta_to_markdown(delta) == ("", True)
+
+
+# criterio: 15-C37
+@pytest.mark.parametrize("delta", [None, "", '{"ops": []}', "[]", '[{"insert": "\\n"}]'])
+def test_empty_delta_is_empty_text(delta: str | None) -> None:
+    assert delta_to_markdown(delta) == ("", False)
+
+
+# criterio: 15-C37
+def test_literal_markdown_characters_are_escaped() -> None:
+    ops = [{"insert": "# non titolo, *non corsivo* e [non link]\n- non voce\n"}]
+    text, lost = delta_to_markdown(json.dumps({"ops": ops}))
+    assert lost is False
+    back = json.loads(markdown_to_delta(text))["ops"]
+    assert back == ops
+
+
+# criterio: 15-C37
+def test_plain_line_after_a_list_stays_outside_the_list() -> None:
+    ops = [{"insert": "voce"}, _line({"list": "bullet"}), {"insert": "dopo\n"}]
+    text, _ = delta_to_markdown(json.dumps(ops))
+    back = json.loads(markdown_to_delta(text))["ops"]
+    assert back[-1]["insert"].endswith("dopo\n")
+    assert "attributes" not in back[-1]
+
+
+# criterio: 15-C37
+def test_numbering_restarts_after_a_paragraph() -> None:
+    ops = [
+        {"insert": "a"},
+        _line({"list": "ordered"}),
+        {"insert": "b"},
+        _line({"list": "ordered"}),
+        {"insert": "\npausa\n\n"},
+        {"insert": "c"},
+        _line({"list": "ordered"}),
+    ]
+    text, _ = delta_to_markdown(json.dumps(ops))
+    assert text == "1. a\n2. b\n\npausa\n\n1. c"
+
+
+# --- correzioni della revisione del branch -----------------------------------------------
+
+
+def _plain(text: str) -> str:
+    return "".join(str(op["insert"]) for op in _ops(text))
+
+
+# criterio: 15-C37
+@pytest.mark.parametrize(
+    ("ops", "plain"),
+    [
+        (
+            [
+                {"insert": "x"},
+                {"insert": "(nota)", "attributes": {"italic": True}},
+                {"insert": "y\n"},
+            ],
+            "x(nota)y\n",
+        ),
+        ([{"insert": "prezzo"}, {"insert": "!", "attributes": {"bold": True}}, _NL], "prezzo!\n"),
+        ([{"insert": "a"}, {"insert": "_b_", "attributes": {"italic": True}}, _NL], "a_b_\n"),
+    ],
+    ids=["corsivo-tra-parentesi", "grassetto-punteggiatura", "corsivo-trattini"],
+)
+def test_emphasis_that_markdown_cannot_hold_is_lost_not_written(
+    ops: list[dict[str, Any]], plain: str
+) -> None:
+    text, lost = delta_to_markdown(json.dumps(ops))
+    assert lost is True
+    assert _plain(text) == plain
+
+
+# criterio: 15-C37
+def test_emphasis_next_to_letters_is_kept() -> None:
+    ops = [{"insert": "x"}, {"insert": "nota", "attributes": {"italic": True}}, {"insert": "y\n"}]
+    text, lost = delta_to_markdown(json.dumps(ops))
+    assert lost is False
+    assert _ops(text) == ops
+
+
+# criterio: 15-C36
+def test_indented_code_stays_literal_with_its_indentation() -> None:
+    assert _plain("testo\n\n    codice\n      due") == "testo\n\n    codice\n      due\n"
+
+
+# criterio: 15-C37
+def test_indented_line_never_becomes_a_code_block() -> None:
+    ops = [{"insert": "intro\n\n    rientrato *x*\n"}]
+    text, _ = delta_to_markdown(json.dumps(ops))
+    assert _plain(text) == "intro\n\nrientrato *x*\n"
+
+
+# criterio: 15-C37
+@pytest.mark.parametrize("indent", ["abc", -1, True, 1.5, None])
+def test_invalid_indent_is_lost_not_an_error(indent: object) -> None:
+    ops = [{"insert": "x"}, _line({"list": "bullet", "indent": indent})]
+    text, lost = delta_to_markdown(json.dumps(ops))
+    assert text == "- x"
+    assert lost is (indent is not None)
+
+
+# criterio: 15-C37
+def test_empty_list_item_survives_the_round_trip() -> None:
+    # Due righe dell'elenco di seguito: un solo inserimento "\n\n", come le unisce Quill.
+    ops = [
+        {"insert": "a"},
+        {"insert": "\n\n", "attributes": {"list": "bullet"}},
+        {"insert": "b"},
+        _line({"list": "bullet"}),
+    ]
+    text, lost = delta_to_markdown(json.dumps(ops))
+    assert lost is False
+    assert _ops(text) == ops
+
+
+# criterio: 15-C37
+def test_empty_quote_line_survives_the_round_trip() -> None:
+    ops = [
+        {"insert": "a"},
+        {"insert": "\n\n", "attributes": {"blockquote": True}},
+        {"insert": "b"},
+        _line({"blockquote": True}),
+    ]
+    text, lost = delta_to_markdown(json.dumps(ops))
+    assert lost is False
+    assert _ops(text) == ops
+
+
+# criterio: 15-C37
+def test_blank_line_between_list_items_is_lost() -> None:
+    ops = [{"insert": "a"}, _line({"list": "ordered"}), _NL, {"insert": "b"}]
+    ops.append(_line({"list": "ordered"}))
+    _, lost = delta_to_markdown(json.dumps(ops))
+    assert lost is True

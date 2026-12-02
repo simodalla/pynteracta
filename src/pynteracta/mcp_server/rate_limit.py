@@ -23,8 +23,29 @@ from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 
 from pynteracta.mcp_server.errors import HINTS, RATE_LIMITED, format_error
+from pynteracta.mcp_server.writes import WriteBudget
 
 WINDOW_SECONDS = 60.0
+
+
+class WriteActivityMiddleware(Middleware):
+    """Ogni chiamata agli strumenti di una persona rimanda l'azzeramento del suo tetto.
+
+    Il tetto di scritture in rete è per ``sub`` e riparte dopo ``session_idle_timeout`` senza
+    chiamate della persona (RF-031): qualunque chiamata, anche una lettura o una rifiutata dal
+    limite di frequenza, è attività. La chiusura della sessione della persona non lo tocca.
+    """
+
+    def __init__(self, budget: WriteBudget) -> None:
+        self.budget = budget
+
+    async def on_call_tool(
+        self, context: MiddlewareContext[Any], call_next: CallNext[Any, Any]
+    ) -> Any:
+        token = get_access_token()
+        if token is not None and token.subject:
+            self.budget.touch(token.subject)
+        return await call_next(context)
 
 
 class PersonRateLimitMiddleware(Middleware):

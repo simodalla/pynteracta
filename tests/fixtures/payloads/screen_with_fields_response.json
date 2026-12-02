@@ -1,0 +1,116 @@
+{
+  "screenData": {
+    "6101": [
+      {
+        "id": 7,
+        "firstName": "Luca",
+        "lastName": "Bianchi",
+        "caption": "Luca Bianchi",
+        "contactEmail": "l.bianchi@example.it",
+        "serviceAccount": false,
+        "systemAccount": false,
+        "deleted": false,
+        "blocked": false,
+        "externalId": null
+      }
+    ],
+    "6102": [
+      {
+        "id": 801,
+        "catalogId": 22,
+        "label": "Voce uno",
+        "externalId": null,
+        "parentIds": [],
+        "deleted": false
+      }
+    ],
+    "6103": "[{\"insert\":\"Nota con \"},{\"insert\":\"grassetto\",\"attributes\":{\"bold\":true}},{\"insert\":\".\\n\"}]",
+    "6104": 1782855000000,
+    "6105": {
+      "label": null,
+      "url": "https://example.org/doc"
+    }
+  },
+  "screenOccToken": 900001,
+  "screen": {
+    "id": 610,
+    "name": "Schermata di prova",
+    "message": null,
+    "fieldMetadatas": [
+      {
+        "id": 6101,
+        "label": "Persone incaricate",
+        "type": 15,
+        "searchable": false,
+        "sortable": false,
+        "enumValues": [],
+        "metadata": {
+          "sends_notifications": "true",
+          "generic_entity_list_config_id": "core.user",
+          "extends_post_visibility": "true"
+        },
+        "required": true,
+        "validations": []
+      },
+      {
+        "id": 6102,
+        "label": "Tipologia",
+        "type": 15,
+        "searchable": false,
+        "sortable": false,
+        "enumValues": [],
+        "metadata": {
+          "catalog_id": "22",
+          "hierarchical": "false",
+          "generic_entity_list_config_id": "communication.catalog"
+        },
+        "required": true,
+        "validations": []
+      },
+      {
+        "id": 6103,
+        "label": "Note",
+        "type": 11,
+        "searchable": false,
+        "sortable": false,
+        "enumValues": [],
+        "metadata": {
+          "generate_post_comment": "true"
+        },
+        "required": false,
+        "validations": []
+      },
+      {
+        "id": 6104,
+        "label": "Scadenza",
+        "type": 5,
+        "searchable": false,
+        "sortable": false,
+        "enumValues": [],
+        "metadata": {},
+        "required": false,
+        "validations": []
+      },
+      {
+        "id": 6105,
+        "label": "Riferimento",
+        "type": 14,
+        "searchable": false,
+        "sortable": false,
+        "enumValues": [],
+        "metadata": {},
+        "required": false,
+        "validations": []
+      }
+    ]
+  },
+  "currentWorkflowState": {
+    "id": 41,
+    "initState": false,
+    "name": "Aperto",
+    "metadata": {},
+    "terminal": false,
+    "deleted": false,
+    "externalId": null
+  }
+}

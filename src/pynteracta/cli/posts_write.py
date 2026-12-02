@@ -13,6 +13,17 @@ from typing import Annotated, Any
 
 import typer
 
+# `to_write_value` e `to_write_values` restano importabili da qui (test e integrazione).
+from pynteracta._post_patch import (  # noqa: F401
+    DELTA_FORMAT,
+    PLAIN_TEXT_FORMAT,
+    copy_base,
+    edit_base,
+    merge_custom_data,
+    screen_base,
+    to_write_value,
+    to_write_values,
+)
 from pynteracta.cli._common import (
     EXIT_CONFIG,
     EXIT_GENERIC,
@@ -68,8 +79,9 @@ from pynteracta.models.generated.external_v2 import (
     ExecutePostWorkflowOperationRequestDTO,
 )
 
-_PLAIN_TEXT = 2  # descriptionFormat / commentFormat: testo semplice
-_DELTA = 1  # descriptionFormat: Quill delta, il formato in cui il server restituisce la descrizione
+# Nomi brevi dei formati, usati anche da ``cli/posts_event.py``.
+_PLAIN_TEXT = PLAIN_TEXT_FORMAT
+_DELTA = DELTA_FORMAT
 
 # --- opzioni condivise --------------------------------------------------------------------
 
@@ -158,61 +170,6 @@ NoAttachmentsOption = Annotated[
 # --- funzioni pure ------------------------------------------------------------------------
 
 
-def merge_custom_data(
-    base: dict[str, Any], json_part: dict[str, Any], flags: dict[str, Any]
-) -> dict[str, Any]:
-    """``customData`` unito campo per campo: flag > ``--json`` > letto (03-C33)."""
-    return {**(base.get("customData") or {}), **(json_part.get("customData") or {}), **flags}
-
-
-def to_write_value(value: Any) -> Any:
-    """Un valore letto nella forma che il server accetta in scrittura (03-C37, RF-021d).
-
-    Le letture restituiscono i riferimenti a voci di catalogo, utenti e gruppi come oggetti
-    completi; le scritture li accettano solo come id. Una lista di oggetti tutti con ``id``
-    diventa la lista degli id, un oggetto con ``id`` diventa l'id; ogni altro valore (scalari,
-    liste vuote, delta) resta com'è.
-    """
-    if isinstance(value, dict) and "id" in value:
-        return value["id"]
-    if (
-        isinstance(value, list)
-        and value
-        and all(isinstance(item, dict) and "id" in item for item in value)
-    ):
-        return [item["id"] for item in value]
-    return value
-
-
-def to_write_values(values: dict[str, Any] | None) -> dict[str, Any]:
-    """Applica :func:`to_write_value` a ogni campo di ``customData`` o ``screenData`` letti."""
-    return {key: to_write_value(value) for key, value in (values or {}).items()}
-
-
-def _content_base(content: Any) -> dict[str, Any]:
-    """Corpo ricavato dai dati editabili letti: le chiavi assenti non si inventano."""
-    if content is None:
-        return {}
-    base: dict[str, Any] = {
-        "title": content.title,
-        "description": content.descriptionDelta,
-        "descriptionFormat": _DELTA if content.descriptionDelta is not None else None,
-        "customData": to_write_values(content.customData) or None,
-        "visibility": content.visibility,
-    }
-    return {key: value for key, value in base.items() if value is not None}
-
-
-def edit_base(form: PostForEdit) -> dict[str, Any]:
-    """Corpo di ``edit-post`` dai dati letti con ``post-data-for-edit`` (03-C32).
-
-    Titolo, descrizione (il delta letto, con ``descriptionFormat: 1``), campi custom e
-    visibilità si rimandano come letti, perché il server potrebbe azzerare ciò che manca.
-    Bozza, pubblicazione programmata, watcher e allegati non ci sono: hanno flag propri.
-    """
-    return _content_base(form.content_data)
-
-
 def _keep_draft(base: dict[str, Any], form: PostForEdit) -> dict[str, Any]:
     """Rimanda ``draft: true`` se il post letto è una bozza.
 
@@ -225,15 +182,6 @@ def _keep_draft(base: dict[str, Any], form: PostForEdit) -> dict[str, Any]:
     content = form.content_data
     if content is not None and content.draft:
         return {**base, "draft": True}
-    return base
-
-
-def copy_base(form: PostForCopy) -> dict[str, Any]:
-    """Corpo di ``copy-post`` dai dati letti con ``post-data-for-copy`` (03-C35)."""
-    base = _content_base(form.content_data)
-    content = form.content_data
-    if content is not None and content.announcement is not None:
-        base["announcement"] = content.announcement
     return base
 
 
@@ -256,12 +204,6 @@ def _patch_body(
     if custom_flags or "customData" in base or "customData" in json_part:
         merged["customData"] = merge_custom_data(base, json_part, custom_flags)
     return merged
-
-
-def screen_base(screen: WorkflowScreen) -> dict[str, Any]:
-    """Corpo di partenza delle scritture del workflow: i dati di screen letti, con i riferimenti
-    tradotti in id (03-C36)."""
-    return {"screenData": to_write_values(screen.screen_data)}
 
 
 def _merge_screen_data(

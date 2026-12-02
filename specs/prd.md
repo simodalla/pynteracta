@@ -26,10 +26,11 @@ flag esplicito (RF-027); lo stesso ADR porta nella libreria il login Google dal 
 rinnovo automatico della sessione (RF-026). Il login Google è realizzato dalla
 [spec 10](10-google-login/spec.md); il server MCP dalla [spec 11](11-mcp-server/spec.md).
 Con [ADR 0003](adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md) il server MCP
-ha anche un trasporto di rete (HTTP), in sola lettura, con identità Google per persona, per i
-colleghi dell'ente, e un ponte locale per i client che avviano solo processi (RF-028, RF-029,
-realizzati dalla [spec 14](14-mcp-rete/spec.md)); le scritture su commenti, post e workflow
-accese a gruppi sono decise e da realizzare (RF-031). La ricerca di utenti e gruppi (RF-030) è
+ha anche un trasporto di rete (HTTP), con identità Google per persona, per i colleghi
+dell'ente, e un ponte locale per i client che avviano solo processi (RF-028, RF-029,
+realizzati dalla [spec 14](14-mcp-rete/spec.md)); le scritture su task, commenti, post e
+workflow si accendono a gruppi, su stdio e in rete, con allowlist di community, tetto e
+modalità di prova (RF-031, realizzato dalla [spec 15](15-mcp-scritture-gruppi/spec.md)). La ricerca di utenti e gruppi (RF-030) è
 ritirata da [ADR 0005](adr/0005-ricerca-di-utenti-e-gruppi-via-mcp-ritirata.md): per un
 utente ordinario Interacta non trova nessuno.
 La superficie è sincrona. Fino alla versione 0.9.4 era di sola lettura; con
@@ -50,8 +51,8 @@ spec 10).
 | Operatore | usa la CLI `pynteracta` | configura profili, si autentica, interroga ed esporta dati di lettura |
 | Service account Interacta | identità tecnica del tenant | firma l'asserzione JWT (RS512) con cui la libreria ottiene l'access token; vede ciò che il tenant gli concede |
 | Utente Google | identità personale già collegata a un utente Interacta | fornisce un access token Google, oppure (ADR 0002, RF-026) fa il login Google dal browser una volta e la libreria ne conserva e rinnova la sessione; in entrambi i casi la libreria scambia il token Google con un access token Interacta |
-| Client MCP o agente LLM | agisce per conto della persona che lo avvia, con l'identità del profilo | chiama gli strumenti del server MCP locale (ADR 0002, RF-027): letture curate e, solo con `--enable-task-writes`, scrittura dei task; mai l'area admin. Con ADR 0003 raggiunge anche il server di rete, direttamente (Claude Code) o con il ponte locale (Claude Desktop), e lì agisce con l'identità Google della persona che ha fatto il login (RF-028, RF-029, spec 14) |
-| Gestore del server MCP di rete | chi installa e avvia il server nella rete interna dell'ente (ADR 0003, RF-028, spec 14) | fornisce il client OAuth "Web" e i segreti del servizio (in file riservati) e tiene la cartella dello stato; con RF-031 (da realizzare) deciderà quali gruppi di scrittura accendere e su quali community; non agisce su Interacta per conto delle persone |
+| Client MCP o agente LLM | agisce per conto della persona che lo avvia, con l'identità del profilo | chiama gli strumenti del server MCP locale (ADR 0002, RF-027): letture curate e le scritture dei gruppi accesi all'avvio (task, commenti, post, workflow; RF-031), solo nelle community dell'allowlist, entro il tetto, o in prova senza inviarle; mai l'area admin né l'eliminazione dei post. Con ADR 0003 raggiunge anche il server di rete, direttamente (Claude Code) o con il ponte locale (Claude Desktop), e lì agisce con l'identità Google della persona che ha fatto il login (RF-028, RF-029, spec 14) |
+| Gestore del server MCP di rete | chi installa e avvia il server nella rete interna dell'ente (ADR 0003, RF-028, spec 14) | fornisce il client OAuth "Web" e i segreti del servizio (in file riservati) e tiene la cartella dello stato; decide quali gruppi di scrittura accendere, su quali community, con quale tetto per persona e se in prova (RF-031, spec 15), per tutte le persone che fanno il login; non agisce su Interacta per conto delle persone |
 | Tenant Interacta | sistema esterno | espone l'API `external_v2`; decide visibilità e permessi, che la libreria non aggira |
 
 ## 3. Requisiti funzionali
@@ -371,7 +372,8 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
   server realizzato dalla spec 11: ADR 0003 li supera con RF-028…RF-031. *(Precisato da
   ADR 0003, 2026-11-29.)* Il limite su utenti e gruppi resta: RF-030 è ritirato. *(Precisato
   da ADR 0005, 2026-12-01.)* Il server ha due trasporti: stdio, il predefinito, descritto qui, e
-  HTTP (RF-028), realizzato dalla spec 14. *(Precisato dalla spec 14, 2026-12-01.)*
+  HTTP (RF-028), realizzato dalla spec 14. *(Precisato dalla spec 14, 2026-12-01.)* Le
+  scritture si accendono a gruppi (RF-031). *(Precisato dalla spec 15, 2026-12-02.)*
   - RF-027a. Avvio: `pynteracta mcp serve [--profile] [--enable-task-writes]`, con le opzioni
     globali della CLI. Senza la libreria MCP, o con profilo inesistente o configurazione non
     valida, esce con codice `2` e il motivo sullo standard error. L'avvio non fa richieste di
@@ -388,30 +390,43 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     descrizioni degli strumenti che restituiscono testo di altri avvertono che è contenuto di
     terzi, da trattare come dato. *(Spec 11, 2026-11-28.)* La descrizione di
     `get_current_identity` è la stessa nei due trasporti. *(Precisato dalla spec 14,
-    2026-12-01.)*
+    2026-12-01.)* Le letture sempre attive sono 13, con `get_post_capabilities` (che cosa
+    l'identità può fare su un post e le transizioni permesse); `get_current_identity`
+    restituisce `write_groups`, `write_communities`, `dry_run`, `max_writes` e
+    `writes_remaining` al posto di `task_writes_enabled`. *(Precisato dalla spec 15,
+    2026-12-02.)*
   - RF-027c. Scritture dei task solo con `--enable-task-writes`, mai da variabile d'ambiente o
     profilo: `create_task` (titolo, scadenza con fuso e assegnatario obbligatori),
     `edit_task` come patch con rilettura e token di concorrenza del modello, `delete_task`
     dichiarato distruttivo. `409` → conflitto senza rilettura; timeout, rete o `5xx` sulla
     richiesta di scrittura → esito sconosciuto. *(Spec 11, 2026-11-28.)* Lo stesso per una
     risposta `2xx` che non si legge (non JSON, non un oggetto): la scrittura può essere
-    applicata. *(Precisato dalla spec 14, 2026-12-01.)*
+    applicata. *(Precisato dalla spec 14, 2026-12-01.)* `--enable-task-writes` è l'alias del
+    gruppo `tasks` (RF-031a); il divieto di accendere le scritture da variabile d'ambiente o
+    profilo vale per stdio; le descrizioni dei task dicono dove prendere gli id delle persone
+    (ADR 0005). *(Precisato dalla spec 15, 2026-12-02.)*
   - RF-027d. Errori come risultati leggibili dal modello: categoria, messaggio, cosa fare,
     stato HTTP e `request_id`; mai body, URL completi, tracce dello stack o segreti. Dopo un
     errore il server resta attivo. *(Spec 11, 2026-11-28.)* Categoria `rate_limited` per il
     limite di frequenza del server di rete; il suggerimento degli errori di autenticazione
     dipende dal trasporto: su stdio rieseguire `pynteracta auth login`, in rete rifare il login
-    dal client MCP. *(Precisato dalla spec 14, 2026-12-01.)*
+    dal client MCP. *(Precisato dalla spec 14, 2026-12-01.)* Categorie `write_not_allowed` e
+    `write_limit_reached`; i suggerimenti di `conflict` e `unknown_outcome` sono propri di ogni
+    strumento (RF-031e). *(Precisato dalla spec 15, 2026-12-02.)*
   - RF-027e. Funzione pubblica di libreria `pynteracta.mcp_server.serve()` che avvia il server
     su stdio con profilo e abilitazione delle scritture. *(Spec 11, 2026-11-28.)* Accetta anche
     il trasporto (`transport="http"`) e le impostazioni del server di rete, e senza argomenti
     nuovi si comporta come prima; `bridge()` e `bridge_logout()` sono le funzioni pubbliche del
-    ponte (RF-029). *(Precisato dalla spec 14, 2026-12-01.)*
+    ponte (RF-029). *(Precisato dalla spec 14, 2026-12-01.)* `serve()` e `build_server()`
+    accettano anche gruppi, allowlist, tetto e prova (`enable_writes`, `write_communities`,
+    `max_writes`, `dry_run_writes`), con la stessa validazione delle opzioni; senza si
+    comportano come prima. *(Precisato dalla spec 15, 2026-12-02.)*
 
 Server MCP di rete e ampliamento degli strumenti, decisi con
 [ADR 0003](adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md): RF-028 e RF-029
 realizzati dalla [spec 14](14-mcp-rete/spec.md) (2026-12-01), RF-030 ritirato da
-[ADR 0005](adr/0005-ricerca-di-utenti-e-gruppi-via-mcp-ritirata.md), RF-031 da realizzare;
+[ADR 0005](adr/0005-ricerca-di-utenti-e-gruppi-via-mcp-ritirata.md), RF-031 realizzato dalla
+[spec 15](15-mcp-scritture-gruppi/spec.md) (2026-12-02);
 ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
 
 - RF-028. Server MCP di rete: lo stesso server parla anche HTTP, accanto a stdio, con gli
@@ -423,7 +438,9 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
   proprio client Interacta e la propria cache del token, in memoria; il token di una persona
   non serve mai la richiesta di un'altra. Un profilo con service account è rifiutato
   all'avvio. Il server non apre mai il browser. *(ADR 0003, 2026-11-29; realizzato dalla
-  spec 14, 2026-12-01, in sola lettura: le scritture in rete arrivano con RF-031.)*
+  spec 14, 2026-12-01, in sola lettura: le scritture in rete arrivano con RF-031.)* Il server
+  di rete accetta i gruppi di scrittura accesi da chi lo gestisce (RF-031a). *(Precisato dalla
+  spec 15, 2026-12-02.)*
   - RF-028a. Avvio: `pynteracta mcp serve --transport http`, stdio predefinito; impostazioni
     con precedenza opzione > variabile `PYNTERACTA_MCP_*` > tabella `[mcp_server]` di
     `config.toml` > predefinito; segreti (client secret, chiave del server, chiave TLS) solo da
@@ -434,7 +451,11 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     (booleani, decimali dove serve un intero, `nan`, `inf`), chiavi sconosciute in
     `[mcp_server]`. Avvio senza rete e
     senza browser. All'arresto le connessioni ancora aperte, compresi gli stream dei client, si
-    chiudono entro 5 secondi. *(Spec 14, 2026-12-01.)*
+    chiudono entro 5 secondi. *(Spec 14, 2026-12-01.)* Il rifiuto di `--enable-task-writes`
+    cade; impostazioni nuove `enable_writes`, `write_communities`, `max_writes` e
+    `dry_run_writes`, con la stessa precedenza (elenchi con virgole nelle variabili e liste TOML
+    nel file); rifiuto all'avvio per valori non validi e per `comments`, `posts` o `workflow`
+    senza allowlist. *(Precisato dalla spec 15, 2026-12-02.)*
   - RF-028b. TLS terminato dal server con certificato (catena completa) e chiave, oppure da un
     reverse proxy davanti, che inoltra l'header `Host`: il server accetta solo richieste per
     l'host del proprio URL pubblico. *(Spec 14, 2026-12-01.)*
@@ -459,7 +480,10 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     minuto), con errore `rate_limited`; il server non ritenta. *(Spec 14, 2026-12-01.)*
   - RF-028f. Strumenti in rete: i 12 di lettura, identici a stdio; `get_current_identity` con
     l'origine `server_login` e senza nome di profilo; errori di autenticazione con l'invito a
-    rifare il login dal client. *(Spec 14, 2026-12-01.)*
+    rifare il login dal client. *(Spec 14, 2026-12-01.)* Gli strumenti in rete sono quelli di
+    stdio per la stessa combinazione di gruppi, con gli stessi risultati ed errori; le
+    istruzioni del server cambiano solo nella frase sull'identità. *(Precisato dalla spec 15,
+    2026-12-02.)*
   - RF-028g. `GET /health` senza autenticazione, risposta `{"status": "ok"}` e nient'altro,
     senza richieste a Google o Interacta. *(Spec 14, 2026-12-01.)*
 - RF-029. Ponte MCP locale: `pynteracta mcp bridge` è un processo stdio che inoltra al server
@@ -488,8 +512,7 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
   l'anagrafica.)* Il server MCP non cerca né elenca utenti, gruppi o membri dei gruppi; il
   modello prende l'id di una persona da quelle che gli strumenti di lettura già restituiscono
   (autore del post, commenti, storia, assegnatari e osservatori dei task) o lo chiede a chi
-  lo usa, come diranno le descrizioni delle scritture dei task (RF-031). Il numero non si
-  riusa.
+  lo usa, come dicono le descrizioni delle scritture (RF-031). Il numero non si riusa.
 - RF-031. Scritture via MCP a gruppi: ai task si aggiungono commenti, post (creazione e
   modifica dei post custom) e workflow (transizioni). Ogni gruppo è registrato solo se acceso
   in modo esplicito all'avvio: su stdio da chi avvia il server, in rete da chi lo gestisce; il
@@ -497,8 +520,40 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
   indipendenti dal client: allowlist di community, tetto per sessione, modalità di prova che
   restituisce la richiesta senza inviarla, validazione dei campi custom contro la definizione
   dei post. Valgono RF-025 e RNF-009. Mai via MCP senza un nuovo ADR: eliminazione dei post,
-  marcatura per cancellazione, scritture dell'area admin. *(ADR 0003, 2026-11-29; da
-  realizzare.)*
+  marcatura per cancellazione, scritture dell'area admin. *(ADR 0003, 2026-11-29; realizzato
+  dalla spec 15, 2026-12-02, su stdio e in rete.)*
+  - RF-031a. Accensione: gruppi `tasks`, `comments`, `posts`, `workflow` con `--enable-writes`
+    (elenco con virgole, opzione ripetibile), `--enable-task-writes` alias di `tasks`; su stdio
+    solo da riga di comando o argomenti di `serve()` e `build_server()`; in rete con opzione >
+    `PYNTERACTA_MCP_*` > `[mcp_server]`, validi per tutte le persone; `comments`, `posts` e
+    `workflow` richiedono l'allowlist. Valori non validi → codice `2` con il nome
+    dell'opzione. Solo i gruppi accesi sono registrati. *(Spec 15, 2026-12-02.)*
+  - RF-031b. Difese sul server: allowlist di community per id (`--write-communities`), che se
+    data vale anche per i task, controllata rileggendo il post prima di ogni scrittura; tetto
+    (`--max-writes`, predefinito 20) sulle scritture partite dei gruppi diversi da `tasks`,
+    anche se finiscono in conflitto o in esito sconosciuto, per processo su stdio e per persona
+    in rete, azzerato dopo `session_idle_timeout` senza chiamate della persona e non dalla
+    chiusura della sua sessione; modalità di prova (`--dry-run-writes`) su tutti i gruppi, con
+    riletture vere, che restituisce metodo, percorso e corpo senza inviarli; validazione dei
+    campi custom e di screen contro la definizione o lo screen prima dell'invio (campo
+    sconosciuto, tipo, voce, obbligatori salvo le bozze), senza ripetere il valore; nessuna
+    difesa dipende dalla conferma del client. *(Spec 15, 2026-12-02.)*
+  - RF-031c. Strumenti: `get_post_capabilities` sempre attivo; `add_comment`; `create_post`
+    (titolo, descrizione, campi custom, bozza; visibilità, annuncio e stato iniziale quelli
+    predefiniti di Interacta), `edit_post` come patch con rilettura e token del modello, che non
+    pubblica mai una bozza, `get_post_for_edit`, `find_post_by_client_uid`;
+    `execute_workflow_operation` sulle sole transizioni permesse, `edit_workflow_screen` come
+    patch, `get_workflow_screen`. `client_uid` generato dal server per post e commenti. Una
+    forma d'ingresso unica dei campi, quella restituita dalle letture per la modifica. *(Spec
+    15, 2026-12-02.)*
+  - RF-031d. Testo in Markdown per descrizioni dei post, commenti e campi `DELTA_AREA`,
+    convertito nel delta di Interacta per il sottoinsieme della spec 15 (paragrafi, a capo,
+    grassetto, corsivo, link, elenchi su due livelli, titoli di primo e secondo livello,
+    citazione, codice in linea), il resto come testo letterale; conversione inversa in lettura
+    con `formatting_lost` quando si perde formattazione. *(Spec 15, 2026-12-02.)*
+  - RF-031e. Errori delle scritture a gruppi: `write_not_allowed`, `write_limit_reached`, mai
+    esito sconosciuto; suggerimenti di `conflict` e `unknown_outcome` propri di ogni
+    strumento, con il `client_uid` dove c'è. *(Spec 15, 2026-12-02.)*
 
 ## 4. Requisiti non funzionali
 
@@ -646,6 +701,15 @@ il ritiro della ricerca di utenti e gruppi (ADR 0005).
   persona, che richiede un parere sul trattamento dei dati; la guida del server lo dichiara. Le
   persone che arrivano al fornitore del modello sono solo quelle che compaiono nei contenuti
   letti: il server non cerca né elenca l'anagrafica (RF-030 ritirato, ADR 0005).
+- **Dati scritti sul tenant per conto del modello** (RF-031, spec 15): con le scritture a
+  gruppi accese, il server scrive sul tenant testo generato dal modello (commenti, titoli e
+  descrizioni dei post, valori dei campi custom e di screen, task) con l'identità della persona
+  (o del service account, su stdio), e Interacta lo notifica alle "Persone da notificare" del
+  post, alle persone scritte nei campi che notificano e, con le note di screen che diventano
+  commenti, a chi vede il post. Il server non conserva quei contenuti e non li logga; con
+  l'audit log e `audit_log_bodies`, solo su stdio, i body delle risposte li contengono, come
+  sopra. Accendere le scritture è una scelta di chi avvia il server, o in rete di chi lo
+  gestisce; la guida dichiara notifiche e avvertenze.
 - **Dati scritti sul tenant** (dalle spec di scrittura, ADR 0001): anagrafiche di utenti
   (compresi i dati di credenziale), appartenenze ai gruppi, contenuti di post, commenti, task e
   allegati forniti dal chiamante. La libreria li inoltra al tenant così come li riceve; non li
@@ -691,6 +755,8 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
 - Server MCP raggiungibile da internet (per claude.ai e mobile): il server di rete sta nella
   rete interna dell'ente (ADR 0003).
 - Server MCP di rete con un service account: in rete l'identità è solo personale (ADR 0003).
+- Gruppi di scrittura accesi per un insieme di persone nel server di rete: i gruppi valgono
+  per tutte le persone che fanno il login; la restrizione è rimandata (spec 15).
 - Via MCP, senza un nuovo ADR: eliminazione dei post, marcatura per cancellazione, scritture
   dell'area admin, elenchi completi di utenti e gruppi, ricerca di utenti e gruppi e membri
   dei gruppi (ADR 0005: si riapre solo se Interacta espone una ricerca di persone che
@@ -777,3 +843,8 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   decisione 6 di ADR 0003; prove in `bozze/verifiche-adr-0005.md`): RF-030 ritirato; RF-027
   precisato; §1, §6 e §7 aggiornati (via MCP la ricerca di utenti e gruppi e i membri dei
   gruppi richiedono un nuovo ADR).
+- 2026-12-02: [spec 15](15-mcp-scritture-gruppi/spec.md) (scritture via MCP a gruppi, su stdio
+  e in rete): RF-031 realizzato; nuovi RF-031a…RF-031e; RF-027, RF-027b, RF-027c, RF-027d,
+  RF-027e, RF-028, RF-028a e RF-028f precisati; §1 e §2 dicono le scritture a gruppi
+  realizzate; §6 con i dati scritti sul tenant per conto del modello; §7 con la restrizione dei
+  gruppi a un insieme di persone, rimandata.

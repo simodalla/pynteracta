@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -33,8 +35,10 @@ from mcp_http_helpers import (
     login,
     network_server,
 )
+from mcp_write_helpers import ALLOWED, WriteInteracta, write_calls
 
 from pynteracta import google_oauth, mcp_server
+from pynteracta.mcp_server.server import server_instructions
 
 
 def _described(tools: list[Any]) -> list[dict[str, Any]]:
@@ -56,6 +60,7 @@ def _described(tools: list[Any]) -> list[dict[str, Any]]:
 
 class TestToolList:
     # criterio: 14-C02
+    # criterio: 15-C01
     @pytest.mark.asyncio
     async def test_network_list_matches_stdio_without_writes(
         self, tmp_path: Path, snapshot: object
@@ -70,7 +75,7 @@ class TestToolList:
         )
         async with Client(stdio_server) as client:
             stdio = _described(await client.list_tools())
-        assert len(network) == 12  # noqa: PLR2004
+        assert len(network) == 13  # noqa: PLR2004
         assert network == stdio
         assert network == snapshot
 
@@ -112,12 +117,16 @@ class TestIdentity:
             "identity_type": "google_oauth2",
             "origin": "server_login",
             "tenant": TENANT,
-            "task_writes_enabled": False,
+            "write_groups": [],
+            "write_communities": [],
+            "dry_run": False,
+            "max_writes": 20,
+            "writes_remaining": None,
             "warnings": [],
         }
 
 
-_READ_CALLS = [(name, args) for name, args in ALL_TOOL_CALLS[1:12]]
+_READ_CALLS = [(name, args) for name, args in ALL_TOOL_CALLS[1:13]]
 
 
 class TestParity:
@@ -126,7 +135,7 @@ class TestParity:
     async def test_read_tools_return_the_same_results(
         self, tmp_path: Path, memory_keychain: MemoryKeychain, tz_rome: None
     ) -> None:
-        assert len(_READ_CALLS) == 11  # noqa: PLR2004
+        assert len(_READ_CALLS) == 12  # noqa: PLR2004
         with respx.mock:
             mock_google_exchange()
             mock_all_tools()
@@ -173,3 +182,95 @@ class TestParity:
         for (name, _args), left, right in zip(calls, stdio, network, strict=True):
             assert left.is_error is True, name
             assert _outcome(left) == _outcome(right), name
+
+
+# --- scritture a gruppi (spec 15) --------------------------------------------------------------
+
+_COMBINATIONS = {
+    "nessuno": (),
+    "tasks": ("tasks",),
+    "comments": ("comments",),
+    "posts": ("posts",),
+    "workflow": ("workflow",),
+    "tutti": ("tasks", "comments", "posts", "workflow"),
+}
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def _writes(groups: tuple[str, ...]) -> dict[str, Any]:
+    if not groups:
+        return {}
+    return {"enable_writes": list(groups), "write_communities": [str(ALLOWED)]}
+
+
+async def _network_tools(tmp_path: Path, groups: tuple[str, ...]) -> list[dict[str, Any]]:
+    net = network_server(tmp_path / "rete", **_writes(groups))
+    async with http_client(net.app, PUBLIC_URL) as http:
+        trace = await login(http, PERSON_A, resource=RESOURCE)
+        async with net.bearer_client(trace.tokens["access_token"]) as client:
+            return _described(await client.list_tools())
+
+
+def _normalized(result: Any) -> Any:
+    """L'esito senza i ``client_uid`` casuali, diversi a ogni scrittura."""
+    return json.loads(_UUID.sub("<uuid>", json.dumps(_outcome(result), sort_keys=True)))
+
+
+class TestWriteParity:
+    # criterio: 15-C10
+    # criterio: 15-C01
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("combination", list(_COMBINATIONS))
+    async def test_lists_match_stdio(self, tmp_path: Path, combination: str) -> None:
+        groups = _COMBINATIONS[combination]
+        network = await _network_tools(tmp_path, groups)
+        stdio_server = mcp_server.build_server(
+            "sa", config_file=write_config(tmp_path), **_writes(groups)
+        )
+        async with Client(stdio_server) as client:
+            stdio = _described(await client.list_tools())
+        assert network == stdio
+
+    # criterio: 15-C12
+    def test_instructions_differ_only_in_the_identity(self, tmp_path: Path) -> None:
+        writes = {**_writes(("comments",)), "dry_run_writes": True}
+        net = network_server(tmp_path / "rete", **writes)
+        stdio = mcp_server.build_server("sa", config_file=write_config(tmp_path), **writes)
+        assert net.mcp.instructions == server_instructions(net.settings.policy, "http")
+        assert stdio.instructions == server_instructions(net.settings.policy, "stdio")
+        assert "comments" in str(net.mcp.instructions)
+
+    # criterio: 15-C10
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "failure",
+        [None, httpx.Response(409, json={}), httpx.ReadTimeout("timed out")],
+        ids=["riuscita", "409", "timeout"],
+    )
+    async def test_write_tools_same_results(
+        self, tmp_path: Path, memory_keychain: MemoryKeychain, tz_rome: None, failure: Any
+    ) -> None:
+        groups = _COMBINATIONS["tutti"]
+        calls = list(write_calls().items())
+        with respx.mock:
+            mock_google_exchange()
+            save_session(memory_keychain, GOOGLE_PROFILE)
+            respx.post(google_oauth.TOKEN_URL).mock(return_value=token_response(refresh_token=None))
+            respx.route().mock(side_effect=WriteInteracta(failure=failure))
+            (tmp_path / "stdio").mkdir()
+            server = mcp_server.build_server(
+                GOOGLE_PROFILE, config_file=write_config(tmp_path / "stdio"), **_writes(groups)
+            )
+            async with Client(server) as client:
+                stdio = [await call(client, name, arguments) for name, arguments in calls]
+        with respx.mock:
+            FakeInteracta().install()
+            respx.route().mock(side_effect=WriteInteracta(failure=failure))
+            net = network_server(tmp_path / "rete", **_writes(groups))
+            async with http_client(net.app, PUBLIC_URL) as http:
+                token = (await login(http, PERSON_A, resource=RESOURCE)).tokens["access_token"]
+                async with net.bearer_client(token) as client:
+                    network = [await call(client, name, arguments) for name, arguments in calls]
+        for (name, _args), left, right in zip(calls, stdio, network, strict=True):
+            assert left.is_error is (failure is not None), (name, text_of(left))
+            assert _normalized(left) == _normalized(right), name

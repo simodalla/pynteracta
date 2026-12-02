@@ -27,7 +27,7 @@ _PROTOCOL_REVISION = "2025-11-25"
 _TIMEOUT = 30.0
 _TOKEN_PATH = "/portal/api/external/v2/core/auth/create-access-token-by-service-account"
 _IDENTITY_PATH = "/portal/api/external/v2/core/auth/current-user-data"
-_READ_TOOLS = 12
+_READ_TOOLS = 13
 
 
 class _FakeInteracta(BaseHTTPRequestHandler):

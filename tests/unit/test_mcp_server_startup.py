@@ -23,7 +23,7 @@ from pynteracta import keychain, mcp_server
 from pynteracta.exceptions import ConfigurationError
 from pynteracta.mcp_server.server import (
     SERVICE_ACCOUNT_WARNING,
-    SERVICE_ACCOUNT_WRITES_WARNING,
+    service_account_writes_warning,
 )
 from pynteracta.mcp_server.tools_read import THIRD_PARTY_NOTICE
 
@@ -143,7 +143,25 @@ class TestServe:
         captured = capsys.readouterr()
         assert captured.out == ""
         assert SERVICE_ACCOUNT_WARNING in captured.err
-        assert (SERVICE_ACCOUNT_WRITES_WARNING in captured.err) is writes
+        assert (service_account_writes_warning(("tasks",)) in captured.err) is writes
+
+    # criterio: 15-C41
+    def test_service_account_warning_names_the_groups_on_stderr(
+        self,
+        tmp_path: Path,
+        fake_run: list[dict[str, Any]],
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        mcp_server.serve(
+            SA_PROFILE,
+            enable_writes=["comments,tasks"],
+            write_communities=["12"],
+            config_file=write_config(tmp_path),
+        )
+
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert service_account_writes_warning(("tasks", "comments")) in captured.err
 
     # criterio: 11-C11
     def test_personal_identity_has_no_warning(
@@ -159,7 +177,7 @@ class TestServe:
         captured = capsys.readouterr()
         assert captured.out == ""
         assert SERVICE_ACCOUNT_WARNING not in captured.err
-        assert SERVICE_ACCOUNT_WRITES_WARNING not in captured.err
+        assert service_account_writes_warning(("tasks",)) not in captured.err
 
     def test_profile_log_level_and_audit_apply(
         self, tmp_path: Path, fake_run: list[dict[str, Any]]
@@ -241,6 +259,7 @@ READ_TOOLS = [
     "get_community",
     "get_current_identity",
     "get_post",
+    "get_post_capabilities",
     "get_post_definition",
     "get_task",
     "list_catalog_entries",
@@ -285,23 +304,38 @@ async def _listed_tools(tmp_path: Path, *, writes: bool) -> list[dict[str, Any]]
 _SPEC_11_TOOLS = Path(__file__).resolve().parent.parent / "fixtures" / "mcp_tools_spec11.json"
 
 
+# Strumenti nuovi della spec 15, fuori dal confronto con l'elenco della spec 11, e strumenti
+# di cui la spec 15 cambia la descrizione (fonti delle persone, ADR 0005).
+_SPEC_15_TOOLS = {"get_post_capabilities"}
+_SPEC_15_DESCRIPTIONS = {"create_task", "edit_task"}
+
+
 class TestToolListSinceSpec11:
     # criterio: 14-C01
     @pytest.mark.asyncio
     async def test_only_identity_description_changed(self, tmp_path: Path) -> None:
         frozen = json.loads(_SPEC_11_TOOLS.read_text(encoding="utf-8"))
-        current = json.loads(json.dumps(await _listed_tools(tmp_path, writes=True)))
+        current = [
+            tool
+            for tool in json.loads(json.dumps(await _listed_tools(tmp_path, writes=True)))
+            if tool["name"] not in _SPEC_15_TOOLS
+        ]
         old_identity = next(t for t in frozen if t["name"] == "get_current_identity")
         new_identity = next(t for t in current if t["name"] == "get_current_identity")
         assert new_identity["description"] != old_identity["description"]
         assert "profile name" in new_identity["description"]
         assert "sign-in on the server" in new_identity["description"]
         new_identity["description"] = old_identity["description"]
+        old_descriptions = {t["name"]: t["description"] for t in frozen}
+        for tool in current:
+            if tool["name"] in _SPEC_15_DESCRIPTIONS:
+                tool["description"] = old_descriptions[tool["name"]]
         assert current == frozen
 
 
 class TestToolList:
     # criterio: 11-C05
+    # criterio: 15-C01
     @pytest.mark.asyncio
     async def test_read_tools_without_the_flag(self, tmp_path: Path, snapshot: object) -> None:
         tools = await _listed_tools(tmp_path, writes=False)
@@ -342,7 +376,7 @@ class TestToolList:
     async def test_write_tools_say_where_ids_come_from(self, tmp_path: Path) -> None:
         tools = {tool["name"]: tool for tool in await _listed_tools(tmp_path, writes=True)}
         for name in ("create_task", "edit_task"):
-            assert "cannot list users or groups" in tools[name]["description"], name
+            assert "cannot search or list users or groups" in tools[name]["description"], name
 
     # criterio: 11-C08
     @pytest.mark.asyncio

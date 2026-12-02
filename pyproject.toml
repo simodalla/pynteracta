@@ -47,6 +47,7 @@ mcp = [
     "fastmcp>=4.2.4,<4.3",
     "filelock>=3.12",
     "keyring>=25",
+    "mistune>=3.1,<4",
 ]
 
 [project.urls]
@@ -74,6 +75,7 @@ dev = [
     "keyring>=25",
     "fastmcp>=4.2.4,<4.3",
     "pytest-asyncio>=1.5.0",
+    "mistune>=3.1,<4",
 ]
 
 [tool.hatch.version]

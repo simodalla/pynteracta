@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Strumenti di scrittura dei task, registrati solo con ``enable_task_writes`` (RF-027c).
+"""Strumenti di scrittura dei task, registrati solo con il gruppo ``tasks`` (RF-027c, RF-031).
 
 Ogni strumento valida gli argomenti prima di qualunque richiesta, poi invia la scrittura una
 sola volta: un conflitto (``409``) torna come tale, senza rilettura; un timeout, un errore di
-rete o un ``5xx`` sulla richiesta di scrittura tornano come esito sconosciuto (RNF-009).
+rete o un ``5xx`` sulla richiesta di scrittura tornano come esito sconosciuto (RNF-009). Con
+l'allowlist di community il server rilegge il post del task prima di scrivere; in prova
+restituisce la richiesta senza inviarla (spec 15).
 """
 
 from __future__ import annotations
@@ -19,9 +21,11 @@ from pynteracta.api._utils import build_write_body, zoned_datetime_input
 from pynteracta.mcp_server import results
 from pynteracta.mcp_server.errors import ArgumentError, WritePhase
 from pynteracta.mcp_server.inputs import parse_zoned
+from pynteracta.mcp_server.writes import WriteGroup
 from pynteracta.models.generated.external_v2 import EditTaskRequestDTO
 
 if TYPE_CHECKING:
+    from pynteracta.client import InteractaClient
     from pynteracta.mcp_server.server import ServerContext
 
 # ``destructiveHint`` va dichiarato anche quando è falso: per il protocollo, se manca vale vero.
@@ -34,9 +38,11 @@ _CREATE_PATH = "communication/tasks/manage/create-task/{post_id}"
 _EDIT_PATH = "communication/tasks/manage/edit-task/{task_id}/{occ_token}"
 _DELETE_PATH = "communication/tasks/manage/delete-task/{task_id}"
 
-_PEOPLE = (
+# Fonti degli id di persone e gruppi: solo ciò che il modello ha letto (ADR 0005).
+PEOPLE = (
     "Take user and group ids from what you have read (post author, comment authors, history "
-    "users, the current identity) or ask the person: this server cannot list users or groups."
+    "users, assignees and watchers of tasks read with `get_task`, the current identity) or "
+    "ask the person: this server cannot search or list users or groups."
 )
 _OUTCOME = (
     "If the result is `unknown_outcome`, do not call again before checking the state of the task."
@@ -44,14 +50,14 @@ _OUTCOME = (
 _CREATE_TASK = (
     "Create a task on a post. Title, due date and one assignee (a user or a group) are "
     "required; description, priority and watchers are optional. Only the fields you pass are "
-    f"sent. Returns the task id, its `occ_token`, title and the web link of the post. {_PEOPLE} "
+    f"sent. Returns the task id, its `occ_token`, title and the web link of the post. {PEOPLE} "
     f"Ask the person to confirm before creating. {_OUTCOME}"
 )
 _EDIT_TASK = (
     "Edit a task. Pass the `occ_token` read with `get_task` and only the fields to change: "
     "the others are kept as they are. If the task changed after you read it the result is a "
     "`conflict`: read it again with `get_task` and decide again. Returns the task id, the "
-    f"next `occ_token`, title and the web link of the post. {_PEOPLE} Ask the person to "
+    f"next `occ_token`, title and the web link of the post. {PEOPLE} Ask the person to "
     f"confirm before editing. {_OUTCOME}"
 )
 _DELETE_TASK = (
@@ -86,6 +92,17 @@ def _expiration(value: str | None) -> dict[str, str] | None:
     return zoned_datetime_input(parse_zoned(value, "expiration"))
 
 
+def check_post_community(ctx: ServerContext, client: InteractaClient, post_id: int | None) -> None:
+    """Con l'allowlist data, rilegge il post e rifiuta una community che non vi è.
+
+    Senza post (``None``) la community non si conosce: con l'allowlist la scrittura si rifiuta.
+    """
+    if not ctx.policy.communities:
+        return
+    community_id = client.posts.get(post_id).community_id if post_id is not None else None
+    ctx.check_community(community_id if community_id is not None else 0)
+
+
 def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
     """Registra gli strumenti di scrittura dei task sul server."""
 
@@ -107,20 +124,31 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             if (assignee_user_id is None) == (assignee_group_id is None):
                 msg = "assignee: pass exactly one of assignee_user_id and assignee_group_id"
                 raise ArgumentError(msg)
-            checked_title = _title(title)
-            due = parse_zoned(expiration, "expiration")
-            write.begin("POST", _CREATE_PATH.format(post_id=post_id))
-            created = client.tasks.create(
-                post_id,
-                title=checked_title,
-                description_plain_text=description,
-                expiration=due,
-                priority=priority,
-                assignee_user_id=assignee_user_id,
-                assignee_group_id=assignee_group_id,
-                watcher_user_ids=watcher_user_ids or None,
+            fields: dict[str, Any] = {
+                "title": _title(title),
+                "description_plain_text": description,
+                "expiration": parse_zoned(expiration, "expiration"),
+                "priority": priority,
+                "assignee_user_id": assignee_user_id,
+                "assignee_group_id": assignee_group_id,
+                "watcher_user_ids": watcher_user_ids or None,
+            }
+            check_post_community(ctx, client, post_id)
+            # Lo stesso corpo che ``tasks.create`` costruisce, per la prova.
+            body = build_write_body(
+                **{**fields, "expiration": zoned_datetime_input(fields["expiration"])}
             )
-            return results.task_write(created, client.web_urls, post_id=post_id)
+            return ctx.send_write(
+                write,
+                WriteGroup.TASKS,
+                "POST",
+                _CREATE_PATH.format(post_id=post_id),
+                body,
+                send=lambda: client.tasks.create(post_id, **fields),
+                result=lambda created: results.task_write(
+                    created, client.web_urls, post_id=post_id
+                ),
+            )
 
     @mcp.tool(description=_EDIT_TASK, annotations=WRITE)
     def edit_task(  # noqa: PLR0913, PLR0917
@@ -160,7 +188,9 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
                 msg = "pass at least one field to change"
                 raise ArgumentError(msg)
             # Il server sostituisce il task intero: ciò che non cambia si rimanda come riletto.
-            base = task_edit_base(client.tasks.get(task_id))
+            read = client.tasks.get(task_id)
+            check_post_community(ctx, client, read.post_id)
+            base = task_edit_base(read)
             if "assigneeUserId" in changes or "assigneeGroupId" in changes:
                 # Un task ha un solo assegnatario: quello nuovo sostituisce quello riletto.
                 base.pop("assigneeUserId", None)
@@ -169,17 +199,31 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             request = _edit_request(body)
             # La modifica usa il token del modello, non quello della rilettura: se il task è
             # cambiato dopo la lettura del modello, il server risponde 409.
-            write.begin("PUT", _EDIT_PATH.format(task_id=task_id, occ_token=occ_token))
-            edited = client.tasks.edit_raw(task_id, occ_token, request)
-            return results.task_write(edited, client.web_urls)
+            return ctx.send_write(
+                write,
+                WriteGroup.TASKS,
+                "PUT",
+                _EDIT_PATH.format(task_id=task_id, occ_token=occ_token),
+                request.model_dump(mode="json", exclude_none=True),
+                send=lambda: client.tasks.edit_raw(task_id, occ_token, request),
+                result=lambda edited: results.task_write(edited, client.web_urls),
+            )
 
     @mcp.tool(description=_DELETE_TASK, annotations=DESTRUCTIVE)
     def delete_task(task_id: TaskId) -> dict[str, Any]:
         write = WritePhase()
         with ctx.session(write) as client:
-            write.begin("DELETE", _DELETE_PATH.format(task_id=task_id))
-            post_id = client.tasks.delete(task_id)
-            return {"deleted_task_id": task_id, "post_id": post_id}
+            if ctx.policy.communities:
+                check_post_community(ctx, client, client.tasks.get(task_id).post_id)
+            return ctx.send_write(
+                write,
+                WriteGroup.TASKS,
+                "DELETE",
+                _DELETE_PATH.format(task_id=task_id),
+                None,
+                send=lambda: client.tasks.delete(task_id),
+                result=lambda post_id: {"deleted_task_id": task_id, "post_id": post_id},
+            )
 
 
 def _edit_request(body: dict[str, Any]) -> EditTaskRequestDTO:

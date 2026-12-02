@@ -25,7 +25,7 @@ from test_mcp_server_stdio import _send_initialize, _Server
 from pynteracta.mcp_server import http_server
 
 _LAUNCHER = Path(__file__).with_name("bridge_launcher.py")
-_READ_TOOLS = 12
+_READ_TOOLS = 13
 
 
 def _free_port() -> int:

@@ -38,9 +38,11 @@ that grows one resource group at a time; the current version and its contents ar
   the write commands, `attachments upload` and `posts edit-attachments`.
 - **Local MCP server** — `pynteracta mcp serve` (with the `pynteracta[mcp]` extra) lets an MCP
   client such as Claude Desktop or Claude Code search and read posts, communities and catalogs
-  with your own permissions and, only with `--enable-task-writes`, create, edit and delete
-  tasks. It runs on your machine over stdio; see the [guide](guides/mcp-server.md).
-- **Network MCP server** — the same read tools over HTTP in your organisation's network
+  with your own permissions and, with the write groups you switch on, write tasks, comments,
+  posts and workflow transitions, only in the communities you allow, with a write limit and a
+  dry-run mode. It runs on your machine over stdio; see the [guide](guides/mcp-server.md).
+- **Network MCP server** — the same tools over HTTP in your organisation's network, with the
+  write groups its operator enables
   (`pynteracta mcp serve --transport http`): each person signs in with their own Google account
   through the server, which acts with their permissions; Claude Code connects directly, Claude
   Desktop through the local `pynteracta mcp bridge`. See the
@@ -58,8 +60,8 @@ that grows one resource group at a time; the current version and its contents ar
 
 ## What's out of scope for now
 
-- An MCP server reachable from the internet, writes through the network MCP server, MCP writes
-  other than tasks, and the admin area through MCP.
+- An MCP server reachable from the internet; deleting posts, marking them for deletion and the
+  admin area through MCP.
 - Async client, alternate auth methods (Microsoft OAuth2, username/password), automatic
   retry/backoff — tracked under *Deferred / future* in the roadmap, no target version.
 - Strict-semver 1.0.

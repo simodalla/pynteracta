@@ -231,7 +231,7 @@ class TestForwarding:
             assert len(browser.opened) == 1
             assert browser.opened[0].startswith(f"{PUBLIC_URL}/authorize?")
             assert "mcp-oauth-token" in _collections(kc, RESOURCE)
-            assert len(tools) == 12  # noqa: PLR2004
+            assert len(tools) == 13  # noqa: PLR2004
             assert result.structured_content["user"]["id"] == USER_IDS["A"]
             _tools, again = await _use_bridge(kc, RESOURCE, net.app)
             assert len(browser.opened) == 1
