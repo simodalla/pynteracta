@@ -209,7 +209,7 @@ Regole comuni a ogni task con codice:
   4. Controlli bloccanti. Commit: `feat(mcp): identità, istruzioni e capacità del post
      (15-T10)`.
 
-### [ ] T11 – Validazione dei campi e cache dei cataloghi
+### [x] T11 – Validazione dei campi e cache dei cataloghi
 
 - Criteri: 15-C18 (validazione), 15-C38 (conversione dei campi delta), 15-C45 (conversioni di
   `DATETIME`, `LINK`, `DATE` e forma d'ingresso), 15-C46 (obbligatori facoltativi), 15-C48
