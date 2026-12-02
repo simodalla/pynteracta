@@ -260,13 +260,13 @@ class TestMcpServeNetwork:
         assert "http" not in call
 
     # criterio: 14-C05
-    # criterio: 14-C06
+    # criterio: 15-C05
     # criterio: 14-C09
     @pytest.mark.parametrize(
         ("extra", "message"),
         [
             (["--profile", SA_PROFILE], "personal identity"),
-            (["--profile", GOOGLE_PROFILE, "--enable-task-writes"], "read-only"),
+            (["--profile", GOOGLE_PROFILE, "--enable-writes", "comments"], "--write-communities"),
             (["--profile", GOOGLE_PROFILE], "public_url"),
         ],
         ids=["service_account", "writes", "missing_setting"],

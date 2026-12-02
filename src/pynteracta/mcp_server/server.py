@@ -417,6 +417,12 @@ def create_server(
 
 def _register(mcp: FastMCP[Any], context: ServerContext) -> None:
     """Registra strumenti e middleware sul server."""
+    register_tools(mcp, context)
+    mcp.add_middleware(ErrorTranslationMiddleware())
+
+
+def register_tools(mcp: FastMCP[Any], context: ServerContext) -> None:
+    """Registra le letture e gli strumenti dei gruppi accesi; uguale nei due trasporti."""
     from pynteracta.mcp_server.tools_posts import (  # noqa: PLC0415
         register_comment_tools,
         register_post_tools,
@@ -436,4 +442,3 @@ def _register(mcp: FastMCP[Any], context: ServerContext) -> None:
     # diretta risponde che lo strumento non esiste (RF-027c, RF-031).
     for group in context.policy.ordered_groups:
         registrars[group](mcp, context)
-    mcp.add_middleware(ErrorTranslationMiddleware())

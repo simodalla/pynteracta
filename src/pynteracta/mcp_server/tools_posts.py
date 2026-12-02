@@ -254,10 +254,14 @@ def register_comment_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
     ) -> dict[str, Any]:
         client_uid = str(uuid.uuid4())
         write = WritePhase(
+            conflict_hint=(
+                "Interacta reported a conflict: read the post again with get_post and decide "
+                "again. Nothing was retried"
+            ),
             outcome_hint=(
                 "The comment may or may not have been added. Do not repeat it: first look for "
                 f"it with list_post_comments (client_uid {client_uid})"
-            )
+            ),
         )
         with ctx.session(write) as client:
             comment = markdown_to_delta(_text(text, "text"))
@@ -299,10 +303,14 @@ def register_post_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
     ) -> dict[str, Any]:
         client_uid = str(uuid.uuid4())
         write = WritePhase(
+            conflict_hint=(
+                "Interacta reported a conflict. Nothing was retried: look for the post with "
+                f"find_post_by_client_uid (client_uid {client_uid}) before creating it again"
+            ),
             outcome_hint=(
                 "The post may or may not have been created. Do not repeat it: first look for "
                 f"it with find_post_by_client_uid (client_uid {client_uid})"
-            )
+            ),
         )
         with ctx.session(write) as client:
             checked_title = _text(title, "title")

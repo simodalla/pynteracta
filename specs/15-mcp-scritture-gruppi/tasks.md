@@ -389,7 +389,7 @@ Regole comuni a ogni task con codice:
   3. Controlli bloccanti. Commit: `feat(mcp): impostazioni di rete delle scritture a gruppi
      (15-T18)`.
 
-### [ ] T19 – Scritture in rete: avvio, tetto per persona, parità con stdio
+### [x] T19 – Scritture in rete: avvio, tetto per persona, parità con stdio
 
 - Criteri: 15-C09, 15-C10, 15-C16 (rete), 15-C01 (rete), 15-C12 (rete), 15-C39 (rete)
 - Dipende da: T17, T18

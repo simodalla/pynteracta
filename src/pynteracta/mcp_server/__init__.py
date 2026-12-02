@@ -167,15 +167,16 @@ def serve(  # noqa: PLR0913
     zittisce i logger di fastmcp. L'avvio non fa richieste di rete e non apre il browser: la
     prima richiesta parte alla prima chiamata di uno strumento.
 
-    In rete il server agisce con l'identità di chi fa il login tramite il server, in sola
-    lettura; dal profilo prende solo indirizzo, percorso, versione dell'API e timeout del
-    tenant. Tutti i controlli d'avvio avvengono prima di aprire la porta.
+    In rete il server agisce con l'identità di chi fa il login tramite il server; dal profilo
+    prende solo indirizzo, percorso, versione dell'API e timeout del tenant. Le scritture si
+    accendono come su stdio, e in rete anche con ``PYNTERACTA_MCP_*`` e ``[mcp_server]``; il
+    tetto è per persona. Tutti i controlli d'avvio avvengono prima di aprire la porta.
 
     Args:
         profile_name: Profilo di ``config.toml``; ``None`` usa, in rete, ``profile`` delle
             impostazioni di rete e poi il profilo corrente.
         enable_task_writes: Registra anche ``create_task``, ``edit_task`` e ``delete_task``
-            (solo su stdio); equivale a ``tasks`` in ``enable_writes``.
+            equivale a ``tasks`` in ``enable_writes``.
         log_level: Livello dei log su standard error; ``None`` usa quello del profilo.
         config_file: Percorso di ``config.toml``; ``None`` usa quello predefinito.
         overrides: Campi del profilo da sovrascrivere (li usa la CLI per le opzioni globali).
@@ -188,7 +189,7 @@ def serve(  # noqa: PLR0913
         write_communities: Id delle community in cui le scritture sono permesse; obbligatori
             con ``comments``, ``posts`` e ``workflow``.
         max_writes: Tetto delle scritture di ``comments``, ``posts`` e ``workflow`` per
-            sessione; ``None`` vale 20.
+            processo su stdio, per persona in rete; ``None`` vale 20.
         dry_run_writes: Le scritture restituiscono il corpo che invierebbero, senza inviarlo.
 
     Raises:
@@ -200,17 +201,22 @@ def serve(  # noqa: PLR0913
     module = _server_module()
     module.quiet_third_party_loggers()
     if transport == "http":
-        if enable_writes or write_communities or max_writes is not None or dry_run_writes:
-            msg = "The network MCP server does not accept write groups yet."
-            raise ConfigurationError(msg)
+        # Gli argomenti delle scritture sono opzioni come le altre: precedenza su variabili e
+        # [mcp_server] (RF-031); ``None`` vale "non data".
+        groups = [*(enable_writes or ()), *(["tasks"] if enable_task_writes else [])]
+        writes = {
+            "enable_writes": groups or None,
+            "write_communities": list(write_communities) if write_communities else None,
+            "max_writes": max_writes,
+            "dry_run_writes": True if dry_run_writes else None,
+        }
         _serve_http(
             module,
             profile_name,
-            enable_task_writes=enable_task_writes,
             log_level=log_level,
             config_file=config_file,
             overrides=overrides,
-            http=http or {},
+            http={**(http or {}), **{k: v for k, v in writes.items() if v is not None}},
         )
         return
     if http:
@@ -237,7 +243,6 @@ def _serve_http(  # noqa: PLR0913
     module: ModuleType,
     profile_name: str | None,
     *,
-    enable_task_writes: bool,
     log_level: str | None,
     config_file: Path | None,
     overrides: dict[str, Any] | None,
@@ -246,12 +251,6 @@ def _serve_http(  # noqa: PLR0913
     """Il ramo di rete di :func:`serve`: controlli, logging, costruzione, ascolto."""
     from pynteracta.mcp_server import http_settings  # noqa: PLC0415
 
-    if enable_task_writes:
-        msg = (
-            "The network MCP server is read-only: --enable-task-writes is not accepted with "
-            "--transport http."
-        )
-        raise ConfigurationError(msg)
     table = module.load_server_config(config_file).mcp_server
     options = {**http, "profile": profile_name} if profile_name is not None else dict(http)
     settings = http_settings.resolve_http_settings(options, os.environ, table)

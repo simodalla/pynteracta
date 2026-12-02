@@ -375,40 +375,89 @@ class TestServe:
             )
         assert run_probe == []
 
-    # criterio: 14-C06
-    def test_task_writes_are_rejected(
+    # criterio: 15-C09
+    def test_task_writes_start(self, tmp_path: Path, run_probe: list[dict[str, Any]]) -> None:
+        mcp_server.serve(
+            GOOGLE_PROFILE,
+            enable_task_writes=True,
+            transport="http",
+            http=_serve_options(tmp_path),
+            config_file=write_config(tmp_path),
+        )
+        (started,) = run_probe
+        assert started["settings"].policy.groups == frozenset({WriteGroup.TASKS})
+
+    # criterio: 15-C09
+    # criterio: 15-C43
+    def test_write_groups_start(self, tmp_path: Path, run_probe: list[dict[str, Any]]) -> None:
+        mcp_server.serve(
+            GOOGLE_PROFILE,
+            transport="http",
+            http=_serve_options(tmp_path),
+            config_file=write_config(tmp_path),
+            enable_writes=["comments,posts"],
+            write_communities=["12"],
+            max_writes="5",
+            dry_run_writes=True,
+        )
+        (started,) = run_probe
+        assert started["settings"].policy == WritePolicy(
+            groups=frozenset({WriteGroup.COMMENTS, WriteGroup.POSTS}),
+            communities=frozenset({12}),
+            max_writes=5,
+            dry_run=True,
+        )
+
+    # criterio: 15-C08
+    def test_arguments_win_over_the_table(
         self, tmp_path: Path, run_probe: list[dict[str, Any]]
     ) -> None:
-        with pytest.raises(ConfigurationError, match="read-only"):
+        config = write_config(tmp_path)
+        config.write_text(
+            config.read_text(encoding="utf-8")
+            + '\n[mcp_server]\nenable_writes = ["workflow"]\nwrite_communities = [34]\n'
+            "max_writes = 3\n",
+            encoding="utf-8",
+        )
+        mcp_server.serve(
+            GOOGLE_PROFILE,
+            transport="http",
+            http=_serve_options(tmp_path),
+            config_file=config,
+            write_communities=["12"],
+        )
+        policy = run_probe[0]["settings"].policy
+        assert policy.groups == frozenset({WriteGroup.WORKFLOW})
+        assert policy.communities == frozenset({12})
+        assert policy.max_writes == 3  # noqa: PLR2004
+
+    # criterio: 15-C05
+    def test_groups_without_allowlist_are_rejected(
+        self, tmp_path: Path, run_probe: list[dict[str, Any]]
+    ) -> None:
+        with pytest.raises(ConfigurationError, match="--write-communities"):
             mcp_server.serve(
                 GOOGLE_PROFILE,
-                enable_task_writes=True,
                 transport="http",
                 http=_serve_options(tmp_path),
                 config_file=write_config(tmp_path),
+                enable_writes=["comments"],
             )
         assert run_probe == []
 
-    # criterio: 15-C43
-    @pytest.mark.parametrize(
-        "writes",
-        [
-            {"enable_writes": ["tasks"]},
-            {"write_communities": [12]},
-            {"max_writes": 5},
-            {"dry_run_writes": True},
-        ],
-    )
-    def test_write_groups_are_not_accepted_yet(
-        self, tmp_path: Path, run_probe: list[dict[str, Any]], writes: dict[str, Any]
+    # criterio: 15-C39
+    def test_audit_with_bodies_stays_rejected_with_groups(
+        self, tmp_path: Path, run_probe: list[dict[str, Any]]
     ) -> None:
-        with pytest.raises(ConfigurationError, match="write groups"):
+        config = write_config(tmp_path, extra="audit_log = true\naudit_log_bodies = true\n")
+        with pytest.raises(ConfigurationError, match="audit_log_bodies"):
             mcp_server.serve(
                 GOOGLE_PROFILE,
                 transport="http",
                 http=_serve_options(tmp_path),
-                config_file=write_config(tmp_path),
-                **writes,
+                config_file=config,
+                enable_writes=["comments"],
+                write_communities=["12"],
             )
         assert run_probe == []
 

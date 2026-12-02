@@ -6,28 +6,40 @@ from __future__ import annotations
 import itertools
 import json
 import logging
-import re
 from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import httpx
 import pytest
 import respx
-from api_helpers import BASE_URL, load_payload
+from api_helpers import BASE_URL
 from fastmcp import Client, FastMCP
 from mcp_helpers import (
     SA_PROFILE,
     call,
     data_of,
-    identity_payload,
     mock_identity,
     mock_sa_token,
-    post_list_item,
-    task_payload,
     text_of,
     write_config,
+)
+from mcp_write_helpers import (
+    ALLOWED,
+    EPOCH,
+    FORBIDDEN,
+    ISO,
+    OTHER,
+    POST,
+    SECRET_COMMENT,
+    SECRET_FIELD,
+    SECRET_TEXT,
+    SECRET_TITLE,
+    WRITE_PATHS,
+    WRITE_TOOLS,
+    WriteInteracta,
+    write_calls,
 )
 
 from pynteracta import mcp_server
@@ -413,170 +425,19 @@ _COMBINATIONS = {
     "workflow": ("workflow",),
     "tutti": _GROUPS,
 }
-_POST = 501
-_ALLOWED = 12
-_OTHER = 34
-_SCREEN_OP = 14
-_SECRET_TITLE = "Titolo-scrittura-riservato"
-_SECRET_TEXT = "Testo-scrittura-riservato"
-_SECRET_COMMENT = "Commento-scrittura-riservato"
-_SECRET_FIELD = "Campo-scrittura-riservato"
-_ISO = "2026-07-01T10:00:00+02:00"
-_EPOCH = 1782892800000
-_FORBIDDEN = ("delete-post", "mark-post-as-erasable")
-_MANAGE = "communication/posts/manage"
-_WRITE_PATHS = (
-    re.compile(rf"^{_MANAGE}/create-comment/\d+$"),
-    re.compile(rf"^{_MANAGE}/create-post/\d+$"),
-    re.compile(rf"^{_MANAGE}/edit-post/\d+/\d+$"),
-    re.compile(rf"^{_MANAGE}/execute-post-workflow-operation/\d+/\d+$"),
-    re.compile(rf"^{_MANAGE}/edit-post-workflow-screen-data/\d+/\d+$"),
-    re.compile(r"^communication/tasks/manage/(create-task|edit-task|delete-task)/"),
-)
-
-
-def _payload_for_edit(community_id: int) -> dict[str, Any]:
-    return {
-        "contentData": {
-            "title": "Titolo letto",
-            "descriptionDelta": '{"ops":[{"insert":"letta\\n"}]}',
-            "visibility": 1,
-            "customData": {"3006": "codice", "3015": [{"id": 5, "catalogId": 12}]},
-            "draft": False,
-        },
-        "occToken": 9,
-        "communityId": community_id,
-    }
-
-
-def _capabilities() -> dict[str, Any]:
-    payload = load_payload("get_post_capabilities_response.json")
-    payload["canEditWorkflowScreenData"] = True
-    payload["workflowPermittedOperations"].append(
-        {"id": _SCREEN_OP, "name": "Assegna", "toState": {"id": 41}, "screen": {"id": 610}}
-    )
-    return payload
-
-
-class _Interacta:
-    """Un Interacta simulato: riletture riuscite, scritture riuscite o con il guasto dato."""
-
-    def __init__(self, community_id: int = _ALLOWED, failure: Any = None) -> None:
-        self.community_id = community_id
-        self.failure = failure
-        self.requests: list[tuple[str, str]] = []
-
-    def writes(self) -> list[tuple[str, str]]:
-        return [
-            (method, path)
-            for method, path in self.requests
-            if method != "GET" and any(pattern.match(path) for pattern in _WRITE_PATHS)
-        ]
-
-    def _write(self, payload: dict[str, Any]) -> httpx.Response:
-        if isinstance(self.failure, Exception):
-            raise self.failure
-        if self.failure is not None:
-            return cast("httpx.Response", self.failure)
-        return httpx.Response(200, json=payload)
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        path = str(request.url).removeprefix(f"{BASE_URL}/").split("?")[0]
-        self.requests.append((request.method, path))
-        community = self.community_id
-        reads = {
-            f"communication/posts/data/post-detail-by-id/{_POST}": post_list_item(_POST, community),
-            f"communication/posts/data/post-capabilities/{_POST}": _capabilities(),
-            f"{_MANAGE}/post-workflow-screen-data-for-edit/{_POST}": load_payload(
-                "screen_with_fields_response.json"
-            ),
-            f"{_MANAGE}/post-data-for-edit/{_POST}": _payload_for_edit(community),
-            f"communication/settings/communities/{community}/post-definition": load_payload(
-                "post_definition_all_types.json"
-            ),
-            "communication/tasks/data/task-detail-by-id/7001": task_payload(),
-            "communication/posts/data/post-detail-by-client-uid/uid-1": post_list_item(
-                _POST, community
-            ),
-            "core/auth/current-user-data": identity_payload(),
-        }
-        if path in reads:
-            return httpx.Response(200, json=reads[path])
-        if match := re.match(r"^communication/settings/post-definition/catalogs/(\d+)/", path):
-            entries = {"12": [5, 6], "22": [801, 802]}[match.group(1)]
-            items = [{"id": entry, "catalogId": int(match.group(1))} for entry in entries]
-            return httpx.Response(200, json={"items": items, "nextPageToken": None})
-        writes = {
-            "create-comment": "create_post_comment_response.json",
-            "create-post/": "create_post_response.json",
-            "edit-post/": "edit_post_response.json",
-            "execute-post-workflow-operation": "execute_workflow_operation_response.json",
-            "edit-post-workflow-screen-data": "edit_workflow_screen_response.json",
-        }
-        for key, fixture in writes.items():
-            if path.startswith(f"{_MANAGE}/{key}"):
-                return self._write(load_payload(fixture))
-        task = {"taskId": 7001, "nextOccToken": 4, "taskData": {"id": 7001, "postId": _POST}}
-        if path.startswith("communication/tasks/manage/delete-task"):
-            return self._write({"postId": _POST})
-        if path.startswith("communication/tasks/manage/"):
-            return self._write(task)
-        return httpx.Response(500, json={})
-
-
-def _write_calls(community_id: int = _ALLOWED) -> dict[str, dict[str, Any]]:
-    return {
-        "add_comment": {"post_id": _POST, "text": _SECRET_COMMENT},
-        "create_post": {
-            "community_id": community_id,
-            "title": _SECRET_TITLE,
-            "description": _SECRET_TEXT,
-            "custom_fields": {"3006": _SECRET_FIELD, "3015": [5]},
-        },
-        "edit_post": {
-            "post_id": _POST,
-            "occ_token": 5,
-            "title": _SECRET_TITLE,
-            "description": _SECRET_TEXT,
-            "custom_fields": {"3009": _SECRET_FIELD},
-        },
-        "execute_workflow_operation": {
-            "post_id": _POST,
-            "operation_id": _SCREEN_OP,
-            "screen_occ_token": 777,
-            "screen_fields": {"6103": _SECRET_FIELD},
-        },
-        "edit_workflow_screen": {
-            "post_id": _POST,
-            "screen_occ_token": 777,
-            "screen_fields": {"6103": _SECRET_FIELD},
-        },
-        "create_task": {
-            "post_id": _POST,
-            "title": _SECRET_TITLE,
-            "description": _SECRET_TEXT,
-            "expiration": "2026-12-31T18:00:00+01:00",
-            "assignee_user_id": 7,
-        },
-        "edit_task": {"task_id": 7001, "occ_token": 3, "title": _SECRET_TITLE},
-        "delete_task": {"task_id": 7001},
-    }
-
-
-_WRITE_TOOLS = tuple(_write_calls())
 _TOKEN_TOOLS = ("edit_post", "execute_workflow_operation", "edit_workflow_screen", "edit_task")
 _FIELD_TOOLS = ("create_post", "edit_post", "execute_workflow_operation", "edit_workflow_screen")
 _PEOPLE_TOOLS = ("create_task", "edit_task", *_FIELD_TOOLS)
 _SUPPORT_READS = {
-    "get_post_for_edit": {"post_id": _POST},
+    "get_post_for_edit": {"post_id": POST},
     "find_post_by_client_uid": {"client_uid": "uid-1"},
-    "get_workflow_screen": {"post_id": _POST},
+    "get_workflow_screen": {"post_id": POST},
 }
 
 
 @asynccontextmanager
 async def _all_groups(tmp_path: Path, **kwargs: Any) -> AsyncIterator[Client[Any]]:
-    kwargs.setdefault("write_communities", [str(_ALLOWED)])
+    kwargs.setdefault("write_communities", [str(ALLOWED)])
     async with _client(tmp_path, enable_writes=list(_GROUPS), **kwargs) as client:
         yield client
 
@@ -584,7 +445,7 @@ async def _all_groups(tmp_path: Path, **kwargs: Any) -> AsyncIterator[Client[Any
 async def _tool_view(tmp_path: Path, groups: tuple[str, ...]) -> list[dict[str, Any]]:
     kwargs: dict[str, Any] = {"enable_writes": list(groups)} if groups else {}
     if set(groups) - {"tasks"}:
-        kwargs["write_communities"] = [str(_ALLOWED)]
+        kwargs["write_communities"] = [str(ALLOWED)]
     async with _client(tmp_path, **kwargs) as client:
         tools = await client.list_tools()
     return sorted(
@@ -637,15 +498,15 @@ class TestCombinations:
     @respx.mock
     async def test_no_request_to_forbidden_paths(self, tmp_path: Path) -> None:
         mock_sa_token()
-        interacta = _Interacta()
+        interacta = WriteInteracta()
         respx.route().mock(side_effect=interacta)
         async with _all_groups(tmp_path) as client:
-            for tool, arguments in {**_write_calls(), **_SUPPORT_READS}.items():
+            for tool, arguments in {**write_calls(), **_SUPPORT_READS}.items():
                 result = await call(client, tool, arguments)
                 assert result.is_error is False, f"{tool}: {text_of(result)}"
-        assert len(interacta.writes()) == len(_WRITE_TOOLS)
+        assert len(interacta.writes()) == len(WRITE_TOOLS)
         for _method, path in interacta.requests:
-            assert not any(word in path for word in _FORBIDDEN), path
+            assert not any(word in path for word in FORBIDDEN), path
             assert not path.startswith("admin/"), path
             assert "/admin/" not in path, path
 
@@ -654,31 +515,31 @@ class TestCommonDefences:
     # criterio: 15-C13
     # criterio: 15-C14
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("tool", _WRITE_TOOLS)
+    @pytest.mark.parametrize("tool", WRITE_TOOLS)
     @respx.mock
     async def test_allowlist(self, tmp_path: Path, tool: str) -> None:
         mock_sa_token()
-        interacta = _Interacta(community_id=_OTHER)
+        interacta = WriteInteracta(community_id=OTHER)
         respx.route().mock(side_effect=interacta)
         async with _all_groups(tmp_path) as client:
-            result = await call(client, tool, _write_calls(_OTHER)[tool])
+            result = await call(client, tool, write_calls(OTHER)[tool])
         assert text_of(result).startswith("[write_not_allowed] ")
         assert interacta.writes() == []
 
     # criterio: 15-C17
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("tool", _WRITE_TOOLS)
+    @pytest.mark.parametrize("tool", WRITE_TOOLS)
     @respx.mock
     async def test_dry_run(self, tmp_path: Path, tool: str) -> None:
         mock_sa_token()
-        interacta = _Interacta()
+        interacta = WriteInteracta()
         respx.route().mock(side_effect=interacta)
         async with _all_groups(tmp_path, dry_run_writes=True, max_writes=5) as client:
-            data = data_of(await call(client, tool, _write_calls()[tool]))
+            data = data_of(await call(client, tool, write_calls()[tool]))
             identity = data_of(await call(client, "get_current_identity", {}))
         assert data["dry_run"] is True
         assert data["method"] in {"POST", "PUT", "DELETE"}
-        assert any(pattern.match(data["path"]) for pattern in _WRITE_PATHS)
+        assert any(pattern.match(data["path"]) for pattern in WRITE_PATHS)
         assert interacta.writes() == []
         assert identity["writes_remaining"] == 5  # noqa: PLR2004
 
@@ -688,10 +549,10 @@ class TestCommonDefences:
     @respx.mock
     async def test_conflict(self, tmp_path: Path, tool: str) -> None:
         mock_sa_token()
-        interacta = _Interacta(failure=httpx.Response(409, json={}))
+        interacta = WriteInteracta(failure=httpx.Response(409, json={}))
         respx.route().mock(side_effect=interacta)
         async with _all_groups(tmp_path) as client:
-            result = await call(client, tool, _write_calls()[tool])
+            result = await call(client, tool, write_calls()[tool])
         text = text_of(result)
         assert text.startswith("[conflict] ")
         hint = {
@@ -704,16 +565,36 @@ class TestCommonDefences:
         assert len(interacta.writes()) == 1
 
     # criterio: 15-C34
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("tool", "hint"), [("add_comment", "get_post"), ("create_post", "find_post_by_client_uid")]
+    )
+    @respx.mock
+    async def test_conflict_on_creation_has_its_own_hint(
+        self, tmp_path: Path, tool: str, hint: str
+    ) -> None:
+        mock_sa_token()
+        interacta = WriteInteracta(failure=httpx.Response(409, json={}))
+        respx.route().mock(side_effect=interacta)
+        async with _all_groups(tmp_path) as client:
+            result = await call(client, tool, write_calls()[tool])
+        text = text_of(result)
+        assert text.startswith("[conflict] ")
+        assert hint in text
+        assert "task" not in text
+        assert len(interacta.writes()) == 1
+
+    # criterio: 15-C34
     # criterio: 15-C35
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("tool", _WRITE_TOOLS)
+    @pytest.mark.parametrize("tool", WRITE_TOOLS)
     @respx.mock
     async def test_unknown_outcome(self, tmp_path: Path, tool: str) -> None:
         mock_sa_token()
-        interacta = _Interacta(failure=httpx.ReadTimeout("timed out"))
+        interacta = WriteInteracta(failure=httpx.ReadTimeout("timed out"))
         respx.route().mock(side_effect=interacta)
         async with _all_groups(tmp_path) as client:
-            result = await call(client, tool, _write_calls()[tool])
+            result = await call(client, tool, write_calls()[tool])
         assert text_of(result).startswith("[unknown_outcome] ")
         assert len(interacta.writes()) == 1
 
@@ -724,7 +605,7 @@ class TestCommonDefences:
     @respx.mock
     async def test_field_forms(self, tmp_path: Path, tool: str) -> None:
         mock_sa_token()
-        interacta = _Interacta()
+        interacta = WriteInteracta()
         route = respx.route().mock(side_effect=interacta)
         ids = (
             ("3011", "3005", "3014")
@@ -735,8 +616,8 @@ class TestCommonDefences:
                 "6105",
             )
         )
-        values = {ids[0]: "**nota**", ids[1]: _ISO, ids[2]: "https://esempio.it"}
-        arguments = dict(_write_calls()[tool])
+        values = {ids[0]: "**nota**", ids[1]: ISO, ids[2]: "https://esempio.it"}
+        arguments = dict(write_calls()[tool])
         key = "custom_fields" if tool in {"create_post", "edit_post"} else "screen_fields"
         arguments[key] = {**arguments.get(key, {}), **values}
         async with _all_groups(tmp_path) as client:
@@ -747,7 +628,7 @@ class TestCommonDefences:
             for call_ in route.calls
             if any(
                 pattern.match(str(call_.request.url).removeprefix(f"{BASE_URL}/"))
-                for pattern in _WRITE_PATHS
+                for pattern in WRITE_PATHS
             )
         )
         body = json.loads(write.request.content)
@@ -757,7 +638,7 @@ class TestCommonDefences:
             "attributes": {"bold": True},
         }
         assert body["deltaAreaFormat"] == 1
-        assert sent[ids[1]] == _EPOCH
+        assert sent[ids[1]] == EPOCH
         assert sent[ids[2]] == {"url": "https://esempio.it"}
 
 
@@ -781,7 +662,7 @@ class TestDescriptions:
     @pytest.mark.asyncio
     async def test_confirmation_outcome_and_people(self, tmp_path: Path) -> None:
         descriptions = await self._descriptions(tmp_path)
-        for tool in _WRITE_TOOLS:
+        for tool in WRITE_TOOLS:
             assert "confirm" in descriptions[tool], tool
             assert "unknown_outcome" in descriptions[tool], tool
         for tool in _PEOPLE_TOOLS:
@@ -809,18 +690,18 @@ class TestLogs:
         setup_default_logging("DEBUG", json=True)
         quiet_third_party_loggers()
         mock_sa_token()
-        interacta = _Interacta()
+        interacta = WriteInteracta()
         respx.route().mock(side_effect=interacta)
         seen = ""
         async with _all_groups(tmp_path, dry_run_writes=dry_run) as client:
-            for tool, arguments in _write_calls().items():
+            for tool, arguments in write_calls().items():
                 result = await call(client, tool, arguments)
                 assert result.is_error is False, f"{tool}: {text_of(result)}"
                 seen += text_of(result)
         if dry_run:
-            assert _SECRET_TITLE in seen
+            assert SECRET_TITLE in seen
         captured = capsys.readouterr()
         logs = captured.err + captured.out + caplog.text
         assert "http.request" in logs
-        for value in (_SECRET_TITLE, _SECRET_TEXT, _SECRET_COMMENT, _SECRET_FIELD, "riservato"):
+        for value in (SECRET_TITLE, SECRET_TEXT, SECRET_COMMENT, SECRET_FIELD, "riservato"):
             assert value not in logs, value

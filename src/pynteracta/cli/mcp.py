@@ -44,8 +44,8 @@ def mcp_serve(  # noqa: PLR0913
         typer.Option(
             "--enable-task-writes",
             help=(
-                "Also expose create_task, edit_task and delete_task (stdio only). Without it "
-                "the server is read-only. Can only be enabled with this flag."
+                "Also expose create_task, edit_task and delete_task: the same as "
+                "--enable-writes tasks."
             ),
         ),
     ] = False,
@@ -73,7 +73,10 @@ def mcp_serve(  # noqa: PLR0913
         str | None,
         typer.Option(
             "--max-writes",
-            help="Maximum writes of comments, posts and workflow (default 20).",
+            help=(
+                "Maximum writes of comments, posts and workflow (default 20): per process on "
+                "stdio, per person on the network."
+            ),
         ),
     ] = None,
     dry_run_writes: Annotated[
