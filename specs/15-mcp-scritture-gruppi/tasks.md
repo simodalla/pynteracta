@@ -63,7 +63,7 @@ Regole comuni a ogni task con codice:
   screen corrente, note di screen come commenti, citazione non resa, `DATETIME` in epoch e
   `LINK` come oggetto, forma riletta, `FEEDBACK`).
 
-### [ ] T02 – Test di caratterizzazione degli errori dei task
+### [x] T02 – Test di caratterizzazione degli errori dei task
 
 - Criteri: nessuno direttamente. Fissa ciò che 15-C34 e 15-C35 devono conservare per i task.
 - Dipende da: nessuno

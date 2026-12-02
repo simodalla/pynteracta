@@ -25,6 +25,8 @@ from mcp_helpers import (
     text_of,
 )
 
+from pynteracta.mcp_server.errors import unknown_outcome_error
+
 _POST_ID = 501
 _TASK_ID = 7001
 _NEW_TASK_ID = 7002
@@ -448,3 +450,70 @@ class TestUnknownOutcome:
         assert text.startswith("[network] ")
         assert "unknown_outcome" not in text
         assert route.call_count == 0
+
+
+_CONFLICT_TEXT = (
+    "[conflict] Conflict — What to do: The task changed after it was read: read it again with "
+    "get_task and decide again. Nothing was retried. (HTTP 409, request id req-9)"
+)
+_UNKNOWN_HINT = (
+    "What to do: The write may or may not have been applied. Do not repeat it without first "
+    "checking the state of the task."
+)
+
+
+class TestTaskErrorTextCharacterization:
+    """Caratterizzazione: i testi degli errori dei task che 15-C34 e 15-C35 devono conservare."""
+
+    # criterio: 11-C29
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_conflict_text_of_edit_task(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_get()
+        respx.put(_EDIT_URL).mock(
+            return_value=httpx.Response(409, json={}, headers={"x-request-id": "req-9"})
+        )
+        async with connect(tmp_path, writes=True) as client:
+            result = await call(
+                client,
+                "edit_task",
+                {"task_id": _TASK_ID, "occ_token": _MODEL_TOKEN, "title": "Titolo nuovo"},
+            )
+        assert text_of(result) == _CONFLICT_TEXT
+
+    # criterio: 11-C30
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_timeout_text_of_edit_task(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_get()
+        respx.put(_EDIT_URL).mock(side_effect=httpx.ReadTimeout("timed out"))
+        async with connect(tmp_path, writes=True) as client:
+            result = await call(
+                client,
+                "edit_task",
+                {"task_id": _TASK_ID, "occ_token": _MODEL_TOKEN, "title": "Titolo nuovo"},
+            )
+        assert text_of(result) == f"[unknown_outcome] timed out — {_UNKNOWN_HINT}"
+
+    # criterio: 11-C30
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_server_error_text_of_create_task(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        respx.post(_CREATE_URL).mock(
+            return_value=httpx.Response(500, json={}, headers={"x-request-id": "req-5"})
+        )
+        async with connect(tmp_path, writes=True) as client:
+            result = await call(client, "create_task", _VALID_CREATE)
+        assert text_of(result) == (
+            f"[unknown_outcome] Server error 500 — {_UNKNOWN_HINT} (HTTP 500, request id req-5)"
+        )
+
+    # criterio: 14-C54
+    def test_text_of_unknown_outcome_error(self) -> None:
+        assert str(unknown_outcome_error()) == (
+            "[unknown_outcome] The write request was sent but its response could not be read "
+            f"— {_UNKNOWN_HINT}"
+        )
