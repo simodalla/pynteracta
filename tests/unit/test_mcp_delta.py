@@ -7,8 +7,9 @@ import json
 from typing import Any
 
 import pytest
+from api_helpers import load_payload
 
-from pynteracta.mcp_server.delta import markdown_to_delta
+from pynteracta.mcp_server.delta import delta_to_markdown, markdown_to_delta
 
 _NL: dict[str, Any] = {"insert": "\n"}
 
@@ -240,3 +241,142 @@ def test_whole_sample_of_the_field_checks() -> None:
     ]
     assert _line({"list": "ordered", "indent": 1}) in ops
     assert ops[-2:] == [{"insert": "Citazione"}, _line({"blockquote": True})]
+
+
+# --- delta → Markdown (T05) --------------------------------------------------------------
+
+# Casi del sottoinsieme che tornano identici: le forme alternative (`_corsivo_`, `* voce`)
+# tornano nella forma canonica (`*corsivo*`, `- voce`).
+_CANONICAL = {"corsivo-trattino-basso": "Un *corsivo* qui", "puntato-asterisco": "- uno"}
+
+
+# criterio: 15-C37
+@pytest.mark.parametrize(
+    ("case_id", "markdown"),
+    [(case_id, markdown) for case_id, markdown, _ in _SUBSET],
+    ids=[case_id for case_id, _, _ in _SUBSET],
+)
+@pytest.mark.parametrize("shape", ["ops", "lista"])
+def test_round_trip_of_the_subset(case_id: str, markdown: str, shape: str) -> None:
+    ops = _ops(markdown)
+    delta = json.dumps({"ops": ops}) if shape == "ops" else json.dumps(ops)
+    text, lost = delta_to_markdown(delta)
+    assert text == _CANONICAL.get(case_id, markdown)
+    assert lost is False
+
+
+# criterio: 15-C37
+def test_round_trip_of_the_whole_sample() -> None:
+    markdown = (
+        "# Titolo di primo livello\n"
+        "## Titolo di secondo livello\n"
+        "Paragrafo semplice.\n"
+        "Riga uno dell'a capo\n"
+        "Riga due dell'a capo\n"
+        "Testo con **grassetto**, *corsivo*, [un link](https://example.com/) e "
+        "`codice_in_linea()`.\n"
+        "- Puntato livello 1\n"
+        "  - Puntato livello 2\n"
+        "1. Numerato livello 1\n"
+        "   1. Numerato livello 2\n"
+        "> Citazione"
+    )
+    text, lost = delta_to_markdown(markdown_to_delta(markdown))
+    assert text == markdown
+    assert lost is False
+
+
+_LOSING: list[tuple[str, list[dict[str, Any]], str]] = [
+    (
+        "sottolineato",
+        [{"insert": "sotto", "attributes": {"underline": True}}, _NL],
+        "sotto",
+    ),
+    (
+        "colore",
+        [{"insert": "rosso", "attributes": {"color": "#ff0000"}}, _NL],
+        "rosso",
+    ),
+    ("titolo-3", [{"insert": "Terzo"}, _line({"header": 3}), _NL], "Terzo"),
+    (
+        "menzione",
+        [
+            {"insert": "Ciao "},
+            {"insert": {"mention": {"denotationChar": "@", "id": "7", "value": "Persona"}}},
+            {"insert": "\n"},
+        ],
+        "Ciao @Persona",
+    ),
+    (
+        "immagine",
+        [{"insert": "prima "}, {"insert": {"image": "https://example.com/i.png"}}, _NL],
+        "prima ",
+    ),
+    ("allineamento", [{"insert": "centro"}, _line({"align": "center"})], "centro"),
+    ("barrato", [{"insert": "via", "attributes": {"strike": True}}, _NL], "via"),
+]
+
+
+# criterio: 15-C37
+@pytest.mark.parametrize(
+    ("ops", "expected"),
+    [(ops, expected) for _, ops, expected in _LOSING],
+    ids=[case_id for case_id, _, _ in _LOSING],
+)
+def test_formatting_outside_the_subset_is_lost(ops: list[dict[str, Any]], expected: str) -> None:
+    text, lost = delta_to_markdown(json.dumps({"ops": ops}))
+    assert text == expected
+    assert lost is True
+
+
+# criterio: 15-C37
+def test_description_of_the_fixture_loses_nothing() -> None:
+    delta = load_payload("post_for_edit_response.json")["contentData"]["descriptionDelta"]
+    text, lost = delta_to_markdown(delta)
+    assert text
+    assert lost is False
+
+
+# criterio: 15-C37
+@pytest.mark.parametrize("delta", ["non è json", '{"ops": "x"}', "42", '{"altro": []}'], ids=str)
+def test_unreadable_delta_is_empty_and_lost(delta: str) -> None:
+    assert delta_to_markdown(delta) == ("", True)
+
+
+# criterio: 15-C37
+@pytest.mark.parametrize("delta", [None, "", '{"ops": []}', "[]", '[{"insert": "\\n"}]'])
+def test_empty_delta_is_empty_text(delta: str | None) -> None:
+    assert delta_to_markdown(delta) == ("", False)
+
+
+# criterio: 15-C37
+def test_literal_markdown_characters_are_escaped() -> None:
+    ops = [{"insert": "# non titolo, *non corsivo* e [non link]\n- non voce\n"}]
+    text, lost = delta_to_markdown(json.dumps({"ops": ops}))
+    assert lost is False
+    back = json.loads(markdown_to_delta(text))["ops"]
+    assert back == ops
+
+
+# criterio: 15-C37
+def test_plain_line_after_a_list_stays_outside_the_list() -> None:
+    ops = [{"insert": "voce"}, _line({"list": "bullet"}), {"insert": "dopo\n"}]
+    text, _ = delta_to_markdown(json.dumps(ops))
+    back = json.loads(markdown_to_delta(text))["ops"]
+    assert back[-1]["insert"].endswith("dopo\n")
+    assert "attributes" not in back[-1]
+
+
+# criterio: 15-C37
+def test_numbering_restarts_after_a_paragraph() -> None:
+    ops = [
+        {"insert": "a"},
+        _line({"list": "ordered"}),
+        {"insert": "b"},
+        _line({"list": "ordered"}),
+        {"insert": "\npausa\n\n"},
+        {"insert": "c"},
+        _line({"list": "ordered"}),
+    ]
+    text, _ = delta_to_markdown(json.dumps(ops))
+    assert text == "1. a\n2. b\n\npausa\n\n1. c"

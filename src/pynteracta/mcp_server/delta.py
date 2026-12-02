@@ -17,6 +17,8 @@ paragrafo nuovo da un a capo.
 from __future__ import annotations
 
 import json
+import re
+from dataclasses import dataclass, field
 from typing import Any
 
 Attributes = dict[str, Any]
@@ -190,3 +192,247 @@ def markdown_to_delta(text: str) -> str:
     if not builder.ends_with_newline():
         builder.newline()
     return json.dumps({"ops": builder.ops}, ensure_ascii=False)
+
+
+# --- delta → Markdown ------------------------------------------------------------------------
+
+_INLINE_KEYS = frozenset({"bold", "italic", "link", "code"})
+_LINE_KEYS = frozenset({"header", "list", "indent", "blockquote"})
+_LIST_KINDS = frozenset({"bullet", "ordered"})
+_ESCAPED = frozenset("\\`*_[]<&")
+_LINE_START = re.compile(r"^(\s*)(?:([#>+=-])|(\d+)([.)]))")
+_BULLET_WIDTH = 2  # "- "
+
+Run = tuple[str, Attributes]
+
+
+@dataclass
+class _Line:
+    runs: list[Run] = field(default_factory=list)
+    attributes: Attributes = field(default_factory=dict)
+
+    @property
+    def is_empty(self) -> bool:
+        return not self.attributes and not any(text for text, _ in self.runs)
+
+
+class _Reader:
+    """Legge le operazioni del delta riga per riga e annota la formattazione persa."""
+
+    def __init__(self) -> None:
+        self.lines: list[_Line] = []
+        self.current = _Line()
+        self.lost = False
+
+    def _attributes(self, op: Op) -> Attributes:
+        raw = op.get("attributes")
+        if raw is None:
+            return {}
+        if not isinstance(raw, dict):
+            self.lost = True
+            return {}
+        return {key: value for key, value in raw.items() if value}
+
+    def _embed(self, value: Any) -> str:
+        """Il testo di un inserimento non testuale: la menzione resta come ``@nome``."""
+        self.lost = True
+        mention = value.get("mention") if isinstance(value, dict) else None
+        if isinstance(mention, dict) and mention.get("value"):
+            return f"{mention.get('denotationChar') or '@'}{mention['value']}"
+        return ""
+
+    def feed(self, op: Any) -> None:
+        if not isinstance(op, dict) or "insert" not in op:
+            self.lost = True
+            return
+        attributes = self._attributes(op)
+        value = op["insert"]
+        if not isinstance(value, str):
+            self.current.runs.append((self._embed(value), self._inline(attributes)))
+            return
+        inline = self._inline(attributes)
+        chunks = value.split("\n")
+        for index, chunk in enumerate(chunks):
+            if chunk:
+                self.current.runs.append((chunk, inline))
+            if index < len(chunks) - 1:
+                self.current.attributes = self._line(attributes)
+                self.lines.append(self.current)
+                self.current = _Line()
+
+    def _inline(self, attributes: Attributes) -> Attributes:
+        if set(attributes) - _INLINE_KEYS - _LINE_KEYS:
+            self.lost = True
+        return {key: value for key, value in attributes.items() if key in _INLINE_KEYS}
+
+    def _line(self, attributes: Attributes) -> Attributes:
+        line = {key: value for key, value in attributes.items() if key in _LINE_KEYS}
+        header = line.get("header")
+        if header is not None and (not isinstance(header, int) or header > _MAX_HEADER):
+            self.lost = True
+            del line["header"]
+        if "list" in line and line["list"] not in _LIST_KINDS:
+            self.lost = True
+            del line["list"]
+        if "indent" in line and "list" not in line:
+            self.lost = True
+            del line["indent"]
+        return line
+
+    def finish(self) -> list[_Line]:
+        if self.current.runs:
+            self.lines.append(self.current)
+            self.current = _Line()
+        return self.lines
+
+
+def _escape(text: str) -> str:
+    return "".join(f"\\{char}" if char in _ESCAPED else char for char in text)
+
+
+def _code_span(text: str) -> str:
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * (longest + 1)
+    padding = " " if text.startswith("`") or text.endswith("`") else ""
+    return f"{fence}{padding}{text}{padding}{fence}"
+
+
+def _link_target(url: str) -> str:
+    if any(char in url for char in " ()<>"):
+        return "<" + url.replace("<", "%3C").replace(">", "%3E") + ">"
+    return url
+
+
+def _wrap(inner: str, marker: str) -> str:
+    """``inner`` tra i delimitatori, con gli spazi ai bordi lasciati fuori."""
+    stripped = inner.strip()
+    if not stripped:
+        return inner
+    start = inner[: len(inner) - len(inner.lstrip())]
+    end = inner[len(inner.rstrip()) :]
+    return f"{start}{marker}{stripped}{marker}{end}"
+
+
+def _group(runs: list[Run], key: str) -> list[tuple[Any, list[Run]]]:
+    groups: list[tuple[Any, list[Run]]] = []
+    for run in runs:
+        value = run[1].get(key)
+        if groups and groups[-1][0] == value:
+            groups[-1][1].append(run)
+        else:
+            groups.append((value, [run]))
+    return groups
+
+
+def _render_runs(runs: list[Run], keys: tuple[str, ...] = ("bold", "italic", "link")) -> str:
+    """Il testo in linea, annidato dal grassetto (esterno) al link (interno)."""
+    if not keys:
+        return "".join(
+            _code_span(text) if attributes.get("code") else _escape(text)
+            for text, attributes in runs
+        )
+    key, rest = keys[0], keys[1:]
+    parts: list[str] = []
+    for value, group in _group(runs, key):
+        inner = _render_runs(group, rest)
+        if not value:
+            parts.append(inner)
+        elif key == "bold":
+            parts.append(_wrap(inner, "**"))
+        elif key == "italic":
+            parts.append(_wrap(inner, "*"))
+        else:
+            parts.append(f"[{inner}]({_link_target(str(value))})")
+    return "".join(parts)
+
+
+def _escape_line_start(text: str) -> str:
+    """Un inizio di riga che il Markdown leggerebbe come blocco resta testo letterale."""
+    match = _LINE_START.match(text)
+    if match is None:
+        return text
+    if match.group(2):
+        return f"{match.group(1)}\\{text[match.end(1) :]}"
+    return f"{text[: match.end(3)]}\\{text[match.end(3) :]}"
+
+
+class _ListState:
+    """Numerazione e rientri degli elenchi, livello per livello."""
+
+    def __init__(self) -> None:
+        self.levels: list[tuple[str, int, int]] = []  # (tipo, numero, larghezza del marcatore)
+
+    def reset(self) -> None:
+        self.levels = []
+
+    def marker(self, kind: str, depth: int) -> str:
+        del self.levels[depth + 1 :]
+        while len(self.levels) < depth:
+            self.levels.append(("bullet", 0, _BULLET_WIDTH))
+        indent = " " * sum(width for _, _, width in self.levels[:depth])
+        previous = self.levels[depth] if len(self.levels) > depth else None
+        number = previous[1] + 1 if previous and previous[0] == kind else 1
+        marker = f"{number}. " if kind == "ordered" else "- "
+        entry = (kind, number, len(marker))
+        if len(self.levels) > depth:
+            self.levels[depth] = entry
+        else:
+            self.levels.append(entry)
+        return indent + marker
+
+
+def _render_lines(lines: list[_Line]) -> str:
+    out: list[str] = []
+    lists = _ListState()
+    previous_block = False  # riga precedente in un elenco o in una citazione
+    for line in lines:
+        content = _escape_line_start(_render_runs(line.runs))
+        attributes = line.attributes
+        if "list" in attributes:
+            depth = int(attributes.get("indent") or 0)
+            prefix = lists.marker(str(attributes["list"]), depth)
+            out.append(prefix + content)
+            previous_block = True
+            continue
+        lists.reset()
+        if "header" in attributes:
+            out.append("#" * int(attributes["header"]) + " " + content)
+            previous_block = False
+        elif attributes.get("blockquote"):
+            out.append("> " + content)
+            previous_block = True
+        else:
+            if previous_block and not line.is_empty:
+                out.append("")  # senza riga vuota il testo continuerebbe l'elenco
+            out.append(content)
+            previous_block = False
+    return "\n".join(out).strip("\n")
+
+
+def _parse_ops(delta: Any) -> list[Any] | None:
+    if isinstance(delta, str):
+        try:
+            delta = json.loads(delta)
+        except ValueError:
+            return None
+    if isinstance(delta, dict):
+        delta = delta.get("ops")
+    return delta if isinstance(delta, list) else None
+
+
+def delta_to_markdown(delta: Any) -> tuple[str, bool]:
+    """Il delta di Interacta come Markdown del sottoinsieme, e se si è persa formattazione.
+
+    Accetta ``{"ops": [...]}`` o la lista nuda, come stringa JSON o già letti. Ciò che il
+    sottoinsieme non rappresenta (sottolineato, colori, titoli dal terzo livello, menzioni,
+    immagini, ...) si perde e il secondo valore è ``True``; un delta illeggibile dà testo vuoto.
+    """
+    if delta is None or delta == "":
+        return "", False
+    ops = _parse_ops(delta)
+    if ops is None:
+        return "", True
+    reader = _Reader()
+    for op in ops:
+        reader.feed(op)
+    return _render_lines(reader.finish()), reader.lost

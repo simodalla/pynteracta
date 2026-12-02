@@ -107,7 +107,7 @@ Regole comuni a ogni task con codice:
   4. Controlli bloccanti. Commit: `build(mcp): mistune e conversione del Markdown in delta
      (15-T04)`.
 
-### [ ] T05 – Delta in Markdown con la formattazione persa
+### [x] T05 – Delta in Markdown con la formattazione persa
 
 - Criteri: 15-C37
 - Dipende da: T04
