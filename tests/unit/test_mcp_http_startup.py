@@ -25,6 +25,7 @@ from pynteracta.mcp_server.http_settings import (
     prepare_state_dir,
     resolve_http_settings,
 )
+from pynteracta.mcp_server.writes import WriteGroup, WritePolicy
 
 POSIX = pytest.mark.skipif(sys.platform == "win32", reason="permessi POSIX")
 
@@ -477,3 +478,126 @@ class TestServeStdio:
         kwargs = {} if transport is None else {"transport": transport}
         mcp_server.serve(SA_PROFILE, config_file=write_config(tmp_path), **kwargs)
         assert fake_stdio_run == ["stdio"]
+
+
+class TestWriteSettings:
+    # criterio: 15-C08
+    @pytest.mark.parametrize(
+        ("name", "table_value", "env_value", "option_value", "expected"),
+        [
+            (
+                "enable_writes",
+                ["tasks"],
+                "comments, posts",
+                ["workflow"],
+                (
+                    frozenset({WriteGroup.TASKS}),
+                    frozenset({WriteGroup.COMMENTS, WriteGroup.POSTS}),
+                    frozenset({WriteGroup.WORKFLOW}),
+                ),
+            ),
+            (
+                "write_communities",
+                [12, 13],
+                "14,15",
+                ["16"],
+                (frozenset({12, 13}), frozenset({14, 15}), frozenset({16})),
+            ),
+            ("max_writes", 3, "4", 5, (3, 4, 5)),
+            ("dry_run_writes", True, "false", True, (True, False, True)),
+        ],
+    )
+    def test_precedence(  # noqa: PLR0913, PLR0917
+        self,
+        tmp_path: Path,
+        name: str,
+        table_value: Any,
+        env_value: str,
+        option_value: Any,
+        expected: tuple[Any, Any, Any],
+    ) -> None:
+        base = {**_required(tmp_path), "write_communities": None}
+        if name != "write_communities":
+            base["write_communities"] = ["99"]
+        env_name = f"PYNTERACTA_MCP_{name.upper()}"
+        from_table, from_env, from_option = expected
+        levels = [
+            ({name: option_value}, {env_name: env_value}, {name: table_value}, from_option),
+            ({}, {env_name: env_value}, {name: table_value}, from_env),
+            ({}, {}, {name: table_value}, from_table),
+        ]
+        for options, environ, table, value in levels:
+            settings = resolve_http_settings({**base, **options}, environ, table)
+            assert getattr(settings, name) == value, (options, environ, table)
+
+    # criterio: 15-C08
+    def test_defaults(self, tmp_path: Path) -> None:
+        settings = _resolve(_required(tmp_path))
+        assert settings.enable_writes == frozenset()
+        assert settings.write_communities == frozenset()
+        assert settings.max_writes == 20  # noqa: PLR2004
+        assert settings.dry_run_writes is False
+        assert settings.policy == WritePolicy()
+
+    # criterio: 15-C08
+    def test_policy(self, tmp_path: Path) -> None:
+        settings = _resolve(
+            {**_required(tmp_path), "enable_writes": ["tasks,comments"]},
+            {"PYNTERACTA_MCP_WRITE_COMMUNITIES": "12", "PYNTERACTA_MCP_DRY_RUN_WRITES": "TRUE"},
+            {"max_writes": 7},
+        )
+        assert settings.policy == WritePolicy(
+            groups=frozenset({WriteGroup.TASKS, WriteGroup.COMMENTS}),
+            communities=frozenset({12}),
+            max_writes=7,
+            dry_run=True,
+        )
+
+    # criterio: 15-C08
+    @pytest.mark.parametrize(
+        ("options", "environ", "table", "name"),
+        [
+            ({"enable_writes": ["tasks", "admin"]}, {}, {}, "enable_writes"),
+            ({}, {"PYNTERACTA_MCP_ENABLE_WRITES": "tasks,boh"}, {}, "enable_writes"),
+            ({}, {}, {"enable_writes": "tasks"}, "enable_writes"),
+            ({}, {}, {"enable_writes": ["tasks", 3]}, "enable_writes"),
+            ({}, {"PYNTERACTA_MCP_WRITE_COMMUNITIES": "12,x"}, {}, "write_communities"),
+            ({}, {}, {"write_communities": [12, 0]}, "write_communities"),
+            ({}, {}, {"write_communities": 12}, "write_communities"),
+            ({}, {}, {"write_communities": [True]}, "write_communities"),
+            ({"max_writes": 0}, {}, {}, "max_writes"),
+            ({}, {"PYNTERACTA_MCP_MAX_WRITES": "1.5"}, {}, "max_writes"),
+            ({}, {}, {"max_writes": True}, "max_writes"),
+            ({}, {"PYNTERACTA_MCP_DRY_RUN_WRITES": "1"}, {}, "dry_run_writes"),
+            ({}, {"PYNTERACTA_MCP_DRY_RUN_WRITES": "yes"}, {}, "dry_run_writes"),
+            ({}, {}, {"dry_run_writes": "true"}, "dry_run_writes"),
+            ({}, {}, {"dry_run_writes": 1}, "dry_run_writes"),
+        ],
+    )
+    def test_invalid_values_name_the_setting(
+        self,
+        tmp_path: Path,
+        options: dict[str, Any],
+        environ: dict[str, str],
+        table: dict[str, Any],
+        name: str,
+    ) -> None:
+        with pytest.raises(ConfigurationError, match=name):
+            _resolve({**_required(tmp_path), **options}, environ, table)
+
+    # criterio: 15-C05
+    @pytest.mark.parametrize("group", ["comments", "posts", "workflow"])
+    def test_groups_beyond_tasks_need_the_allowlist(self, tmp_path: Path, group: str) -> None:
+        with pytest.raises(ConfigurationError, match="--write-communities"):
+            _resolve({**_required(tmp_path), "enable_writes": [group]})
+
+    # criterio: 15-C05
+    def test_tasks_alone_need_no_allowlist(self, tmp_path: Path) -> None:
+        settings = _resolve({**_required(tmp_path)}, {}, {"enable_writes": ["tasks"]})
+        assert settings.policy.groups == frozenset({WriteGroup.TASKS})
+
+    # criterio: 15-C08
+    def test_write_keys_are_allowed_in_the_table(self) -> None:
+        assert {"enable_writes", "write_communities", "max_writes", "dry_run_writes"} <= (
+            ALLOWED_KEYS
+        )

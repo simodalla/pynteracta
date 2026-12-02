@@ -375,7 +375,7 @@ Regole comuni a ogni task con codice:
   2. Controlli bloccanti. Commit: `test(mcp): scritture a gruppi, combinazioni e difese comuni
      (15-T17)`.
 
-### [ ] T18 – Impostazioni di rete delle scritture
+### [x] T18 – Impostazioni di rete delle scritture
 
 - Criteri: 15-C08, 15-C05 (rete)
 - Dipende da: T06

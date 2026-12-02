@@ -27,6 +27,14 @@ import platformdirs
 import structlog
 
 from pynteracta.exceptions import ConfigurationError
+from pynteracta.mcp_server.writes import (
+    DEFAULT_MAX_WRITES,
+    WriteGroup,
+    WritePolicy,
+    parse_communities,
+    parse_groups,
+    parse_max_writes,
+)
 
 _log = structlog.get_logger("pynteracta.mcp_server.http_settings")
 
@@ -52,7 +60,12 @@ DEFAULTS: dict[str, Any] = {
     "session_idle_timeout": 3600.0,
     "max_sessions": 200,
     "rate_limit": 60,
+    "enable_writes": frozenset(),
+    "write_communities": frozenset(),
+    "max_writes": DEFAULT_MAX_WRITES,
+    "dry_run_writes": False,
 }
+WRITE_KEYS = ("enable_writes", "write_communities", "max_writes", "dry_run_writes")
 
 
 class SecretBytes:
@@ -90,6 +103,20 @@ class HttpSettings:
     session_idle_timeout: float
     max_sessions: int
     rate_limit: int
+    enable_writes: frozenset[WriteGroup] = frozenset()
+    write_communities: frozenset[int] = frozenset()
+    max_writes: int = DEFAULT_MAX_WRITES
+    dry_run_writes: bool = False
+
+    @property
+    def policy(self) -> WritePolicy:
+        """La politica delle scritture (spec 15): gruppi, allowlist, tetto e prova."""
+        return WritePolicy(
+            groups=self.enable_writes,
+            communities=self.write_communities,
+            max_writes=self.max_writes,
+            dry_run=self.dry_run_writes,
+        )
 
 
 @dataclass(frozen=True)
@@ -151,6 +178,66 @@ def _whole(value: Any) -> int:
     return int(value)
 
 
+def _source(
+    name: str, options: Mapping[str, Any], environ: Mapping[str, str], table: Mapping[str, Any]
+) -> tuple[str, Any]:
+    """Da dove viene un'impostazione delle scritture (``option``, ``env``, ``file``) e il valore.
+
+    Un elenco vuoto passato come opzione vale "non data", come ``None``.
+    """
+    option = options.get(name)
+    if option is not None and option not in ([], ()):
+        return "option", option
+    env_value = environ.get(f"{ENV_PREFIX}{name.upper()}", "")
+    if env_value.strip():
+        return "env", env_value.strip()
+    if table.get(name) is not None:
+        return "file", table[name]
+    return "default", DEFAULTS[name]
+
+
+def _list(name: str, origin: str, value: Any) -> list[Any]:
+    """Un elenco: testo con virgole nella variabile, lista TOML nel file, lista nell'opzione."""
+    if origin == "env":
+        return [value]
+    if isinstance(value, list | tuple | frozenset | set):
+        return list(value)
+    if origin == "option" and isinstance(value, str):
+        return [value]
+    msg = f"Setting '{name}' must be a list ({_option_hint(name)})."
+    raise ConfigurationError(msg)
+
+
+def _write_settings(
+    options: Mapping[str, Any], environ: Mapping[str, str], table: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Le impostazioni delle scritture a gruppi, con la precedenza delle altre (15-C08)."""
+    hint = {name: _option_hint(name) for name in WRITE_KEYS}
+    origin, value = _source("enable_writes", options, environ, table)
+    groups = _list("enable_writes", origin, value)
+    if origin == "file" and not all(isinstance(item, str) for item in groups):
+        msg = f"Setting 'enable_writes' must be a list of group names ({hint['enable_writes']})."
+        raise ConfigurationError(msg)
+    origin, value = _source("write_communities", options, environ, table)
+    communities = _list("write_communities", origin, value)
+    _, max_writes = _source("max_writes", options, environ, table)
+    origin, dry_run = _source("dry_run_writes", options, environ, table)
+    if origin == "env":
+        if dry_run.lower() not in {"true", "false"}:
+            msg = f"Setting 'dry_run_writes' must be true or false ({hint['dry_run_writes']})."
+            raise ConfigurationError(msg)
+        dry_run = dry_run.lower() == "true"
+    elif not isinstance(dry_run, bool):
+        msg = f"Setting 'dry_run_writes' must be a boolean ({hint['dry_run_writes']})."
+        raise ConfigurationError(msg)
+    return {
+        "enable_writes": parse_groups(groups, option=hint["enable_writes"]),
+        "write_communities": parse_communities(communities, option=hint["write_communities"]),
+        "max_writes": parse_max_writes(max_writes, option=hint["max_writes"]),
+        "dry_run_writes": dry_run,
+    }
+
+
 def _path(value: Any) -> Path:
     return Path(str(value)).expanduser()
 
@@ -197,7 +284,7 @@ def resolve_http_settings(
     if (tls_cert is None) != (tls_key is None):
         msg = "Settings 'tls_cert_file' and 'tls_key_file' must be given together."
         raise ConfigurationError(msg)
-    return HttpSettings(
+    settings = HttpSettings(
         profile=None if profile is None else str(profile),
         host=str(pick("host")),
         port=_number("port", pick("port"), int, 1),
@@ -213,7 +300,11 @@ def resolve_http_settings(
         ),
         max_sessions=_number("max_sessions", pick("max_sessions"), int, 1),
         rate_limit=_number("rate_limit", pick("rate_limit"), int, 1),
+        **_write_settings(options, environ, table),
     )
+    # Gruppi oltre ``tasks`` senza allowlist: errore che nomina ``--write-communities``.
+    _ = settings.policy
+    return settings
 
 
 def _is_posix() -> bool:
