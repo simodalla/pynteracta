@@ -427,7 +427,7 @@ Regole comuni a ogni task con codice:
   5. Controlli bloccanti e `mkdocs build --strict`. Commit: `docs: guida alle scritture a gruppi
      del server MCP (15-T20)`.
 
-### [ ] T21 – Chiusura: PRD, `CLAUDE.md` e guida
+### [x] T21 – Chiusura: PRD, `CLAUDE.md` e guida
 
 - Criteri: nessuno. Si verifica con la rilettura del maintainer e con la verifica.
 - Dipende da: T20
