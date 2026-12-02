@@ -94,7 +94,7 @@ Tool names and descriptions are in English; you can write to the model in any la
 
 | Tool | Returns |
 |---|---|
-| `get_current_identity` | The authenticated user, the identity type, the profile, the tenant, whether task writes are enabled, and any startup warning |
+| `get_current_identity` | The authenticated user, the identity type, the profile, the tenant, the writes enabled on the server and those still possible in the session, and any startup warning |
 | `list_communities` | The communities whose posts you can read |
 | `get_community` | One community: name, description, member count, web link |
 | `get_post_definition` | Custom fields (with the catalog id of catalog fields) and workflow states of a community |
@@ -106,6 +106,7 @@ Tool names and descriptions are in English; you can write to the model in any la
 | `list_post_attachments` | Attachments of a post, **metadata only**: no content and no download link |
 | `list_catalog_entries` | Entries of a catalog |
 | `get_task` | One task, with the concurrency token needed to edit it |
+| `get_post_capabilities` | What you can do on a post: edit it, comment it, edit its workflow screen, and the workflow transitions you may execute now |
 
 People are returned with id, name and email; dates in ISO 8601 with the offset of the local
 time zone of your machine; objects carry their web link where one exists. Lists return one page

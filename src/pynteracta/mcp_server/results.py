@@ -21,7 +21,7 @@ from pynteracta.models.facade.communities import (
     PostDefinition,
     PostFieldDefinition,
 )
-from pynteracta.models.facade.posts import Post
+from pynteracta.models.facade.posts import Post, PostCapabilities
 from pynteracta.models.facade.tasks import Task, TaskWriteResult
 from pynteracta.urls import WebUrls
 
@@ -83,8 +83,9 @@ def person(value: Any) -> dict[str, Any] | None:
 def identity(me: CurrentUserResponse, *, tenant: str, fields: dict[str, Any]) -> dict[str, Any]:
     """L'identità corrente: l'utente, il tenant e i campi della sorgente del client.
 
-    Su stdio la sorgente dà tipo di identità, nome del profilo, scritture e avvisi; in rete dà
-    l'origine ``server_login`` al posto del nome del profilo (RF-028f).
+    Su stdio la sorgente dà tipo di identità, nome del profilo e avvisi; in rete dà l'origine
+    ``server_login`` al posto del nome del profilo (RF-028f). I campi delle scritture
+    (gruppi, allowlist, prova, tetto) vengono dal contesto, uguali nei due trasporti.
     """
     result: dict[str, Any] = {
         "user": person(me.raw.userData),
@@ -95,7 +96,8 @@ def identity(me: CurrentUserResponse, *, tenant: str, fields: dict[str, Any]) ->
     if "origin" in fields:
         result["origin"] = fields["origin"]
     result["tenant"] = tenant
-    result["task_writes_enabled"] = fields["task_writes_enabled"]
+    for name in ("write_groups", "write_communities", "dry_run", "max_writes", "writes_remaining"):
+        result[name] = fields[name]
     result["warnings"] = list(fields["warnings"])
     return result
 
@@ -296,6 +298,28 @@ def catalog_entry(item: Any) -> dict[str, Any]:
         "id": data.get("id"),
         "label": data.get("label"),
         "external_id": data.get("externalId"),
+    }
+
+
+def post_capabilities(post_id: int, capabilities: PostCapabilities) -> dict[str, Any]:
+    """Che cosa l'identità corrente può fare su un post, con le transizioni permesse."""
+    operations = []
+    for item in capabilities.raw.workflowPermittedOperations or []:
+        data = as_dict(getattr(item, "root", item))
+        operations.append(
+            {
+                "id": data.get("id"),
+                "name": data.get("name"),
+                "to_state": _workflow_state(data.get("toState")),
+                "has_screen": data.get("screen") is not None,
+            }
+        )
+    return {
+        "post_id": post_id,
+        "can_modify": capabilities.can_modify,
+        "can_add_comment": capabilities.can_add_comment,
+        "can_edit_workflow_screen_data": capabilities.can_edit_workflow_screen_data,
+        "workflow_operations": operations,
     }
 
 

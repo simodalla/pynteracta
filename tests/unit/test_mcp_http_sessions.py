@@ -228,7 +228,6 @@ class TestPersonSessions:
         assert _Harness().sessions().identity_fields() == {
             "identity_type": "google_oauth2",
             "origin": "server_login",
-            "task_writes_enabled": False,
             "warnings": (),
         }
 

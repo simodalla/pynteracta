@@ -19,7 +19,7 @@ _SA = Profile(base_url=TENANT, service_account_key=SA_KEY)
 
 
 def test_profile_source_builds_one_client_and_reuses_it() -> None:
-    source = ProfileSource(profile=_SA, profile_name="sa", enable_task_writes=False, warnings=())
+    source = ProfileSource(profile=_SA, profile_name="sa", warnings=())
     with source.acquire() as first:
         assert isinstance(first, InteractaClient)
     with source.acquire() as second:
@@ -27,7 +27,7 @@ def test_profile_source_builds_one_client_and_reuses_it() -> None:
 
 
 def test_profile_source_serialises_calls() -> None:
-    source = ProfileSource(profile=_SA, profile_name="sa", enable_task_writes=False, warnings=())
+    source = ProfileSource(profile=_SA, profile_name="sa", warnings=())
     inside = threading.Event()
     release = threading.Event()
     entered: list[str] = []
@@ -70,20 +70,17 @@ def test_profile_source_opens_keychain_only_for_google_session(
         return kc
 
     monkeypatch.setattr(keychain, "open_keychain", open_keychain)
-    source = ProfileSource(profile=profile, profile_name="p", enable_task_writes=False, warnings=())
+    source = ProfileSource(profile=profile, profile_name="p", warnings=())
     with source.acquire():
         pass
     assert bool(opened) is opens_keychain
 
 
 def test_identity_fields_of_profile_source() -> None:
-    source = ProfileSource(
-        profile=_SA, profile_name="sa", enable_task_writes=True, warnings=("avviso",)
-    )
+    source = ProfileSource(profile=_SA, profile_name="sa", warnings=("avviso",))
     assert source.identity_fields() == {
         "identity_type": "service_account",
         "profile_name": "sa",
-        "task_writes_enabled": True,
         "warnings": ("avviso",),
     }
 

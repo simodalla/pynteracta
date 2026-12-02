@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Strumenti di lettura del server MCP, sempre attivi (RF-027b).
+"""Strumenti di lettura del server MCP, sempre attivi (RF-027b, RF-031).
 
 Ogni strumento è una funzione sincrona, che fastmcp esegue in un thread di lavoro: prende il
 lock del contesto, ottiene il client, fa al più una richiesta di elenco verso Interacta e
@@ -44,7 +44,9 @@ _PAGING = (
 _IDENTITY = (
     "Who this server acts as on Interacta. Returns the authenticated user (id, name, email), "
     "the identity type (`google_oauth2` for a person, `service_account` for a technical "
-    "identity), the tenant address, whether task writes are enabled, and any startup "
+    "identity), the tenant address, the writes enabled on this server (`write_groups`, "
+    "`write_communities`, `dry_run`, `max_writes` and `writes_remaining`, the writes still "
+    "possible in this session, null when no capped group is enabled) and any startup "
     "warnings. On the local server the identity is the one of a local pynteracta profile, "
     "whose profile name is returned; on the network server the identity is personal and "
     "comes from the sign-in on the server (`origin` is `server_login`)."
@@ -101,6 +103,13 @@ _GET_TASK = (
     f"token to pass to `edit_task`. {THIRD_PARTY_NOTICE}"
 )
 
+_GET_POST_CAPABILITIES = (
+    "What the current identity can do on a post: `can_modify`, `can_add_comment`, "
+    "`can_edit_workflow_screen_data`, and the workflow transitions it may execute now, each "
+    "with id, name, target state (id and name) and whether it asks for a screen "
+    "(`has_screen`)."
+)
+
 CommunityId = Annotated[int, Field(description="Id of the community.")]
 PostId = Annotated[int, Field(description="Id of the post.")]
 PageSize = Annotated[
@@ -125,7 +134,7 @@ def register_read_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
     def get_current_identity() -> dict[str, Any]:
         with ctx.session() as client:
             return results.identity(
-                client.users.me(), tenant=ctx.tenant, fields=ctx.source.identity_fields()
+                client.users.me(), tenant=ctx.tenant, fields=ctx.identity_fields()
             )
 
     @mcp.tool(description=_LIST_COMMUNITIES, annotations=READ_ONLY)
@@ -348,3 +357,14 @@ def register_read_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
     ) -> dict[str, Any]:
         with ctx.session() as client:
             return results.task(client.tasks.get(task_id), client.web_urls)
+
+    _register_post_capabilities(mcp, ctx)
+
+
+def _register_post_capabilities(mcp: FastMCP[Any], ctx: ServerContext) -> None:
+    """``get_post_capabilities``, sempre attivo (spec 15): serve ai gruppi di scrittura."""
+
+    @mcp.tool(description=_GET_POST_CAPABILITIES, annotations=READ_ONLY)
+    def get_post_capabilities(post_id: PostId) -> dict[str, Any]:
+        with ctx.session() as client:
+            return results.post_capabilities(post_id, client.posts.capabilities(post_id))

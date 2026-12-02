@@ -70,7 +70,7 @@ class TestToolList:
         )
         async with Client(stdio_server) as client:
             stdio = _described(await client.list_tools())
-        assert len(network) == 12  # noqa: PLR2004
+        assert len(network) == 13  # noqa: PLR2004
         assert network == stdio
         assert network == snapshot
 
@@ -112,12 +112,16 @@ class TestIdentity:
             "identity_type": "google_oauth2",
             "origin": "server_login",
             "tenant": TENANT,
-            "task_writes_enabled": False,
+            "write_groups": [],
+            "write_communities": [],
+            "dry_run": False,
+            "max_writes": 20,
+            "writes_remaining": None,
             "warnings": [],
         }
 
 
-_READ_CALLS = [(name, args) for name, args in ALL_TOOL_CALLS[1:12]]
+_READ_CALLS = [(name, args) for name, args in ALL_TOOL_CALLS[1:13]]
 
 
 class TestParity:
@@ -126,7 +130,7 @@ class TestParity:
     async def test_read_tools_return_the_same_results(
         self, tmp_path: Path, memory_keychain: MemoryKeychain, tz_rome: None
     ) -> None:
-        assert len(_READ_CALLS) == 11  # noqa: PLR2004
+        assert len(_READ_CALLS) == 12  # noqa: PLR2004
         with respx.mock:
             mock_google_exchange()
             mock_all_tools()

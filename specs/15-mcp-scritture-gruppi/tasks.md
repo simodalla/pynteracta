@@ -188,7 +188,7 @@ Regole comuni a ogni task con codice:
   3. Controlli bloccanti. Commit: `feat(cli): opzioni delle scritture a gruppi in mcp serve
      (15-T09)`.
 
-### [ ] T10 – Identità, istruzioni, avvisi e `get_post_capabilities`
+### [x] T10 – Identità, istruzioni, avvisi e `get_post_capabilities`
 
 - Criteri: 15-C11, 15-C12 (stdio), 15-C41, 15-C29, 15-C01 (13 letture)
 - Dipende da: T08

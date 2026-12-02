@@ -50,7 +50,6 @@ class ProfileSource:
 
     profile: Profile
     profile_name: str
-    enable_task_writes: bool
     warnings: tuple[str, ...]
     # Una chiamata verso Interacta alla volta: il client è sincrono e il rinnovo del token non
     # deve sovrapporsi (RF-027a).
@@ -87,11 +86,10 @@ class ProfileSource:
         return LOCAL_KEY
 
     def identity_fields(self) -> dict[str, Any]:
-        """Tipo di identità, nome del profilo, scritture e avvisi dell'avvio."""
+        """Tipo di identità, nome del profilo e avvisi dell'avvio."""
         return {
             "identity_type": self.profile.auth_method,
             "profile_name": self.profile_name,
-            "task_writes_enabled": self.enable_task_writes,
             "warnings": self.warnings,
         }
 
@@ -218,10 +216,9 @@ class PersonSessions:
         return self._current_person().sub
 
     def identity_fields(self) -> dict[str, Any]:
-        """In rete l'identità è personale e arriva dal login sul server; scritture spente."""
+        """In rete l'identità è personale e arriva dal login sul server."""
         return {
             "identity_type": "google_oauth2",
             "origin": "server_login",
-            "task_writes_enabled": False,
             "warnings": (),
         }

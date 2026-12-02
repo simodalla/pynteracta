@@ -54,8 +54,8 @@ from pynteracta import keychain
 from pynteracta.config import Profile
 from pynteracta.mcp_server.server import (
     SERVICE_ACCOUNT_WARNING,
-    SERVICE_ACCOUNT_WRITES_WARNING,
     ServerContext,
+    service_account_writes_warning,
 )
 
 _COMMUNITIES = f"{BASE_URL}/communication/settings/communities"
@@ -67,6 +67,7 @@ _CATALOG_ID = 55
 
 class TestIdentity:
     # criterio: 11-C12
+    # criterio: 15-C11
     @pytest.mark.asyncio
     @respx.mock
     async def test_personal_identity(self, tmp_path: Path, memory_keychain: MemoryKeychain) -> None:
@@ -79,7 +80,11 @@ class TestIdentity:
             "identity_type": "google_oauth2",
             "profile": GOOGLE_PROFILE,
             "tenant": TENANT,
-            "task_writes_enabled": False,
+            "write_groups": [],
+            "write_communities": [],
+            "dry_run": False,
+            "max_writes": 20,
+            "writes_remaining": None,
             "warnings": [],
         }
 
@@ -89,7 +94,7 @@ class TestIdentity:
         ("writes", "warnings"),
         [
             (False, [SERVICE_ACCOUNT_WARNING]),
-            (True, [SERVICE_ACCOUNT_WARNING, SERVICE_ACCOUNT_WRITES_WARNING]),
+            (True, [SERVICE_ACCOUNT_WARNING, service_account_writes_warning(("tasks",))]),
         ],
     )
     @respx.mock
@@ -102,7 +107,7 @@ class TestIdentity:
             data = data_of(await call(client, "get_current_identity"))
         assert data["identity_type"] == "service_account"
         assert data["profile"] == SA_PROFILE
-        assert data["task_writes_enabled"] is writes
+        assert data["write_groups"] == (["tasks"] if writes else [])
         assert data["warnings"] == warnings
 
 
@@ -743,13 +748,17 @@ class TestStdioCharacterization:
             data = data_of(await call(client, "get_current_identity"))
         warnings = [SERVICE_ACCOUNT_WARNING]
         if writes:
-            warnings.append(SERVICE_ACCOUNT_WRITES_WARNING)
+            warnings.append(service_account_writes_warning(("tasks",)))
         assert data == {
             "user": {"id": _USER_ID, "name": PERSON_NAME, "email": PERSON_EMAIL},
             "identity_type": "service_account",
             "profile": SA_PROFILE,
             "tenant": TENANT,
-            "task_writes_enabled": writes,
+            "write_groups": ["tasks"] if writes else [],
+            "write_communities": [],
+            "dry_run": False,
+            "max_writes": 20,
+            "writes_remaining": None,
             "warnings": warnings,
         }
 
@@ -818,3 +827,67 @@ class TestStdioCharacterization:
         )
         assert context.get_client() is context.get_client()
         assert bool(opened) is opens_keychain
+
+
+class TestPostCapabilities:
+    # criterio: 15-C29
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_capabilities(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        route = respx.get(f"{POSTS_DATA}/post-capabilities/501").mock(
+            return_value=httpx.Response(
+                200, json=load_payload("get_post_capabilities_response.json")
+            )
+        )
+        async with connect(tmp_path) as client:
+            data = data_of(await call(client, "get_post_capabilities", {"post_id": 501}))
+        assert route.call_count == 1
+        assert data == {
+            "post_id": 501,
+            "can_modify": False,
+            "can_add_comment": True,
+            "can_edit_workflow_screen_data": False,
+            "workflow_operations": [
+                {
+                    "id": 12,
+                    "name": "Approva",
+                    "to_state": {"id": 33, "name": "Approvato"},
+                    "has_screen": False,
+                },
+                {
+                    "id": 13,
+                    "name": "Rifiuta",
+                    "to_state": {"id": 31, "name": "Bozza"},
+                    "has_screen": False,
+                },
+            ],
+        }
+
+    # criterio: 15-C29
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_capabilities_without_transitions(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        respx.get(f"{POSTS_DATA}/post-capabilities/501").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "canModify": True,
+                    "workflowPermittedOperations": [
+                        {"id": 4, "name": "Chiudi", "toState": None, "screen": {"id": 9}}
+                    ],
+                },
+            )
+        )
+        async with connect(tmp_path) as client:
+            data = data_of(await call(client, "get_post_capabilities", {"post_id": 501}))
+        assert data == {
+            "post_id": 501,
+            "can_modify": True,
+            "can_add_comment": None,
+            "can_edit_workflow_screen_data": None,
+            "workflow_operations": [
+                {"id": 4, "name": "Chiudi", "to_state": None, "has_screen": True}
+            ],
+        }
