@@ -173,7 +173,7 @@ Regole comuni a ogni task con codice:
      `max_writes`, `dry_run_writes`; `enable_task_writes` aggiunge `tasks`.
   4. Controlli bloccanti. Commit: `feat(mcp): scritture accese a gruppi su stdio (15-T08)`.
 
-### [ ] T09 – Opzioni della CLI `mcp serve`
+### [x] T09 – Opzioni della CLI `mcp serve`
 
 - Criteri: 15-C04, 15-C05 (stdio)
 - Dipende da: T08

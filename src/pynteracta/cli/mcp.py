@@ -49,6 +49,40 @@ def mcp_serve(  # noqa: PLR0913
             ),
         ),
     ] = False,
+    enable_writes: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--enable-writes",
+            help=(
+                "Write groups to expose: tasks, comments, posts, workflow. Repeatable or "
+                "comma-separated. Without it the server is read-only."
+            ),
+        ),
+    ] = None,
+    write_communities: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--write-communities",
+            help=(
+                "Ids of the communities where writes are allowed. Repeatable or "
+                "comma-separated; required by comments, posts and workflow."
+            ),
+        ),
+    ] = None,
+    max_writes: Annotated[
+        str | None,
+        typer.Option(
+            "--max-writes",
+            help="Maximum writes of comments, posts and workflow (default 20).",
+        ),
+    ] = None,
+    dry_run_writes: Annotated[
+        bool,
+        typer.Option(
+            "--dry-run-writes",
+            help="Return the request each write would send, without sending it.",
+        ),
+    ] = False,
     transport: Annotated[
         Transport,
         typer.Option("--transport", help="stdio (local, default) or http (network server)."),
@@ -148,7 +182,10 @@ def mcp_serve(  # noqa: PLR0913
     protocol only and logs go to standard error. Sign in first with
     `pynteracta auth login --google`.
 
-    With `--transport http` the server is read-only and acts with the personal identity of
+    Writes are off by default: `--enable-writes` turns on groups of tools, comments, posts
+    and workflow only in the communities of `--write-communities`.
+
+    With `--transport http` the server acts with the personal identity of
     whoever signs in through it with their Google account. Settings also come from
     PYNTERACTA_MCP_* variables and from the [mcp_server] table of config.toml; secrets are
     given only as files. Neither server ever opens the browser. Needs the `pynteracta[mcp]`
@@ -177,10 +214,23 @@ def mcp_serve(  # noqa: PLR0913
     network: dict[str, Any] = (
         {"transport": transport.value, "http": http} if transport is Transport.http else {}
     )
+    # Le opzioni delle scritture valgono nei due trasporti; passano solo quelle date.
+    writes: dict[str, Any] = {
+        name: value
+        for name, value in {
+            "enable_writes": enable_writes,
+            "write_communities": write_communities,
+            "max_writes": max_writes,
+        }.items()
+        if value
+    }
+    if dry_run_writes:
+        writes["dry_run_writes"] = True
     try:
         mcp_server.serve(
             profile if profile is not None else state.profile,
             enable_task_writes=enable_task_writes,
+            **writes,
             log_level=state.log_level,
             config_file=state.config_file,
             overrides=_profile_overrides(state),
