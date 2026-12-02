@@ -91,7 +91,7 @@ Regole comuni a ogni task con codice:
   3. Controlli bloccanti; `git diff --stat tests/unit/test_cli_posts_write.py` vuoto. Commit:
      `refactor: patch dei post in un modulo interno condiviso (15-T03)`.
 
-### [ ] T04 – Markdown in delta con mistune
+### [x] T04 – Markdown in delta con mistune
 
 - Criteri: 15-C36
 - Dipende da: T01 (passo 3, attributi resi; se un elemento non è reso, la spec si precisa prima)
