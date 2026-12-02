@@ -1,6 +1,62 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.19.0] - 2026-12-02
+
+### Build
+
+- **mcp**: Mistune e conversione del Markdown in delta (15-T04)
+
+### Chores
+
+- Caratterizzazione degli errori delle scritture dei task (15-T02)
+- **mcp**: Scritture a gruppi, combinazioni e difese comuni (15-T17)
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.18.0
+- Prompt della spec 15 riletto dopo la chiusura della spec 14
+- ADR 0005, ricerca di utenti e gruppi via MCP ritirata
+- Prompt della spec 15 (scritture a gruppi) riletto sul codice
+- Spec 15, scritture del server MCP accese a gruppi
+- Spec 15 precisata, tetto in rete per persona e client_uid senza community
+- Piano 15, scritture del server MCP accese a gruppi
+- Task 15, scritture del server MCP accese a gruppi
+- Esiti delle verifiche sul campo della spec 15 (15-T01)
+- Spec 15 precisata con gli esiti delle verifiche sul campo (15-T01)
+- Guida alle scritture a gruppi del server MCP (15-T20)
+- Chiusura della spec 15, PRD e CLAUDE.md (15-T21)
+- Verifica 15, scritture del server MCP accese a gruppi
+- **cli**: Posts edit conserva la programmazione di una bozza
+- Release v0.19.0, riga di ROADMAP a shipped
+
+### Features
+
+- **mcp**: Conversione del delta in Markdown (15-T05)
+- **mcp**: Politica delle scritture e tetto per sessione (15-T06)
+- **mcp**: Errori delle scritture a gruppi (15-T07)
+- **mcp**: Scritture accese a gruppi su stdio (15-T08)
+- **cli**: Opzioni delle scritture a gruppi in mcp serve (15-T09)
+- **mcp**: Identità, istruzioni e capacità del post (15-T10)
+- **mcp**: Validazione dei campi custom e di screen (15-T11)
+- **mcp**: Allowlist e prova per le scritture dei task (15-T12)
+- **mcp**: Gruppo comments, add_comment (15-T13)
+- **mcp**: Gruppo posts, creazione e ricerca per client_uid (15-T14)
+- **mcp**: Gruppo posts, modifica come patch (15-T15)
+- **mcp**: Gruppo workflow, transizioni e screen (15-T16)
+- **mcp**: Impostazioni di rete delle scritture a gruppi (15-T18)
+- **mcp**: Scritture a gruppi nel server di rete (15-T19)
+
+### Fixes
+
+- **mcp**: Correzioni della revisione su delta e opzioni delle scritture
+- **mcp**: Allowlist dei task senza post e DELTA_AREA riletti
+- **cli**: Posts edit su una bozza la lascia bozza
+
+### Refactors
+
+- Patch dei post in un modulo interno condiviso (15-T03)
+
 ## [0.18.0] - 2026-12-01
 
 ### Build
