@@ -138,7 +138,7 @@ Regole comuni a ogni task con codice:
   3. Controlli bloccanti. Commit: `feat(mcp): politica delle scritture e tetto per sessione
      (15-T06)`.
 
-### [ ] T07 – Errori delle scritture a gruppi
+### [x] T07 – Errori delle scritture a gruppi
 
 - Criteri: parte di 15-C34 e 15-C35 (suggerimenti per strumento)
 - Dipende da: T02
@@ -147,8 +147,8 @@ Regole comuni a ogni task con codice:
   `outcome_hint` di una `WritePhase`; senza suggerimenti della fase, il testo di T02 invariato.
 - Passi:
   1. Test (rossi: categorie e campi assenti).
-  2. `errors.py`: categorie, eccezioni `WriteNotAllowed` e `WriteLimitReached`, suggerimenti
-     nella `WritePhase`.
+  2. `errors.py`: categorie, eccezioni `WriteNotAllowedError` e `WriteLimitReachedError`
+     (suffisso `Error` voluto da ruff N818), suggerimenti nella `WritePhase`.
   3. Controlli bloccanti (T02 verde). Commit: `feat(mcp): errori delle scritture a gruppi
      (15-T07)`.
 

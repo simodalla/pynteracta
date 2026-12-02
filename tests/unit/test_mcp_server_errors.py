@@ -48,13 +48,21 @@ from pynteracta.config import Profile
 from pynteracta.logging import setup_default_logging
 from pynteracta.mcp_server import results, server
 from pynteracta.mcp_server.errors import (
+    CONFLICT,
     HINTS,
     RATE_LIMITED,
+    UNKNOWN_OUTCOME,
+    WRITE_LIMIT_REACHED,
+    WRITE_NOT_ALLOWED,
     ArgumentError,
+    WriteLimitReachedError,
+    WriteNotAllowedError,
+    WritePhase,
     WriteRequest,
     classify,
     format_error,
     tool_error,
+    unknown_outcome_error,
 )
 from pynteracta.mcp_server.inputs import (
     DEFAULT_PAGE_SIZE,
@@ -282,6 +290,96 @@ class TestFormat:
     def test_argument_error_text(self) -> None:
         text = str(tool_error(ArgumentError("expiration: time zone offset required")))
         assert text.startswith("[validation] expiration: time zone offset required — What to do:")
+
+
+class TestWriteGroupErrors:
+    """Errori delle scritture a gruppi: categorie nuove e suggerimenti per strumento (spec 15)."""
+
+    _CONFLICT_HINT = "The post changed after it was read: read it again with get_post_for_edit"
+    _OUTCOME_HINT = (
+        "The post may or may not have been created: look for it with find_post_by_client_uid "
+        "and client_uid 3f2c"
+    )
+
+    def _phase(self) -> WritePhase:
+        write = WritePhase(conflict_hint=self._CONFLICT_HINT, outcome_hint=self._OUTCOME_HINT)
+        write.begin("POST", "communication/tasks/manage/create-task/7")
+        return write
+
+    # criterio: 15-C34
+    def test_write_not_allowed(self) -> None:
+        error = WriteNotAllowedError(34)
+        assert isinstance(error, ArgumentError)
+        assert classify(error) == WRITE_NOT_ALLOWED
+        assert classify(error, phase="write", write_request=_WRITE) == WRITE_NOT_ALLOWED
+        text = str(tool_error(error))
+        assert text.startswith("[write_not_allowed] ")
+        assert "34" in text
+        assert text.endswith("What to do: " + HINTS[WRITE_NOT_ALLOWED] + ".")
+        assert "do not retry" in HINTS[WRITE_NOT_ALLOWED].lower()
+
+    # criterio: 15-C34
+    def test_write_limit_reached_on_stdio(self) -> None:
+        error = WriteLimitReachedError(20, idle_timeout=None)
+        assert isinstance(error, ArgumentError)
+        assert classify(error) == WRITE_LIMIT_REACHED
+        text = str(tool_error(error))
+        assert text.startswith("[write_limit_reached] ")
+        assert "20" in text
+        assert "restart" in text.lower()
+        assert "minutes" not in text
+
+    # criterio: 15-C34
+    def test_write_limit_reached_in_the_network_names_the_pause(self) -> None:
+        text = str(tool_error(WriteLimitReachedError(5, idle_timeout=3600), mode="http"))
+        assert text.startswith("[write_limit_reached] ")
+        assert "60 minutes" in text
+        assert "restart" not in text.lower()
+
+    # criterio: 15-C34
+    def test_policy_refusals_are_never_unknown_outcome(self) -> None:
+        write = self._phase()
+        for error in (WriteNotAllowedError(1), WriteLimitReachedError(1, idle_timeout=None)):
+            text = str(tool_error(error, phase="write", write=write))
+            assert not text.startswith("[unknown_outcome]")
+
+    # criterio: 15-C35
+    def test_conflict_uses_the_hint_of_the_phase(self) -> None:
+        error = exc.ConcurrencyError(
+            "Conflict",
+            status_code=409,
+            request_id="req-9",
+            request_url=_WRITE_URL,
+            request_method="POST",
+        )
+        text = str(tool_error(error, phase="write", write=self._phase()))
+        assert text == (
+            f"[conflict] Conflict — What to do: {self._CONFLICT_HINT}. (HTTP 409, request id req-9)"
+        )
+
+    # criterio: 15-C35
+    def test_unknown_outcome_uses_the_hint_of_the_phase(self) -> None:
+        error = exc.TransportError("timed out", request_url=_WRITE_URL, request_method="POST")
+        text = str(tool_error(error, phase="write", write=self._phase()))
+        assert text == f"[unknown_outcome] timed out — What to do: {self._OUTCOME_HINT}."
+        unreadable = str(unknown_outcome_error(self._phase()))
+        assert unreadable.startswith("[unknown_outcome] ")
+        assert unreadable.endswith(f"What to do: {self._OUTCOME_HINT}.")
+
+    # criterio: 15-C35
+    def test_phase_takes_the_request_when_none_is_given(self) -> None:
+        error = exc.TransportError("timed out", request_url=_WRITE_URL, request_method="POST")
+        write = self._phase()
+        assert str(tool_error(error, phase="write", write=write)) == str(
+            tool_error(error, phase="write", write=write, write_request=write.request)
+        )
+
+    # criterio: 15-C35
+    def test_default_hints_of_the_phase_are_those_of_the_tasks(self) -> None:
+        write = WritePhase()
+        assert write.conflict_hint == HINTS[CONFLICT]
+        assert write.outcome_hint == HINTS[UNKNOWN_OUTCOME]
+        assert str(unknown_outcome_error(write)) == str(unknown_outcome_error())
 
 
 class TestInputs:

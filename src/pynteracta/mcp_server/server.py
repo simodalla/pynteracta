@@ -186,7 +186,9 @@ class ServerContext:
         except (ArgumentError, InteractaError) as error:
             request = write.request if write is not None else None
             phase: Phase = "write" if request is not None else "read"
-            raise tool_error(error, phase=phase, write_request=request, mode=self.mode) from None
+            raise tool_error(
+                error, phase=phase, write_request=request, mode=self.mode, write=write
+            ) from None
         except ToolError:
             raise
         except Exception:
@@ -194,7 +196,7 @@ class ServerContext:
                 raise
             # Dopo l'inizio della scrittura un errore inatteso (risposta non JSON, corpo che
             # non è un oggetto, risultato illeggibile) non dice se la scrittura è applicata.
-            raise unknown_outcome_error() from None
+            raise unknown_outcome_error(write) from None
 
 
 def load_server_config(config_file: Path | None) -> Config:

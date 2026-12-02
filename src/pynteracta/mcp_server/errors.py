@@ -39,6 +39,8 @@ UNKNOWN_OUTCOME = "unknown_outcome"
 NETWORK = "network"
 SERVER_ERROR = "server_error"
 RATE_LIMITED = "rate_limited"
+WRITE_NOT_ALLOWED = "write_not_allowed"
+WRITE_LIMIT_REACHED = "write_limit_reached"
 
 _LOGIN_HINT = "Run `pynteracta auth login --google` in a terminal, outside this server, then retry"
 # In rete il login lo fa il client MCP verso il server, non un comando nel terminale (RF-028f).
@@ -67,13 +69,50 @@ HINTS: dict[str, str] = {
     NETWORK: "Retry later; this server does not retry by itself",
     SERVER_ERROR: "Retry later",
     RATE_LIMITED: "Wait a minute before calling again; this server does not retry by itself",
+    WRITE_NOT_ALLOWED: (
+        "Do not retry: this community is not enabled for writes on this server. Ask whoever "
+        "runs the server if it should be"
+    ),
+    WRITE_LIMIT_REACHED: (
+        "Tell the person; do not retry. A restarted server starts again from the full limit"
+    ),
 }
+_NETWORK_LIMIT_HINT = (
+    "Tell the person; do not retry. The count starts again after the pause named in the message"
+)
 
 _URL_RE = re.compile(r"https?://[^\s\"'<>]+")
 
 
 class ArgumentError(Exception):
     """Argomenti di uno strumento rifiutati dal server MCP prima di qualunque richiesta."""
+
+
+class WriteNotAllowedError(ArgumentError):
+    """Scrittura su una community fuori dall'allowlist, rifiutata prima di scrivere (spec 15)."""
+
+    def __init__(self, community_id: int) -> None:
+        self.community_id = community_id
+        super().__init__(f"Community {community_id} is not enabled for writes on this server")
+
+
+class WriteLimitReachedError(ArgumentError):
+    """Tetto di scritture della sessione raggiunto, prima di scrivere (spec 15).
+
+    ``idle_timeout`` è la pausa senza chiamate che azzera il conteggio in rete; ``None`` su
+    stdio, dove il conteggio dura quanto il processo.
+    """
+
+    def __init__(self, max_writes: int, *, idle_timeout: float | None) -> None:
+        self.max_writes = max_writes
+        self.idle_timeout = idle_timeout
+        message = f"The limit of {max_writes} writes for this session is reached"
+        if idle_timeout is None:
+            message += "; it lasts until the server is restarted"
+        else:
+            minutes = max(round(idle_timeout / 60), 1)
+            message += f"; it starts again after {minutes} minutes without calls"
+        super().__init__(message)
 
 
 @dataclass(frozen=True)
@@ -100,10 +139,14 @@ class WritePhase:
     """Dice a che punto è uno strumento di scrittura quando un errore lo interrompe.
 
     Finché ``request`` è ``None`` lo strumento sta validando o rileggendo (fase di lettura);
-    :meth:`begin` va chiamata subito prima della richiesta di scrittura.
+    :meth:`begin` va chiamata subito prima della richiesta di scrittura. ``conflict_hint`` e
+    ``outcome_hint`` dicono, per lo strumento, che cosa rileggere dopo un conflitto e che cosa
+    controllare dopo un esito sconosciuto; i predefiniti sono quelli dei task.
     """
 
     request: WriteRequest | None = None
+    conflict_hint: str = HINTS[CONFLICT]
+    outcome_hint: str = HINTS[UNKNOWN_OUTCOME]
 
     def begin(self, method: str, path: str) -> None:
         """Segna l'inizio della richiesta di scrittura."""
@@ -119,6 +162,10 @@ def classify(  # noqa: PLR0911
     è un esito sconosciuto; lo stesso errore su un'altra richiesta (rinnovo del token) no, perché
     nulla è stato inviato.
     """
+    if isinstance(error, WriteNotAllowedError):
+        return WRITE_NOT_ALLOWED
+    if isinstance(error, WriteLimitReachedError):
+        return WRITE_LIMIT_REACHED
     if isinstance(error, ArgumentError):
         return VALIDATION
     if (
@@ -175,7 +222,13 @@ def _safe_message(error: Exception) -> str:
     return _URL_RE.sub(_origin, message) or type(error).__name__
 
 
-def _hint(category: str, message: str, mode: Mode) -> str:
+def _hint(category: str, message: str, mode: Mode, write: WritePhase | None = None) -> str:
+    if write is not None and category == CONFLICT:
+        return write.conflict_hint
+    if write is not None and category == UNKNOWN_OUTCOME:
+        return write.outcome_hint
+    if category == WRITE_LIMIT_REACHED and mode == "http":
+        return _NETWORK_LIMIT_HINT
     if category == AUTHENTICATION and mode == "http":
         return _NETWORK_LOGIN_HINT
     if category == AUTHENTICATION and "invalid_client" in message:
@@ -186,12 +239,14 @@ def _hint(category: str, message: str, mode: Mode) -> str:
 _UNREADABLE_WRITE = "The write request was sent but its response could not be read"
 
 
-def unknown_outcome_error() -> ToolError:
+def unknown_outcome_error(write: WritePhase | None = None) -> ToolError:
     """L'esito sconosciuto di una scrittura partita la cui risposta non si legge (RNF-009).
 
     Il messaggio è fisso: i dettagli dell'eccezione possono contenere la risposta di Interacta.
+    Il suggerimento è quello della ``WritePhase`` dello strumento, se data.
     """
-    return ToolError(format_error(UNKNOWN_OUTCOME, _UNREADABLE_WRITE, HINTS[UNKNOWN_OUTCOME]))
+    hint = write.outcome_hint if write is not None else HINTS[UNKNOWN_OUTCOME]
+    return ToolError(format_error(UNKNOWN_OUTCOME, _UNREADABLE_WRITE, hint))
 
 
 def _exchange_rejected(error: Exception) -> bool:
@@ -208,12 +263,17 @@ def tool_error(
     phase: Phase = "read",
     write_request: WriteRequest | None = None,
     mode: Mode = "stdio",
+    write: WritePhase | None = None,
 ) -> ToolError:
     """Il ``ToolError`` da sollevare per un errore tipizzato della libreria o degli argomenti.
 
     ``mode`` è il trasporto del server: in rete l'errore di autenticazione invita a rifare il
     login dal client MCP, su stdio a eseguire ``pynteracta auth login`` in un terminale.
+    ``write`` è la fase dello strumento di scrittura: dà la richiesta, se ``write_request``
+    manca, e i suggerimenti di conflitto ed esito sconosciuto.
     """
+    if write_request is None and write is not None:
+        write_request = write.request
     category = classify(error, phase=phase, write_request=write_request)
     if mode == "http" and _exchange_rejected(error):
         # In rete un rifiuto dello scambio (``401`` o ``403``, per esempio un account Google
@@ -224,7 +284,11 @@ def tool_error(
     request_id = error.request_id if isinstance(error, exc.InteractaError) else None
     return ToolError(
         format_error(
-            category, message, _hint(category, message, mode), status=status, request_id=request_id
+            category,
+            message,
+            _hint(category, message, mode, write),
+            status=status,
+            request_id=request_id,
         )
     )
 

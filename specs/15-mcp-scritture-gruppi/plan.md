@@ -136,7 +136,7 @@ strumento(args)
   `write.conflict_hint` per `conflict` e `write.outcome_hint` per `unknown_outcome` (con il
   `client_uid` già nel testo del suggerimento), e `unknown_outcome_error(write)` lo stesso.
   `write_not_allowed` e `write_limit_reached` nascono da due eccezioni nuove del server
-  (`WriteNotAllowed`, `WriteLimitReached`), tradotte come `ArgumentError`, prima di
+  (`WriteNotAllowedError`, `WriteLimitReachedError`), tradotte come `ArgumentError`, prima di
   `write.begin`: mai esito sconosciuto.
 - **Tetto in rete**: `WriteActivityMiddleware.on_call_tool` legge il `sub` dal token e chiama
   `budget.touch(sub)` per ogni chiamata, prima del limite di frequenza; `budget.remaining(sub)`
