@@ -219,6 +219,8 @@ def _keep_draft(base: dict[str, Any], form: PostForEdit) -> dict[str, Any]:
     Interacta tratta ``edit-post`` senza ``draft`` come una pubblicazione: la bozza diventa
     pubblicata. Su un post pubblicato ``draft`` non si manda (``draft: true`` è
     ``400 ALREADY_PUBLISHED``). Sta nella base, quindi ``--json`` e ``--draft`` la superano.
+    Una bozza programmata resta programmata: ``scheduledPublication`` non va rimandata, Interacta
+    la conserva (verificato sul tenant il 2026-12-02).
     """
     content = form.content_data
     if content is not None and content.draft:
