@@ -281,7 +281,7 @@ Regole comuni a ogni task con codice:
      `results.py`.
   3. Controlli bloccanti. Commit: `feat(mcp): gruppo comments, add_comment (15-T13)`.
 
-### [ ] T14 – Gruppo `posts`: `create_post` e `find_post_by_client_uid`
+### [x] T14 – Gruppo `posts`: `create_post` e `find_post_by_client_uid`
 
 - Criteri: 15-C23, 15-C24, 15-C18 (creazione), 15-C46 (creazione in bozza),
   15-C13/15-C17/15-C35 (creazione)

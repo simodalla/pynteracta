@@ -16,6 +16,8 @@ import respx
 from api_helpers import BASE_URL, load_payload
 from fastmcp import Client
 from mcp_helpers import (
+    CATALOG_ENTRIES,
+    COMMUNITIES,
     POSTS_DATA,
     SA_PROFILE,
     TASKS,
@@ -26,6 +28,7 @@ from mcp_helpers import (
     mock_identity,
     mock_sa_token,
     post_list_item,
+    post_summary_expected,
     text_of,
     write_config,
 )
@@ -272,3 +275,232 @@ class TestUnknownOutcome:
             result = await call(client, "add_comment", {"post_id": _POST_ID, "text": "x"})
         assert text_of(result).startswith(f"[{category}] ")
         assert route.call_count == 0
+
+
+# --- posts: creazione -------------------------------------------------------------------------
+
+_CREATE_URL = f"{_MANAGE}/create-post/{_ALLOWED}"
+_DEFINITION_URL = f"{COMMUNITIES}/{_ALLOWED}/post-definition"
+_SECRET_TITLE = "Titolo-riservato-uno"
+
+
+def _mock_definition(community_id: int = _ALLOWED) -> respx.Route:
+    return respx.get(f"{COMMUNITIES}/{community_id}/post-definition").mock(
+        return_value=httpx.Response(200, json=load_payload("post_definition_all_types.json"))
+    )
+
+
+def _mock_catalog(entries: list[int]) -> respx.Route:
+    return respx.post(CATALOG_ENTRIES.format(catalog_id=12)).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "items": [{"id": entry, "catalogId": 12, "label": "x"} for entry in entries],
+                "nextPageToken": None,
+            },
+        )
+    )
+
+
+def _mock_create() -> respx.Route:
+    return respx.post(_CREATE_URL).mock(
+        return_value=httpx.Response(200, json=load_payload("create_post_response.json"))
+    )
+
+
+_VALID_FIELDS = {"3006": "codice", "3015": [5]}
+
+
+class TestCreatePost:
+    # criterio: 15-C23
+    # criterio: 15-C18
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_body_and_result(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_definition()
+        _mock_catalog([5, 6])
+        route = _mock_create()
+        arguments = {
+            "community_id": _ALLOWED,
+            "title": _SECRET_TITLE,
+            "description": "*ciao*",
+            "custom_fields": {**_VALID_FIELDS, "3011": "**nota**"},
+        }
+        async with _connect(tmp_path, groups="posts") as client:
+            data = data_of(await call(client, "create_post", arguments))
+        assert route.call_count == 1
+        body = body_of(route)
+        assert body["title"] == _SECRET_TITLE
+        assert json.loads(body["description"]) == {
+            "ops": [{"insert": "ciao", "attributes": {"italic": True}}, {"insert": "\n"}]
+        }
+        assert body["descriptionFormat"] == 1
+        assert body["customData"]["3006"] == "codice"
+        assert body["customData"]["3015"] == [5]
+        assert json.loads(body["customData"]["3011"])["ops"][0]["insert"] == "nota"
+        assert body["deltaAreaFormat"] == 1
+        assert body["draft"] is False
+        # Visibilità e stato iniziale restano quelli di Interacta; l'annuncio è quello predefinito.
+        assert "visibility" not in body
+        assert "workflowInitStateId" not in body
+        assert body["announcement"] is False
+        assert str(uuid.UUID(body["clientUid"])) == body["clientUid"]
+        assert data == {
+            "post_id": 21270,
+            "occ_token": 1,
+            "title": "Procedura di prova",
+            "draft": False,
+            "web_url": f"{TENANT}/portal/post/21270",
+            "client_uid": body["clientUid"],
+        }
+
+    # criterio: 15-C23
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("title", ["", "  "])
+    @respx.mock
+    async def test_empty_title(self, tmp_path: Path, title: str) -> None:
+        catch_all = respx.route().mock(return_value=httpx.Response(500))
+        async with _connect(tmp_path, groups="posts") as client:
+            result = await call(client, "create_post", {"community_id": _ALLOWED, "title": title})
+        assert text_of(result).startswith("[validation] ")
+        assert catch_all.call_count == 0
+
+    # criterio: 15-C18
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("fields", "reason"),
+        [
+            ({**_VALID_FIELDS, "9999": _SECRET_TITLE}, "unknown field"),
+            ({**_VALID_FIELDS, "3001": _SECRET_TITLE}, "expected an integer"),
+            ({**_VALID_FIELDS, "3007": 79}, "not one of the field's values"),
+            ({**_VALID_FIELDS, "3015": [7]}, "not in catalog 12"),
+            ({**_VALID_FIELDS, "3012": 3}, "cannot be written"),
+            ({"3006": "codice"}, "required"),
+            ({}, "required"),
+        ],
+    )
+    @respx.mock
+    async def test_invalid_fields_send_nothing(
+        self, tmp_path: Path, fields: dict[str, Any], reason: str
+    ) -> None:
+        mock_sa_token()
+        _mock_definition()
+        _mock_catalog([5, 6])
+        route = _mock_create()
+        async with _connect(tmp_path, groups="posts") as client:
+            result = await call(
+                client,
+                "create_post",
+                {"community_id": _ALLOWED, "title": "t", "custom_fields": fields},
+            )
+        text = text_of(result)
+        assert text.startswith("[validation] ")
+        assert reason in text
+        assert _SECRET_TITLE not in text
+        assert route.call_count == 0
+
+    # criterio: 15-C46
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_draft_skips_required_fields_only(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_definition()
+        route = _mock_create()
+        async with _connect(tmp_path, groups="posts") as client:
+            created = await call(
+                client, "create_post", {"community_id": _ALLOWED, "title": "t", "draft": True}
+            )
+            wrong = await call(
+                client,
+                "create_post",
+                {
+                    "community_id": _ALLOWED,
+                    "title": "t",
+                    "draft": True,
+                    "custom_fields": {"3001": "x"},
+                },
+            )
+        assert created.is_error is False, text_of(created)
+        assert body_of(route)["draft"] is True
+        assert text_of(wrong).startswith("[validation] ")
+        assert route.call_count == 1
+
+    # criterio: 15-C13
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_community_outside_the_allowlist(self, tmp_path: Path) -> None:
+        catch_all = respx.route().mock(return_value=httpx.Response(500))
+        async with _connect(tmp_path, groups="posts") as client:
+            result = await call(client, "create_post", {"community_id": _OTHER, "title": "t"})
+        assert text_of(result).startswith("[write_not_allowed] ")
+        assert catch_all.call_count == 0
+
+    # criterio: 15-C17
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_dry_run(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        definition = _mock_definition()
+        _mock_catalog([5])
+        route = _mock_create()
+        async with _connect(tmp_path, groups="posts", dry_run_writes=True) as client:
+            data = data_of(
+                await call(
+                    client,
+                    "create_post",
+                    {"community_id": _ALLOWED, "title": "t", "custom_fields": _VALID_FIELDS},
+                )
+            )
+        assert definition.call_count == 1
+        assert route.call_count == 0
+        assert data["dry_run"] is True
+        assert data["path"] == f"communication/posts/manage/create-post/{_ALLOWED}"
+        assert data["body"]["customData"] == {"3006": "codice", "3015": [5]}
+
+    # criterio: 15-C35
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("failure", _FAILURES, ids=_FAILURE_IDS)
+    @respx.mock
+    async def test_unknown_outcome(self, tmp_path: Path, failure: Any) -> None:
+        mock_sa_token()
+        _mock_definition()
+        _mock_catalog([5])
+        route = _mock(respx.post(_CREATE_URL), failure)
+        async with _connect(tmp_path, groups="posts") as client:
+            result = await call(
+                client,
+                "create_post",
+                {"community_id": _ALLOWED, "title": "t", "custom_fields": _VALID_FIELDS},
+            )
+        text = text_of(result)
+        assert text.startswith("[unknown_outcome] ")
+        assert "find_post_by_client_uid" in text
+        assert body_of(route)["clientUid"] in text
+        assert route.call_count == 1
+
+
+class TestFindPostByClientUid:
+    # criterio: 15-C24
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_found(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        respx.get(f"{POSTS_DATA}/post-detail-by-client-uid/uid-1").mock(
+            return_value=httpx.Response(200, json=post_list_item(_POST_ID, _ALLOWED))
+        )
+        async with _connect(tmp_path, groups="posts") as client:
+            data = data_of(await call(client, "find_post_by_client_uid", {"client_uid": "uid-1"}))
+        assert data == {"post": post_summary_expected(_POST_ID, _ALLOWED)}
+
+    # criterio: 15-C24
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_not_found(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        respx.get(f"{POSTS_DATA}/post-detail-by-client-uid/uid-2").mock(
+            return_value=httpx.Response(404, json=None)
+        )
+        async with _connect(tmp_path, groups="posts") as client:
+            data = data_of(await call(client, "find_post_by_client_uid", {"client_uid": "uid-2"}))
+        assert data == {"post": None}

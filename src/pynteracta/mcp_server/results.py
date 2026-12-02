@@ -22,7 +22,7 @@ from pynteracta.models.facade.communities import (
     PostFieldDefinition,
 )
 from pynteracta.models.facade.posts import Post, PostCapabilities
-from pynteracta.models.facade.posts_write import PostComment
+from pynteracta.models.facade.posts_write import PostComment, PostWriteResult
 from pynteracta.models.facade.tasks import Task, TaskWriteResult
 from pynteracta.urls import WebUrls
 
@@ -311,6 +311,23 @@ def comment_write(
         "post_id": post_id,
         "client_uid": client_uid,
         "post_web_url": _post_url(post_id, web_urls),
+    }
+
+
+def post_create(
+    created: PostWriteResult, *, title: str, draft: bool, client_uid: str, web_urls: WebUrls
+) -> dict[str, Any]:
+    """L'esito di ``create_post``: id, token per la modifica, titolo, bozza, link e
+    ``client_uid``."""
+    post = as_dict(created.post)
+    post_id = created.post_id
+    return {
+        "post_id": post_id,
+        "occ_token": created.next_occ_token,
+        "title": post.get("title") or title,
+        "draft": post.get("draft") if post.get("draft") is not None else draft,
+        "web_url": _post_url(post_id, web_urls),
+        "client_uid": client_uid,
     }
 
 

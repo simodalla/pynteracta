@@ -39,6 +39,7 @@ from pynteracta.mcp_server.errors import (
     tool_error,
     unknown_outcome_error,
 )
+from pynteracta.mcp_server.fields import CatalogCache
 from pynteracta.mcp_server.sources import ClientSource, ProfileSource
 from pynteracta.mcp_server.writes import WriteBudget, WriteGroup, WritePolicy
 
@@ -191,6 +192,7 @@ class ServerContext:
     source: ClientSource = field(default=None, repr=False)  # type: ignore[assignment]
     policy: WritePolicy = field(default_factory=WritePolicy)
     budget: WriteBudget = field(default=None, repr=False)  # type: ignore[assignment]
+    catalogs: CatalogCache = field(default_factory=CatalogCache, repr=False)
 
     def __post_init__(self) -> None:
         if self.enable_task_writes and not self.policy.enabled(WriteGroup.TASKS):
@@ -415,7 +417,10 @@ def create_server(
 
 def _register(mcp: FastMCP[Any], context: ServerContext) -> None:
     """Registra strumenti e middleware sul server."""
-    from pynteracta.mcp_server.tools_posts import register_comment_tools  # noqa: PLC0415
+    from pynteracta.mcp_server.tools_posts import (  # noqa: PLC0415
+        register_comment_tools,
+        register_post_tools,
+    )
     from pynteracta.mcp_server.tools_read import register_read_tools  # noqa: PLC0415
     from pynteracta.mcp_server.tools_write import register_write_tools  # noqa: PLC0415
 
@@ -423,7 +428,7 @@ def _register(mcp: FastMCP[Any], context: ServerContext) -> None:
         WriteGroup.TASKS: register_write_tools,
         # Gli strumenti degli altri gruppi arrivano con i task della spec 15 che li realizzano.
         WriteGroup.COMMENTS: register_comment_tools,
-        WriteGroup.POSTS: _register_nothing,
+        WriteGroup.POSTS: register_post_tools,
         WriteGroup.WORKFLOW: _register_nothing,
     }
     register_read_tools(mcp, context)
