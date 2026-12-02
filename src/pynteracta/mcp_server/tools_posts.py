@@ -10,6 +10,7 @@ mai ripetuto (RNF-009); uno nato prima ha la sua categoria normale.
 
 from __future__ import annotations
 
+import json
 import uuid
 from typing import TYPE_CHECKING, Annotated, Any
 
@@ -187,6 +188,42 @@ def delta_format(specs: dict[int, FieldSpec], values: dict[int, Any]) -> int | N
     return DELTA_FORMAT if delta else None
 
 
+def _full_delta(value: Any) -> Any:
+    """Un valore ``DELTA_AREA`` nella forma di scrittura ``{"ops": [...]}`` (stringa JSON).
+
+    Interacta rilegge i campi ``DELTA_AREA`` come sola lista ``[...]``; in scrittura è
+    verificata solo la forma completa con ``deltaAreaFormat: 1`` (15-C40). Ogni altro valore
+    resta com'è.
+    """
+    parsed = value
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except ValueError:
+            return value
+    if isinstance(parsed, list):
+        return json.dumps({"ops": parsed}, ensure_ascii=False)
+    if isinstance(parsed, dict) and not isinstance(value, str):
+        return json.dumps(parsed, ensure_ascii=False)
+    return value
+
+
+def write_delta_areas(specs: dict[int, FieldSpec], data: dict[str, Any]) -> int | None:
+    """Porta nella forma completa i ``DELTA_AREA`` dei valori da inviare, riletti compresi.
+
+    Restituisce ``deltaAreaFormat`` ``1`` se c'è almeno un ``DELTA_AREA`` non vuoto, ``None``
+    altrimenti.
+    """
+    found = False
+    for key, value in data.items():
+        spec = specs.get(int(key))
+        if spec is None or spec.type is not FieldType.DELTA_AREA or value is None:
+            continue
+        data[key] = _full_delta(value)
+        found = True
+    return DELTA_FORMAT if found else None
+
+
 def input_fields(
     specs: dict[int, FieldSpec], values: dict[str, Any] | None, *, with_comment: bool = False
 ) -> tuple[list[dict[str, Any]], bool]:
@@ -228,7 +265,7 @@ def merge_screen(
     }
     require_fields(specs, {int(key): value for key, value in data.items()})
     body: dict[str, Any] = {"screenData": data}
-    if (fmt := delta_format(specs, changes)) is not None:
+    if (fmt := write_delta_areas(specs, data)) is not None:
         body["deltaAreaFormat"] = fmt
     return body
 
@@ -453,7 +490,7 @@ def _register_edit_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             if delta is not None:
                 body["description"] = delta
                 body["descriptionFormat"] = DELTA_FORMAT
-            if (fmt := delta_format(specs, changes)) is not None:
+            if (fmt := write_delta_areas(specs, custom)) is not None:
                 body["deltaAreaFormat"] = fmt
             if draft:
                 # Senza ``draft`` Interacta pubblicherebbe la bozza: la modifica non pubblica.

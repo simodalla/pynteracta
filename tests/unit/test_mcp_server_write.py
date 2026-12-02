@@ -624,6 +624,30 @@ class TestTaskAllowlist:
         assert text_of(result).startswith("[not_found] ")
         assert all(route.call_count == 0 for route in writes)
 
+    # criterio: 15-C14
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("tool", "arguments"),
+        [(tool, arguments) for tool, arguments in _TASK_CALLS if tool != "create_task"],
+    )
+    @respx.mock
+    async def test_task_without_post_is_refused(
+        self, tmp_path: Path, tool: str, arguments: dict[str, Any]
+    ) -> None:
+        # Senza il post del task la community non si conosce: con l'allowlist si rifiuta.
+        mock_sa_token()
+        payload = task_payload(_TASK_ID, _POST_ID, _READ_TOKEN)
+        del payload["postId"]
+        respx.get(_GET_URL).mock(return_value=httpx.Response(200, json=payload))
+        writes = _write_routes()
+        async with await _connect_with(
+            tmp_path, enable_writes=["tasks"], write_communities=["12"]
+        ) as client:
+            result = await call(client, tool, arguments)
+        assert result.is_error is True
+        assert text_of(result).startswith("[write_not_allowed] ")
+        assert all(route.call_count == 0 for route in writes)
+
 
 class TestTaskDryRun:
     # criterio: 15-C17

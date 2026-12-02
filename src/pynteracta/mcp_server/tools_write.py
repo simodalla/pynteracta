@@ -92,11 +92,15 @@ def _expiration(value: str | None) -> dict[str, str] | None:
     return zoned_datetime_input(parse_zoned(value, "expiration"))
 
 
-def check_post_community(ctx: ServerContext, client: InteractaClient, post_id: int) -> None:
-    """Con l'allowlist data, rilegge il post e rifiuta una community che non vi è."""
-    if ctx.policy.communities:
-        community_id = client.posts.get(post_id).community_id
-        ctx.check_community(community_id if community_id is not None else 0)
+def check_post_community(ctx: ServerContext, client: InteractaClient, post_id: int | None) -> None:
+    """Con l'allowlist data, rilegge il post e rifiuta una community che non vi è.
+
+    Senza post (``None``) la community non si conosce: con l'allowlist la scrittura si rifiuta.
+    """
+    if not ctx.policy.communities:
+        return
+    community_id = client.posts.get(post_id).community_id if post_id is not None else None
+    ctx.check_community(community_id if community_id is not None else 0)
 
 
 def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
@@ -185,8 +189,7 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
                 raise ArgumentError(msg)
             # Il server sostituisce il task intero: ciò che non cambia si rimanda come riletto.
             read = client.tasks.get(task_id)
-            if read.post_id is not None:
-                check_post_community(ctx, client, read.post_id)
+            check_post_community(ctx, client, read.post_id)
             base = task_edit_base(read)
             if "assigneeUserId" in changes or "assigneeGroupId" in changes:
                 # Un task ha un solo assegnatario: quello nuovo sostituisce quello riletto.
@@ -211,9 +214,7 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
         write = WritePhase()
         with ctx.session(write) as client:
             if ctx.policy.communities:
-                post_id = client.tasks.get(task_id).post_id
-                if post_id is not None:
-                    check_post_community(ctx, client, post_id)
+                check_post_community(ctx, client, client.tasks.get(task_id).post_id)
             return ctx.send_write(
                 write,
                 WriteGroup.TASKS,

@@ -2314,7 +2314,7 @@ la parte delle scritture dell'ADR 0003. Minor **0.19.0**.
   identità che nominano i gruppi accesi (15-T07, T10, T19).
 - Patch dei post in `_post_patch.py`, condiviso con la CLI (15-T03); guide, `cli.md`, `index.md`,
   `README.md` (15-T20); PRD con RF-031a…e e `CLAUDE.md` (15-T21).
-- Verifiche sul campo con un utente ordinario (15-T01). 498 unit test nuovi (2325 → 2823);
+- Verifiche sul campo con un utente ordinario (15-T01). 505 unit test nuovi (2325 → 2830);
   copertura totale 96,75 % → 96,81 %.
 
 ### Decisioni oltre la spec
@@ -2324,6 +2324,8 @@ la parte delle scritture dell'ADR 0003. Minor **0.19.0**.
   `FEEDBACK` rifiutato, `notifies` e `creates_comment` nei campi letti (spec precisata).
 - `create_post` invia `announcement: false`: il DTO lo rende obbligatorio.
 - Suggerimenti di conflitto propri per `add_comment` e `create_post`.
+- **Dalla revisione del codice**: allowlist dei task che rifiuta un task senza post; `DELTA_AREA`
+  riletti rimandati come `{"ops": [...]}` con `deltaAreaFormat: 1`.
 
 ### Follow-up
 

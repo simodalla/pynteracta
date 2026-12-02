@@ -177,8 +177,31 @@ Nessun problema bloccante. Osservazioni:
   community di prova, da eliminare a mano dall'interfaccia (gli id sono in
   `specs/bozze/verifiche-spec-15.md`).
 
+## Correzioni dopo la revisione del codice
+
+La revisione del codice del branch (2026-12-02) ha trovato due difetti da correggere prima del
+merge, corretti sul branch dopo questa verifica. Per ciascuno il test nuovo o aggiornato
+falliva prima della correzione.
+
+- **Allowlist dei task senza post.** `edit_task` e `delete_task` saltavano l'allowlist quando il
+  task riletto non aveva `post_id`. Ora, con l'allowlist data, un task senza post si rifiuta
+  con `write_not_allowed`, come i post (15-C14,
+  `test_mcp_server_write.py::TestTaskAllowlist::test_task_without_post_is_refused`).
+- **`DELTA_AREA` riletti.** `edit_post`, `execute_workflow_operation` ed
+  `edit_workflow_screen` rimandavano i `DELTA_AREA` nella forma riletta (sola lista `[...]`),
+  senza `deltaAreaFormat`, forma non verificata sul campo. Ora ogni `DELTA_AREA` inviato, riletto
+  o nuovo, è `{"ops": [...]}` con `deltaAreaFormat: 1`, la forma verificata in T01 (15-C38,
+  `test_mcp_server_posts.py::TestWriteDeltaAreas`, `TestEditPost::test_title_only_published`,
+  `TestEditWorkflowScreen::test_patch`).
+
+Dopo le correzioni: controlli bloccanti e `pre-commit` verdi, 2830 unit test e 115 snapshot,
+238 test di contratto; copertura totale 96,81 % (10117/10450 righe), `tools_posts.py` 100 %,
+`tools_write.py` 95 %. Le altre cinque osservazioni della revisione (tetto contato prima
+dell'invio, link `javascript:` nel Markdown, a capo in una voce di elenco, catalogo riletto per
+ogni id mancante, `_send_create` invece di `create_raw`) sono minori e restano aperte.
+
 ## Linea di partenza
 
 Migliorata: copertura totale 96,75 % → 96,81 %, `mcp_server` 97,09 % → 97,15 %; nuovo
-`_post_patch.py` (100 %); unit test 2325 → 2823, snapshot 109 → 115; file formattati 182 → 195,
+`_post_patch.py` (100 %); unit test 2325 → 2830, snapshot 109 → 115; file formattati 182 → 195,
 file di mypy 85 → 90. Aggiornata in `specs/00-partenza/partenza.md`.

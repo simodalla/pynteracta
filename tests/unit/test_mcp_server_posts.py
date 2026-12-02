@@ -649,11 +649,13 @@ class TestEditPost:
             "3006": "codice letto",
             "3007": 71,
             "3005": _READ_EPOCH,
-            "3011": _READ_NOTE,
+            # La nota riletta come sola lista torna come delta completo, con il suo formato.
+            "3011": json.dumps({"ops": [{"insert": "nota letta\n"}]}),
             "3014": {"url": "https://esempio.it", "label": "Sito"},
             "3015": [5],
             "3017": [1042],
         }
+        assert body["deltaAreaFormat"] == 1
         assert "draft" not in body
         assert data == {
             "post_id": _POST_ID,
@@ -1195,7 +1197,15 @@ class TestEditWorkflowScreen:
         assert body["screenData"]["6105"] == {"url": "https://a.it", "label": "A"}
         assert body["screenData"]["6101"] == [7]
         assert body["screenData"]["6102"] == [801]
-        assert "deltaAreaFormat" not in body
+        # La nota riletta come sola lista torna come delta completo, con il suo formato.
+        assert json.loads(body["screenData"]["6103"]) == {
+            "ops": [
+                {"insert": "Nota con "},
+                {"insert": "grassetto", "attributes": {"bold": True}},
+                {"insert": ".\n"},
+            ]
+        }
+        assert body["deltaAreaFormat"] == 1
         assert data == {"post_id": _POST_ID, "screen_occ_token": 4, "web_url": _POST_LINK}
 
     # criterio: 15-C33
@@ -1309,3 +1319,47 @@ class TestEditWorkflowScreen:
         assert text.startswith(f"[{category}] ")
         assert "get_workflow_screen" in text
         assert route.call_count == 1
+
+
+class TestWriteDeltaAreas:
+    """I ``DELTA_AREA`` da inviare, riletti o nuovi, nella forma ``{"ops": [...]}``."""
+
+    @staticmethod
+    def _specs() -> dict[int, Any]:
+        from pynteracta.mcp_server.fields import specs_from_items  # noqa: PLC0415
+
+        return specs_from_items(
+            [
+                {"id": 1, "label": "Nota", "type": 11},
+                {"id": 2, "label": "Testo", "type": 0},
+            ]
+        )
+
+    # criterio: 15-C38
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ('[{"insert":"a\\n"}]', {"ops": [{"insert": "a\n"}]}),
+            ([{"insert": "a\n"}], {"ops": [{"insert": "a\n"}]}),
+            ({"ops": [{"insert": "a\n"}]}, {"ops": [{"insert": "a\n"}]}),
+            ('{"ops":[{"insert":"a\\n"}]}', {"ops": [{"insert": "a\n"}]}),
+        ],
+    )
+    def test_read_and_new_forms_become_full_delta(self, value: Any, expected: Any) -> None:
+        from pynteracta.mcp_server.tools_posts import write_delta_areas  # noqa: PLC0415
+
+        data = {"1": value, "2": "[1]"}
+        assert write_delta_areas(self._specs(), data) == 1
+        assert json.loads(data["1"]) == expected
+        assert data["2"] == "[1]"  # solo i DELTA_AREA cambiano
+
+    # criterio: 15-C38
+    def test_text_that_is_not_json_and_empty_values_stay(self) -> None:
+        from pynteracta.mcp_server.tools_posts import write_delta_areas  # noqa: PLC0415
+
+        data: dict[str, Any] = {"1": "testo semplice"}
+        assert write_delta_areas(self._specs(), data) == 1
+        assert data == {"1": "testo semplice"}
+        empty: dict[str, Any] = {"1": None, "2": "x"}
+        assert write_delta_areas(self._specs(), empty) is None
+        assert empty == {"1": None, "2": "x"}
