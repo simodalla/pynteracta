@@ -8,21 +8,20 @@ Stato al 2026-12-01: la spec 14 è chiusa (M38, `specs/14-mcp-rete/`), il suo bl
 come storia. Il blocco della ricerca di utenti e gruppi è stato riletto sul codice della 14
 lo stesso giorno, ma la spec non è stata scritta: le prove sul campo hanno portato ad
 [ADR 0005](../adr/0005-ricerca-di-utenti-e-gruppi-via-mcp-ritirata.md), che ritira RF-030, e
-il blocco resta qui come storia. Il blocco delle scritture a gruppi non è ancora stato riletto
-sul codice, e va riletto prima di usarlo.
+il blocco resta qui come storia. Il blocco delle scritture a gruppi è stato riletto sul
+codice il 2026-12-01, dopo l'ADR 0005, ed è pronto da usare.
 
 Numerazione: ADR `0003` (accettato il 2026-11-29); l'ultima spec è la 14 e l'ultimo milestone
 in `PROGRESS.md` è M38. Con la ricerca ritirata (ADR 0005) il numero 15 non è stato usato: le
-scritture a gruppi diventano la spec `15` su `m39_mcp_scritture` (nel blocco qui sotto è
-ancora "Spec 16" e M40). L'ADR ha già assegnato i requisiti
-ombrello RF-028 (server di rete), RF-029 (ponte), RF-030 (ricerca di utenti e gruppi), RF-031
-(scritture a gruppi), RNF-013b (browser e canale stdio) e RNF-014 (segreti e log del server
-di rete): ogni spec li precisa con i sottorequisiti (`RF-028a`…), senza aprire numeri nuovi
-per le stesse funzioni.
+scritture a gruppi diventano la spec `15` su `m39_mcp_scritture`. L'ADR ha già assegnato i
+requisiti ombrello RF-028 (server di rete), RF-029 (ponte), RF-030 (ricerca di utenti e
+gruppi, ritirato da ADR 0005), RF-031 (scritture a gruppi), RNF-013b (browser e canale stdio)
+e RNF-014 (segreti e log del server di rete): ogni spec li precisa con i sottorequisiti
+(`RF-028a`…), senza aprire numeri nuovi per le stesse funzioni.
 
 L'ordine conta. La 14 ha cambiato il contesto su cui gli strumenti si appoggiano
-(`ServerContext`, con la sorgente del client in `sources.py`): la 15 e la 16 scrivono gli
-strumenti nuovi sul contesto già diviso tra stdio e rete.
+(`ServerContext`, con la sorgente del client in `sources.py`): la spec delle scritture scrive
+gli strumenti nuovi sul contesto già diviso tra stdio e rete.
 
 ---
 
@@ -286,7 +285,7 @@ di versione. Riga ⏳ in `ROADMAP.md` (M39).
 
 ---
 
-## 3. Spec 16 – Scritture via MCP a gruppi
+## 3. Spec 15 – Scritture via MCP a gruppi
 
 ```
 /sddpa:specifica Scritture del server MCP accese a gruppi: commenti, post custom e workflow, con difese sul server (ADR 0003, decisioni 7 e 8; RF-031)
@@ -298,10 +297,17 @@ segnalazione nella community X con questi dati", "porta questa pratica allo stat
 successivo".
 
 Dipende da. Le spec 03 (scrittura dei post), 11 (server MCP su stdio) e 14 (server di rete),
-chiuse; ADR 0005 (ricerca di utenti e gruppi ritirata). Lasciano pronto:
+chiuse; ADR 0005 (ricerca di utenti e gruppi ritirata: nessuno strumento cerca persone).
+Lasciano pronto:
 - `posts.add_comment`, `posts.create`, `posts.edit`, `posts.edit_custom_data`,
   `posts.get_for_create`, `posts.get_for_edit`, `posts.capabilities`,
-  `posts.get_workflow_screen`, `posts.execute_workflow_operation`.
+  `posts.get_workflow_screen`, `posts.execute_workflow_operation`,
+  `posts.edit_workflow_screen` (dati di screen dello stato corrente), `posts.get_by_client_uid`.
+- `add_comment` accetta `comment_format` (`2` testo semplice), `parent_comment_id` e
+  `client_uid`; `create` accetta `description_format` (`2` testo semplice), `draft`,
+  `visibility`, `announcement`, `workflow_init_state_id` e `client_uid`.
+- `PostCapabilities.workflow_permitted_operations` dà le transizioni permesse (RF-006a);
+  `get_post_definition` dà già al modello i campi custom con tipo, obbligatorietà e catalogo.
 - La semantica verificata sul tenant (RF-021b, RF-021d): `edit-post` sostituisce il post e
   la descrizione omessa conta come vuota; in scrittura i riferimenti a voci di catalogo,
   utenti e gruppi nei campi custom sono id, anche se le letture li danno come oggetti.
@@ -345,25 +351,56 @@ Comportamento voluto: difese sul server, indipendenti dal client.
   dice, fino a una nuova sessione.
 - Modalità di prova: accesa all'avvio, ogni strumento di scrittura restituisce la richiesta
   che invierebbe (con i campi validati) senza inviarla.
-- Le descrizioni di `create_task` ed `edit_task` dicono dove trovare l'id dell'assegnatario
-  (ADR 0005, decisione 2): tra le persone che gli strumenti di lettura restituiscono (autore
-  del post, commenti, storia, assegnatari e osservatori dei task), altrimenti chiedendolo a
-  chi usa il modello. Nessuno strumento di ricerca di persone.
+- Gli id di persone e gruppi (assegnatari dei task, campi custom di tipo utente o gruppo)
+  si prendono da ciò che il modello ha letto, altrimenti si chiedono a chi lo usa (ADR 0005,
+  decisione 2). Le descrizioni di `create_task` ed `edit_task` lo dicono già (`_PEOPLE` in
+  `tools_write.py`: autore del post, commenti, storia, identità corrente); vanno allineate
+  all'ADR aggiungendo assegnatari e osservatori dei task letti con `get_task`, e la stessa
+  indicazione va negli strumenti nuovi che accettano id di persone. Nessuno strumento di
+  ricerca di persone.
 - Le descrizioni degli strumenti dicono di chiedere conferma alla persona prima di scrivere,
   ma nessuna difesa dipende da questo: la conferma del client è un di più (ADR 0003,
   decisione 8; il maintainer ha scartato il 2026-11-29 la conferma imposta dal server con
   `requiresUserInteraction`).
-- Le scritture accese sono registrate nell'audit log senza i body, quando l'audit è attivo.
+- Le scritture accese passano dall'audit log della libreria, quando è attivo, come ogni
+  richiesta: in rete senza body (rifiutati all'avvio, RF-028a); su stdio con i body solo se
+  chi avvia il server ha acceso `audit_log_bodies` (eccezione documentata).
 
-Stato del codice da cui partire (verificato il 2026-11-29).
+Stato del codice da cui partire (verificato il 2026-12-01, dopo la spec 14 e l'ADR 0005).
 - `tools_write.py` registra i tre strumenti dei task solo con `enable_task_writes`
   (`server.py`, `_register`); RF-027c vieta di accenderli da variabile d'ambiente o profilo.
-- La patch dei post esiste solo nella CLI (`cli/posts_write.py`, RF-021b): va portata in un
-  modulo interno condiviso, come `_task_patch.py` per i task.
+  Le annotazioni sono `WRITE` e `DESTRUCTIVE`; ogni scrittura passa da `WritePhase` e
+  `ctx.session(write)`, che in `errors.py` danno `conflict` sul `409` e `unknown_outcome` su
+  timeout, rete, `5xx` o risposta `2xx` illeggibile (RF-027c).
+- La patch dei post esiste solo nella CLI (`cli/posts_write.py`, RF-021b, RF-021d):
+  `edit_base` rimanda titolo, descrizione (il delta letto, formato `1`), campi custom e
+  visibilità; `to_write_values` traduce in id i riferimenti letti; `screen_base` fa lo stesso
+  per i dati di screen. Va portata in un modulo interno condiviso, come `_task_patch.py` per i
+  task. Una descrizione nuova in testo semplice (formato `2`) sostituisce tutta la
+  formattazione della vecchia.
+- Nessuna validazione dei campi custom in scrittura: `posts.create` li invia così come sono e
+  decide il server (`400` → `ValidationError`). La libreria valida contro la definizione solo
+  i filtri di ricerca (`validate_field_filters`): la validazione delle scritture è codice
+  nuovo.
 - `posts.create` accetta anche `attachments`, `watcher_user_ids`, `scheduled_publication`,
-  `visibility`, `announcement`: non tutti vanno esposti.
-- Il server di rete rifiuta all'avvio le scritture (spec 14): questa spec toglie il rifiuto
-  per i gruppi accesi.
+  `visibility`, `announcement`: non tutti vanno esposti. La libreria ha anche `delete` e
+  `mark_as_erasable`, che non vanno mai esposti.
+- Il server di rete rifiuta all'avvio `--enable-task-writes` (`mcp_server/__init__.py`) e si
+  costruisce con `enable_task_writes=False` (`http_server.py`); le impostazioni di rete
+  seguono la precedenza opzione > `PYNTERACTA_MCP_*` > `[mcp_server]` e rifiutano le chiavi
+  sconosciute (`http_settings.py`). Questa spec toglie il rifiuto per i gruppi accesi.
+- Lo strumento dell'identità restituisce `task_writes_enabled` (`sources.py`, `False` in
+  rete): diventa l'elenco dei gruppi accesi e delle community dell'allowlist.
+- Le istruzioni del server parlano solo dei task (`INSTRUCTIONS` in `server.py`) o di nessuna
+  scrittura (`INSTRUCTIONS_HTTP` in `http_server.py`): vanno aggiornate secondo i gruppi
+  accesi.
+- In rete ogni persona ha la sua sessione Interacta (`PersonSessions`, chiusa dopo 1 h di
+  inattività o oltre il tetto di 200) e il limite di 60 chiamate al minuto (RF-028e), che
+  vale anche per le scritture.
+- Test: `test_mcp_server_write.py` (scritture dei task), `test_mcp_http_tools.py` (rete
+  contro stdio, criteri 14-C02 e 14-C24), snapshot `test_mcp_server_startup.ambr` e
+  `test_mcp_http_tools.ambr`. Oggi 14-C02 vuole l'elenco di rete uguale a quello di stdio
+  senza flag: con i gruppi accesi in rete il confronto va rifatto per combinazione.
 
 Vincoli.
 - Mai via MCP senza un nuovo ADR: eliminazione dei post, marcatura per cancellazione,
@@ -383,15 +420,22 @@ citi l'ADR 0003, o un nuovo ADR per le eliminazioni.
 Da decidere nella spec.
 - Forma dell'accensione: un'opzione con l'elenco dei gruppi (`--enable-writes
   comments,posts`) o un flag per gruppo; se in rete sta nella configurazione del servizio.
+  RF-027c vieta oggi di accendere le scritture da variabile d'ambiente o profilo, mentre le
+  impostazioni di rete accettano `PYNTERACTA_MCP_*` e `[mcp_server]`: la spec dice se in rete
+  l'accensione ammette quelle fonti o solo l'opzione di avvio.
 - Se l'allowlist vale anche per il gruppo `tasks` (oggi senza allowlist) senza rompere
   `--enable-task-writes`.
 - Valore predefinito del tetto per sessione e che cosa conta come sessione nei due
-  trasporti.
+  trasporti: su stdio il processo; in rete la sessione Interacta della persona (che si chiude
+  per inattività), la sessione MCP del client o un intervallo di tempo.
 - Formato del testo: solo testo semplice o anche il formato ricco dei post (delta), e come
   evitare di perdere la formattazione esistente in una modifica.
 - Quali campi di `create_post` esporre: bozza sì o no, visibilità, annuncio.
-- Se `create_post` deve usare un `client_uid` per rendere riconoscibile una creazione dopo
-  un esito sconosciuto.
+- Se `create_post` e `add_comment` devono usare un `client_uid` per rendere riconoscibile
+  una creazione dopo un esito sconosciuto (per i post c'è `get_by_client_uid`, per i commenti
+  nessuna lettura per `client_uid`).
+- Se esporre anche la modifica dei dati di screen dello stato corrente
+  (`edit_workflow_screen`), oltre alla transizione.
 - Transizioni con screen: quanto dei dati dello screen esporre al modello.
 - Se in rete i gruppi accesi valgono per tutti o si possono restringere a un insieme di
   persone.
@@ -403,8 +447,10 @@ Da verificare sul campo, con esiti in `specs/bozze/`.
   guida quante persone raggiunge un post scritto dal modello.
 
 PRD toccato. La spec realizza e precisa RF-031; tocca RF-021 e i suoi sottorequisiti (senza
-cambiare la libreria, salvo il modulo di patch condiviso), RF-027c (accensione delle
-scritture), RF-025 e RNF-009, e §6 (contenuti scritti sul tenant per conto del modello).
+cambiare la libreria, salvo il modulo di patch condiviso), RF-027b (campo delle scritture
+nello strumento dell'identità), RF-027c (accensione delle scritture), RF-028a e RF-028f
+(rifiuto delle scritture all'avvio in rete, elenco degli strumenti in rete), RF-025 e
+RNF-009, e §6 (contenuti scritti sul tenant per conto del modello).
 Chiede la riconferma di §2 (che cosa può fare il client MCP), §6 e §7.
 `CLAUDE.md`: la regola sulle scritture a gruppi c'è già; la spec aggiorna l'introduzione e
 la mappa dei moduli.
@@ -412,6 +458,6 @@ la mappa dei moduli.
 Documentazione. La guida al server MCP spiega i gruppi, l'allowlist, il tetto e la modalità
 di prova, con un percorso consigliato (prima in prova, poi una community, poi le altre) e le
 avvertenze su contenuti non fidati e identità tecnica. `docs/cli.md` per le opzioni nuove,
-`docs/index.md` e `README.md` perché cambia lo scope, senza numeri di versione. Riga ⏳ in
-`ROADMAP.md` (M40).
+`docs/index.md` e `README.md` perché cambia lo scope, senza numeri di versione; la guida al
+server di rete per l'accensione in rete. Riga ⏳ in `ROADMAP.md` (M39).
 ```
