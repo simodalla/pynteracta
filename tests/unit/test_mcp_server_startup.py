@@ -304,8 +304,10 @@ async def _listed_tools(tmp_path: Path, *, writes: bool) -> list[dict[str, Any]]
 _SPEC_11_TOOLS = Path(__file__).resolve().parent.parent / "fixtures" / "mcp_tools_spec11.json"
 
 
-# Strumenti nuovi della spec 15, fuori dal confronto con l'elenco della spec 11.
+# Strumenti nuovi della spec 15, fuori dal confronto con l'elenco della spec 11, e strumenti
+# di cui la spec 15 cambia la descrizione (fonti delle persone, ADR 0005).
 _SPEC_15_TOOLS = {"get_post_capabilities"}
+_SPEC_15_DESCRIPTIONS = {"create_task", "edit_task"}
 
 
 class TestToolListSinceSpec11:
@@ -324,6 +326,10 @@ class TestToolListSinceSpec11:
         assert "profile name" in new_identity["description"]
         assert "sign-in on the server" in new_identity["description"]
         new_identity["description"] = old_identity["description"]
+        old_descriptions = {t["name"]: t["description"] for t in frozen}
+        for tool in current:
+            if tool["name"] in _SPEC_15_DESCRIPTIONS:
+                tool["description"] = old_descriptions[tool["name"]]
         assert current == frozen
 
 
@@ -370,7 +376,7 @@ class TestToolList:
     async def test_write_tools_say_where_ids_come_from(self, tmp_path: Path) -> None:
         tools = {tool["name"]: tool for tool in await _listed_tools(tmp_path, writes=True)}
         for name in ("create_task", "edit_task"):
-            assert "cannot list users or groups" in tools[name]["description"], name
+            assert "cannot search or list users or groups" in tools[name]["description"], name
 
     # criterio: 11-C08
     @pytest.mark.asyncio

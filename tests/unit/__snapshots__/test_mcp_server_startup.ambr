@@ -610,7 +610,7 @@
         'destructive_hint': False,
         'read_only_hint': False,
       }),
-      'description': 'Create a task on a post. Title, due date and one assignee (a user or a group) are required; description, priority and watchers are optional. Only the fields you pass are sent. Returns the task id, its `occ_token`, title and the web link of the post. Take user and group ids from what you have read (post author, comment authors, history users, the current identity) or ask the person: this server cannot list users or groups. Ask the person to confirm before creating. If the result is `unknown_outcome`, do not call again before checking the state of the task.',
+      'description': 'Create a task on a post. Title, due date and one assignee (a user or a group) are required; description, priority and watchers are optional. Only the fields you pass are sent. Returns the task id, its `occ_token`, title and the web link of the post. Take user and group ids from what you have read (post author, comment authors, history users, assignees and watchers of tasks read with `get_task`, the current identity) or ask the person: this server cannot search or list users or groups. Ask the person to confirm before creating. If the result is `unknown_outcome`, do not call again before checking the state of the task.',
       'input_schema': dict({
         'additionalProperties': False,
         'properties': dict({
@@ -725,7 +725,7 @@
         'destructive_hint': False,
         'read_only_hint': False,
       }),
-      'description': 'Edit a task. Pass the `occ_token` read with `get_task` and only the fields to change: the others are kept as they are. If the task changed after you read it the result is a `conflict`: read it again with `get_task` and decide again. Returns the task id, the next `occ_token`, title and the web link of the post. Take user and group ids from what you have read (post author, comment authors, history users, the current identity) or ask the person: this server cannot list users or groups. Ask the person to confirm before editing. If the result is `unknown_outcome`, do not call again before checking the state of the task.',
+      'description': 'Edit a task. Pass the `occ_token` read with `get_task` and only the fields to change: the others are kept as they are. If the task changed after you read it the result is a `conflict`: read it again with `get_task` and decide again. Returns the task id, the next `occ_token`, title and the web link of the post. Take user and group ids from what you have read (post author, comment authors, history users, assignees and watchers of tasks read with `get_task`, the current identity) or ask the person: this server cannot search or list users or groups. Ask the person to confirm before editing. If the result is `unknown_outcome`, do not call again before checking the state of the task.',
       'input_schema': dict({
         'additionalProperties': False,
         'properties': dict({

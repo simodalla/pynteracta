@@ -16,7 +16,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pydantic
 import structlog
@@ -253,8 +253,8 @@ class ServerContext:
         body: Any,
         *,
         send: Callable[[], T],
-        result: Callable[[T], Any] | None = None,
-    ) -> Any:
+        result: Callable[[T], dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
         """L'unico punto da cui parte una scrittura degli strumenti.
 
         In prova restituisce metodo, percorso e corpo senza inviare e senza toccare il tetto.
@@ -267,7 +267,7 @@ class ServerContext:
             raise self._limit_reached()
         write.begin(method, path)
         response = send()
-        return result(response) if result is not None else response
+        return result(response) if result is not None else cast("dict[str, Any]", response)
 
     @property
     def tenant(self) -> str:

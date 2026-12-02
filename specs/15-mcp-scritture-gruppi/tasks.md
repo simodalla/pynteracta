@@ -240,7 +240,7 @@ Regole comuni a ogni task con codice:
   3. Controlli bloccanti. Commit: `feat(mcp): validazione dei campi custom e di screen
      (15-T11)`.
 
-### [ ] T12 – Task: allowlist, prova, fonti delle persone
+### [x] T12 – Task: allowlist, prova, fonti delle persone
 
 - Criteri: 15-C14, 15-C17 (task), 15-C20 (task), 15-C21 (task)
 - Dipende da: T08, T07

@@ -9,7 +9,10 @@ from typing import Any
 import httpx
 import pytest
 import respx
+from fastmcp import Client
 from mcp_helpers import (
+    POSTS_DATA,
+    SA_PROFILE,
     SA_TOKEN_URL,
     TASK_TEXT,
     TASK_TITLE,
@@ -21,10 +24,13 @@ from mcp_helpers import (
     data_of,
     fresh_jwt,
     mock_sa_token,
+    post_list_item,
     task_payload,
     text_of,
+    write_config,
 )
 
+from pynteracta import mcp_server
 from pynteracta.mcp_server.errors import unknown_outcome_error
 
 _POST_ID = 501
@@ -517,3 +523,189 @@ class TestTaskErrorTextCharacterization:
             "[unknown_outcome] The write request was sent but its response could not be read "
             f"— {_UNKNOWN_HINT}"
         )
+
+
+_POST_URL = f"{POSTS_DATA}/post-detail-by-id/{_POST_ID}"
+_EDIT_ARGS = {"task_id": _TASK_ID, "occ_token": _MODEL_TOKEN, "title": "Titolo nuovo"}
+_TASK_CALLS: list[tuple[str, dict[str, Any]]] = [
+    ("create_task", _VALID_CREATE),
+    ("edit_task", _EDIT_ARGS),
+    ("delete_task", {"task_id": _TASK_ID}),
+]
+
+
+async def _connect_with(tmp_path: Path, **kwargs: Any) -> Any:
+    server = mcp_server.build_server(SA_PROFILE, config_file=write_config(tmp_path), **kwargs)
+    return Client(server)
+
+
+def _mock_post(community_id: int) -> respx.Route:
+    return respx.get(_POST_URL).mock(
+        return_value=httpx.Response(200, json=post_list_item(_POST_ID, community_id))
+    )
+
+
+def _write_routes() -> list[respx.Route]:
+    return [
+        _mock_create(),
+        _mock_edit(),
+        respx.delete(_DELETE_URL).mock(return_value=httpx.Response(200, json={"postId": _POST_ID})),
+    ]
+
+
+class TestTaskAllowlist:
+    # criterio: 15-C14
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("tool", "arguments"), _TASK_CALLS)
+    @respx.mock
+    async def test_post_outside_the_allowlist_is_refused(
+        self, tmp_path: Path, tool: str, arguments: dict[str, Any]
+    ) -> None:
+        mock_sa_token()
+        _mock_get()
+        _mock_post(34)
+        writes = _write_routes()
+        async with await _connect_with(
+            tmp_path, enable_writes=["tasks"], write_communities=["12"]
+        ) as client:
+            result = await call(client, tool, arguments)
+        assert result.is_error is True
+        assert text_of(result).startswith("[write_not_allowed] ")
+        assert "34" in text_of(result)
+        assert all(route.call_count == 0 for route in writes)
+
+    # criterio: 15-C14
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("tool", "arguments"), _TASK_CALLS)
+    @respx.mock
+    async def test_post_inside_the_allowlist_is_written(
+        self, tmp_path: Path, tool: str, arguments: dict[str, Any]
+    ) -> None:
+        mock_sa_token()
+        _mock_get()
+        post = _mock_post(12)
+        writes = _write_routes()
+        async with await _connect_with(
+            tmp_path, enable_writes=["tasks"], write_communities=["12"]
+        ) as client:
+            result = await call(client, tool, arguments)
+        assert result.is_error is False, text_of(result)
+        assert post.call_count == 1
+        assert sum(route.call_count for route in writes) == 1
+
+    # criterio: 15-C14
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("tool", "arguments"), _TASK_CALLS)
+    @respx.mock
+    async def test_without_allowlist_the_post_is_not_read(
+        self, tmp_path: Path, tool: str, arguments: dict[str, Any]
+    ) -> None:
+        mock_sa_token()
+        _mock_get()
+        post = _mock_post(34)
+        writes = _write_routes()
+        async with connect(tmp_path, writes=True) as client:
+            result = await call(client, tool, arguments)
+        assert result.is_error is False, text_of(result)
+        assert post.call_count == 0
+        assert sum(route.call_count for route in writes) == 1
+
+    # criterio: 15-C14
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_missing_post_is_a_read_error(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        respx.get(_POST_URL).mock(return_value=httpx.Response(404, json={}))
+        writes = _write_routes()
+        async with await _connect_with(
+            tmp_path, enable_writes=["tasks"], write_communities=["12"]
+        ) as client:
+            result = await call(client, "create_task", _VALID_CREATE)
+        assert text_of(result).startswith("[not_found] ")
+        assert all(route.call_count == 0 for route in writes)
+
+
+class TestTaskDryRun:
+    # criterio: 15-C17
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_create_task(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        writes = _write_routes()
+        async with await _connect_with(
+            tmp_path, enable_writes=["tasks"], dry_run_writes=True
+        ) as client:
+            data = data_of(await call(client, "create_task", _VALID_CREATE))
+        assert data == {
+            "dry_run": True,
+            "method": "POST",
+            "path": f"communication/tasks/manage/create-task/{_POST_ID}",
+            "body": {
+                "title": TASK_TITLE,
+                "expiration": {"datetime": "2026-12-31T17:00:00", "timezone": "UTC"},
+                "assigneeUserId": 7,
+            },
+        }
+        assert all(route.call_count == 0 for route in writes)
+
+    # criterio: 15-C17
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_edit_task_reads_but_does_not_write(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        read = _mock_get()
+        writes = _write_routes()
+        async with await _connect_with(
+            tmp_path, enable_writes=["tasks"], dry_run_writes=True
+        ) as client:
+            data = data_of(await call(client, "edit_task", _EDIT_ARGS))
+        assert read.call_count == 1
+        assert all(route.call_count == 0 for route in writes)
+        assert data["dry_run"] is True
+        assert data["method"] == "PUT"
+        assert data["path"] == (f"communication/tasks/manage/edit-task/{_TASK_ID}/{_MODEL_TOKEN}")
+        assert data["body"]["title"] == "Titolo nuovo"
+
+    # criterio: 15-C17
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_delete_task(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        writes = _write_routes()
+        async with await _connect_with(
+            tmp_path, enable_writes=["tasks"], dry_run_writes=True
+        ) as client:
+            data = data_of(await call(client, "delete_task", {"task_id": _TASK_ID}))
+        assert data == {
+            "dry_run": True,
+            "method": "DELETE",
+            "path": f"communication/tasks/manage/delete-task/{_TASK_ID}",
+            "body": None,
+        }
+        assert all(route.call_count == 0 for route in writes)
+
+    # criterio: 15-C17
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_allowlist_still_refuses_in_dry_run(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_post(34)
+        async with await _connect_with(
+            tmp_path, enable_writes=["tasks"], write_communities=["12"], dry_run_writes=True
+        ) as client:
+            result = await call(client, "create_task", _VALID_CREATE)
+        assert text_of(result).startswith("[write_not_allowed] ")
+
+
+class TestTaskDescriptions:
+    # criterio: 15-C20
+    # criterio: 15-C21
+    @pytest.mark.asyncio
+    async def test_people_sources(self, tmp_path: Path) -> None:
+        async with connect(tmp_path, writes=True) as client:
+            tools = {tool.name: tool.description or "" for tool in await client.list_tools()}
+        for name in ("create_task", "edit_task"):
+            assert "get_task" in tools[name]
+            assert "assignees and watchers" in tools[name]
+            assert "cannot search or list users or groups" in tools[name]
+            assert "confirm" in tools[name]
