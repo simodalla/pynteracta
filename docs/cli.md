@@ -852,7 +852,9 @@ Same flags as `posts create` except `--announcement` and `--client-uid`, plus
 `--remove-watcher-user` (`--watcher-user` adds watchers) and `--occ-token`. The command is a
 **patch**: it reads the post (`post-data-for-edit`) and sends back its title, rich-text
 description, custom data and visibility, overridden by `--json` and then by the flags.
-`--description` replaces the description with plain text. `--attach PATH` uploads a file and
+`--description` replaces the description with plain text. A draft stays a draft: when the post
+as read is a draft the command sends `draft: true` (Interacta would otherwise publish it); to
+publish it, pass `--json` with `{"draft": false}`. `--attach PATH` uploads a file and
 adds it (`addAttachments`). `--occ-token N` sends `N` instead of the token just read (the read
 still happens, to keep the other fields).
 
