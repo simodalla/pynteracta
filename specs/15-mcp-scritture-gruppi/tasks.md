@@ -76,7 +76,7 @@ Regole comuni a ogni task con codice:
   2. Controlli bloccanti. Commit: `test: caratterizzazione degli errori delle scritture dei task
      (15-T02)`.
 
-### [ ] T03 – Patch dei post in un modulo interno condiviso
+### [x] T03 – Patch dei post in un modulo interno condiviso
 
 - Criteri: 15-C42
 - Dipende da: nessuno
