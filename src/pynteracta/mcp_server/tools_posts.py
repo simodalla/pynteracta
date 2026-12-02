@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 from fastmcp import FastMCP
 from pydantic import Field
 
-from pynteracta._post_patch import DELTA_FORMAT, edit_base
+from pynteracta._post_patch import DELTA_FORMAT, edit_base, screen_base
 from pynteracta.api._utils import build_write_body
 from pynteracta.exceptions import NotFoundError
 from pynteracta.mcp_server import results
@@ -28,6 +28,7 @@ from pynteracta.mcp_server.fields import (
     read_input_value,
     require_fields,
     specs_from_definition,
+    specs_from_screen,
     validate_values,
 )
 from pynteracta.mcp_server.tools_read import READ_ONLY, THIRD_PARTY_NOTICE
@@ -38,16 +39,23 @@ from pynteracta.models.generated.external_v2 import (
     CreateCustomPostRequest,
     CreatePostCommentRequestDTO,
     EditCustomPostRequestDTO,
+    EditPostWorkflowScreenDataRequestDTO,
+    ExecutePostWorkflowOperationRequestDTO,
 )
 
 if TYPE_CHECKING:
     from pynteracta.client import InteractaClient
     from pynteracta.mcp_server.server import ServerContext
+    from pynteracta.models.facade.posts_write import WorkflowScreen
 
 # Percorsi delle scritture, relativi all'API (riconoscono l'errore nato dalla scrittura).
 COMMENT_PATH = "communication/posts/manage/create-comment/{post_id}"
 CREATE_PATH = "communication/posts/manage/create-post/{community_id}"
 EDIT_PATH = "communication/posts/manage/edit-post/{post_id}/{occ_token}"
+EXECUTE_PATH = "communication/posts/manage/execute-post-workflow-operation/{post_id}/{operation_id}"
+EDIT_SCREEN_PATH = (
+    "communication/posts/manage/edit-post-workflow-screen-data/{post_id}/{screen_occ_token}"
+)
 
 MARKDOWN = (
     "Text is Markdown: blank lines and line breaks, **bold**, *italic*, [links](url), bullet "
@@ -114,6 +122,37 @@ _EDIT_POST = (
     "`get_post_for_edit`."
 )
 
+SCREEN_NOTES = (
+    "Screen fields with `creates_comment: true` become a comment on the post, visible to "
+    "everyone who can see it."
+)
+NOT_EDITABLE = "the current state has no editable screen fields"
+_GET_WORKFLOW_SCREEN = (
+    "Get the workflow screen of a post, to pass to `execute_workflow_operation` or "
+    "`edit_workflow_screen`: without `operation_id` the screen of the current state, with it "
+    "the screen of that transition (see `get_post_capabilities`). Returns the state, the fields "
+    "(id, label, type, whether required, catalog id, `notifies`, `creates_comment` and value in "
+    "the input form) and `screen_occ_token`; a `message` says when there are no fields or the "
+    f"current state has no editable screen. {FORMATTING} {THIRD_PARTY_NOTICE}"
+)
+_EXECUTE_WORKFLOW_OPERATION = (
+    "Move a post along its workflow with one of the transitions `get_post_capabilities` lists "
+    "as permitted. If the transition has a screen, read it with `get_workflow_screen` and "
+    "`operation_id`, then pass its `screen_occ_token` and only the screen fields that change: "
+    "the others are sent back as read. "
+    f"{FIELDS} {SCREEN_NOTES} Returns the new state, the transitions now permitted and "
+    f"the web link. {PEOPLE} {LIMIT} {CONFIRM} If the result is `unknown_outcome`, do not call "
+    "again: first check the state of the post with `get_post`."
+)
+_EDIT_WORKFLOW_SCREEN = (
+    "Edit the screen fields of the current workflow state as a patch: pass the "
+    "`screen_occ_token` read with `get_workflow_screen` and only the fields that change; the "
+    "others are sent back as read. If the screen changed after you read it the result is a "
+    f"`conflict`. {FIELDS} {SCREEN_NOTES} Returns the post id, the next `screen_occ_token` and "
+    f"the web link. {PEOPLE} {LIMIT} {CONFIRM} If the result is `unknown_outcome`, do not call "
+    "again: first check the screen with `get_workflow_screen`."
+)
+
 PostId = Annotated[int, Field(description="Id of the post.")]
 CustomFields = Annotated[
     dict[str, Any] | None,
@@ -164,6 +203,34 @@ def input_fields(
             described.pop("creates_comment")
         fields.append({**described, "value": value})
     return fields, lost
+
+
+def screen_specs(screen: WorkflowScreen) -> dict[int, FieldSpec]:
+    """I campi di uno screen letto."""
+    return specs_from_screen(results.as_dict(screen.raw.screen))
+
+
+def merge_screen(
+    ctx: ServerContext,
+    client: InteractaClient,
+    screen: WorkflowScreen,
+    fields: dict[str, Any],
+) -> dict[str, Any]:
+    """Corpo di una scrittura dello screen: i valori letti, sostituiti chiave per chiave da
+    quelli passati e validati contro i metadati dello screen (RF-031)."""
+    specs = screen_specs(screen)
+    changes = validate_values(
+        specs, fields, check_required=False, catalog_check=catalog_check(ctx, client)
+    )
+    data = {
+        **screen_base(screen)["screenData"],
+        **{str(key): value for key, value in changes.items()},
+    }
+    require_fields(specs, {int(key): value for key, value in data.items()})
+    body: dict[str, Any] = {"screenData": data}
+    if (fmt := delta_format(specs, changes)) is not None:
+        body["deltaAreaFormat"] = fmt
+    return body
 
 
 def _text(value: str, name: str) -> str:
@@ -395,6 +462,171 @@ def _register_edit_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
                 result=lambda edited: {
                     "post_id": post_id,
                     "occ_token": edited.next_occ_token,
+                    "web_url": client.web_urls.post(post_id),
+                },
+            )
+
+
+def register_workflow_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
+    """Registra gli strumenti del gruppo ``workflow``."""
+
+    @mcp.tool(description=_GET_WORKFLOW_SCREEN, annotations=READ_ONLY)
+    def get_workflow_screen(
+        post_id: PostId,
+        operation_id: Annotated[
+            int | None,
+            Field(description="Id of a permitted transition; omit for the current state."),
+        ] = None,
+    ) -> dict[str, Any]:
+        with ctx.session() as client:
+            if (
+                operation_id is None
+                and not client.posts.capabilities(post_id).can_edit_workflow_screen_data
+            ):
+                # Interacta risponderebbe 403: lo screen non si chiede (15-C47).
+                post = results.as_dict(client.posts.get(post_id).raw)
+                return {
+                    "post_id": post_id,
+                    "operation_id": None,
+                    "state": results.workflow_state(post.get("currentWorkflowState")),
+                    "fields": [],
+                    "screen_occ_token": None,
+                    "message": "The current state has no editable screen.",
+                }
+            screen = client.posts.get_workflow_screen(post_id, operation_id=operation_id)
+            fields, lost = input_fields(screen_specs(screen), screen.screen_data, with_comment=True)
+            data: dict[str, Any] = {
+                "post_id": post_id,
+                "operation_id": operation_id,
+                "state": results.workflow_state(screen.current_workflow_state),
+                "fields": fields,
+                "formatting_lost": lost,
+                "screen_occ_token": screen.screen_occ_token,
+            }
+            if not fields:
+                data["message"] = "This screen has no fields."
+            return data
+
+    @mcp.tool(description=_EXECUTE_WORKFLOW_OPERATION, annotations=WRITE)
+    def execute_workflow_operation(
+        post_id: PostId,
+        operation_id: Annotated[
+            int, Field(description="Id of a permitted transition, from get_post_capabilities.")
+        ],
+        screen_occ_token: Annotated[
+            int | None,
+            Field(description="Screen token read with get_workflow_screen and operation_id."),
+        ] = None,
+        screen_fields: Annotated[
+            dict[str, Any] | None,
+            Field(description="Screen field values that change, by field id."),
+        ] = None,
+    ) -> dict[str, Any]:
+        write = WritePhase(
+            conflict_hint=(
+                "The screen changed after it was read: read it again with get_workflow_screen "
+                "and decide again. Nothing was retried"
+            ),
+            outcome_hint=(
+                "The transition may or may not have been applied. Do not repeat it: first "
+                "check the state of the post with get_post"
+            ),
+        )
+        with ctx.session(write) as client:
+            ctx.require_budget(WriteGroup.WORKFLOW)
+            post_community(ctx, client, post_id)
+            operation = next(
+                (
+                    item
+                    for item in results.post_capabilities(
+                        post_id, client.posts.capabilities(post_id)
+                    )["workflow_operations"]
+                    if item["id"] == operation_id
+                ),
+                None,
+            )
+            if operation is None:
+                msg = (
+                    f"operation {operation_id} is not permitted on post {post_id} now: see "
+                    "get_post_capabilities"
+                )
+                raise ArgumentError(msg)
+            body: dict[str, Any] = {}
+            if operation["has_screen"]:
+                if screen_occ_token is None:
+                    msg = (
+                        "this operation has a screen: pass the screen_occ_token read with "
+                        "get_workflow_screen and operation_id"
+                    )
+                    raise ArgumentError(msg)
+                screen = client.posts.get_workflow_screen(post_id, operation_id=operation_id)
+                body = merge_screen(ctx, client, screen, screen_fields or {})
+                body["screenOccToken"] = screen_occ_token
+            elif screen_fields:
+                msg = "this operation has no screen: screen_fields cannot be passed"
+                raise ArgumentError(msg)
+            request = ExecutePostWorkflowOperationRequestDTO.model_validate(body)
+            return ctx.send_write(
+                write,
+                WriteGroup.WORKFLOW,
+                "POST",
+                EXECUTE_PATH.format(post_id=post_id, operation_id=operation_id),
+                request.model_dump(mode="json", exclude_none=True),
+                send=lambda: client.posts.execute_workflow_operation_raw(
+                    post_id, operation_id, request
+                ),
+                result=lambda done: {
+                    **results.workflow_operation(post_id, done),
+                    "web_url": client.web_urls.post(post_id),
+                },
+            )
+
+    @mcp.tool(description=_EDIT_WORKFLOW_SCREEN, annotations=WRITE)
+    def edit_workflow_screen(
+        post_id: PostId,
+        screen_occ_token: Annotated[
+            int, Field(description="Screen token, as read with get_workflow_screen.")
+        ],
+        screen_fields: Annotated[
+            dict[str, Any], Field(description="Screen field values that change, by field id.")
+        ],
+    ) -> dict[str, Any]:
+        write = WritePhase(
+            conflict_hint=(
+                "The screen changed after it was read: read it again with get_workflow_screen "
+                "and decide again. Nothing was retried"
+            ),
+            outcome_hint=(
+                "The edit may or may not have been applied. Do not repeat it: first check the "
+                "screen with get_workflow_screen"
+            ),
+        )
+        with ctx.session(write) as client:
+            if not screen_fields:
+                msg = "pass at least one field in screen_fields"
+                raise ArgumentError(msg)
+            ctx.require_budget(WriteGroup.WORKFLOW)
+            post_community(ctx, client, post_id)
+            if not client.posts.capabilities(post_id).can_edit_workflow_screen_data:
+                raise ArgumentError(NOT_EDITABLE)
+            screen = client.posts.get_workflow_screen(post_id)
+            if not screen_specs(screen):
+                raise ArgumentError(NOT_EDITABLE)
+            request = EditPostWorkflowScreenDataRequestDTO.model_validate(
+                merge_screen(ctx, client, screen, screen_fields)
+            )
+            return ctx.send_write(
+                write,
+                WriteGroup.WORKFLOW,
+                "PUT",
+                EDIT_SCREEN_PATH.format(post_id=post_id, screen_occ_token=screen_occ_token),
+                request.model_dump(mode="json", exclude_none=True),
+                send=lambda: client.posts.edit_workflow_screen_raw(
+                    post_id, screen_occ_token, request
+                ),
+                result=lambda done: {
+                    "post_id": post_id,
+                    "screen_occ_token": done.next_screen_occ_token,
                     "web_url": client.web_urls.post(post_id),
                 },
             )

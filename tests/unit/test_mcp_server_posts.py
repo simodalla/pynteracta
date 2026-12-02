@@ -816,3 +816,496 @@ class TestEditPost:
         assert text.startswith("[unknown_outcome] ")
         assert "get_post_for_edit" in text
         assert route.call_count == 1
+
+
+# --- workflow ---------------------------------------------------------------------------------
+
+_CAPS_URL = f"{POSTS_DATA}/post-capabilities/{_POST_ID}"
+_SCREEN_URL = f"{_MANAGE}/post-workflow-screen-data-for-edit/{_POST_ID}"
+_SCREEN_OP = 14
+_MODEL_SCREEN_OCC = 777
+_EDIT_SCREEN_URL = f"{_MANAGE}/edit-post-workflow-screen-data/{_POST_ID}/{_MODEL_SCREEN_OCC}"
+
+
+def _execute_url(operation_id: int) -> str:
+    return f"{_MANAGE}/execute-post-workflow-operation/{_POST_ID}/{operation_id}"
+
+
+def _caps(*, can_edit_screen: bool = True) -> dict[str, Any]:
+    payload = load_payload("get_post_capabilities_response.json")
+    payload["canEditWorkflowScreenData"] = can_edit_screen
+    payload["workflowPermittedOperations"].append(
+        {
+            "id": _SCREEN_OP,
+            "name": "Assegna",
+            "toState": {"id": 41, "name": "Aperto"},
+            "screen": {"id": 610, "name": "Schermata di prova"},
+        }
+    )
+    return payload
+
+
+def _mock_caps(**kwargs: Any) -> respx.Route:
+    return respx.get(_CAPS_URL).mock(return_value=httpx.Response(200, json=_caps(**kwargs)))
+
+
+def _mock_screen(payload: dict[str, Any] | None = None) -> respx.Route:
+    return respx.get(_SCREEN_URL).mock(
+        return_value=httpx.Response(
+            200, json=payload or load_payload("screen_with_fields_response.json")
+        )
+    )
+
+
+def _mock_execute(operation_id: int, response: Any = None) -> respx.Route:
+    if response is None:
+        response = httpx.Response(
+            200, json=load_payload("execute_workflow_operation_response.json")
+        )
+    return _mock(respx.post(_execute_url(operation_id)), response)
+
+
+def _mock_edit_screen(response: Any = None) -> respx.Route:
+    if response is None:
+        response = httpx.Response(200, json=load_payload("edit_workflow_screen_response.json"))
+    return _mock(respx.put(_EDIT_SCREEN_URL), response)
+
+
+def _mock_screen_catalog(entries: list[int]) -> respx.Route:
+    return respx.post(CATALOG_ENTRIES.format(catalog_id=22)).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "items": [{"id": entry, "catalogId": 22, "label": "x"} for entry in entries],
+                "nextPageToken": None,
+            },
+        )
+    )
+
+
+async def _workflow(tmp_path: Path, tool: str, arguments: dict[str, Any], **kwargs: Any) -> Any:
+    async with _connect(tmp_path, groups="workflow", **kwargs) as client:
+        return await call(client, tool, {"post_id": _POST_ID, **arguments})
+
+
+class TestGetWorkflowScreen:
+    # criterio: 15-C30
+    # criterio: 15-C48
+    # criterio: 15-C45
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_current_screen(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        caps = _mock_caps()
+        screen = _mock_screen()
+        data = data_of(await _workflow(tmp_path, "get_workflow_screen", {}))
+        assert caps.call_count == 1
+        assert screen.call_count == 1
+        assert "workflowOperationId" not in screen.calls[0].request.url.params
+        assert data["screen_occ_token"] == 900001  # noqa: PLR2004
+        assert data["state"] == {"id": 41, "name": "Aperto"}
+        fields = data["fields"]
+        assert _field(fields, 6101) == {
+            "id": 6101,
+            "label": "Persone incaricate",
+            "type": "GENERIC_ENTITY_LIST",
+            "required": True,
+            "catalog_id": None,
+            "notifies": True,
+            "creates_comment": False,
+            "value": [7],
+        }
+        assert _field(fields, 6102)["value"] == [801]
+        assert _field(fields, 6102)["catalog_id"] == 22  # noqa: PLR2004
+        assert _field(fields, 6103)["creates_comment"] is True
+        assert _field(fields, 6103)["value"] == "Nota con **grassetto**."
+        assert _field(fields, 6105)["value"] == "https://example.org/doc"
+        moment = datetime.fromisoformat(_field(fields, 6104)["value"])
+        assert int(moment.timestamp() * 1000) == 1782855000000  # noqa: PLR2004
+        assert "message" not in data
+
+    # criterio: 15-C30
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_operation_screen(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        caps = _mock_caps()
+        screen = _mock_screen()
+        data = data_of(
+            await _workflow(tmp_path, "get_workflow_screen", {"operation_id": _SCREEN_OP})
+        )
+        assert caps.call_count == 0
+        assert screen.calls[0].request.url.params["workflowOperationId"] == str(_SCREEN_OP)
+        assert data["operation_id"] == _SCREEN_OP
+        assert len(data["fields"]) == 5  # noqa: PLR2004
+
+    # criterio: 15-C30
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_screen_without_fields(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_caps()
+        payload = load_payload("screen_with_fields_response.json")
+        payload["screen"]["fieldMetadatas"] = []
+        payload["screenData"] = {}
+        _mock_screen(payload)
+        data = data_of(await _workflow(tmp_path, "get_workflow_screen", {}))
+        assert data["fields"] == []
+        assert "no fields" in data["message"]
+
+    # criterio: 15-C47
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_current_state_not_editable(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_caps(can_edit_screen=False)
+        _mock_post()
+        screen = _mock_screen()
+        data = data_of(await _workflow(tmp_path, "get_workflow_screen", {}))
+        assert screen.call_count == 0
+        assert data["fields"] == []
+        assert data["screen_occ_token"] is None
+        assert data["state"] == {"id": 31, "name": "Aperto"}
+        assert "no editable screen" in data["message"]
+
+
+class TestExecuteWorkflowOperation:
+    # criterio: 15-C31
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_not_permitted(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_post()
+        _mock_caps()
+        route = respx.post(url__startswith=f"{_MANAGE}/execute-post-workflow-operation")
+        result = await _workflow(tmp_path, "execute_workflow_operation", {"operation_id": 99})
+        text = text_of(result)
+        assert text.startswith("[validation] ")
+        assert "99" in text
+        assert route.call_count == 0
+
+    # criterio: 15-C31
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_without_screen(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_post()
+        _mock_caps()
+        screen = _mock_screen()
+        route = _mock_execute(12)
+        data = data_of(
+            await _workflow(tmp_path, "execute_workflow_operation", {"operation_id": 12})
+        )
+        assert screen.call_count == 0
+        assert route.call_count == 1
+        assert "screenData" not in body_of(route)
+        assert data == {
+            "post_id": _POST_ID,
+            "state": {"id": 33, "name": "Approvato"},
+            "workflow_operations": [],
+            "can_edit_workflow_screen_data": False,
+            "web_url": _POST_LINK,
+        }
+
+    # criterio: 15-C31
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_screen_fields_on_an_operation_without_screen(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_post()
+        _mock_caps()
+        route = _mock_execute(12)
+        result = await _workflow(
+            tmp_path,
+            "execute_workflow_operation",
+            {"operation_id": 12, "screen_fields": {"6104": None}},
+        )
+        assert text_of(result).startswith("[validation] ")
+        assert route.call_count == 0
+
+    # criterio: 15-C32
+    # criterio: 15-C38
+    # criterio: 15-C45
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_with_screen(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_post()
+        _mock_caps()
+        screen = _mock_screen()
+        _mock_screen_catalog([801, 802])
+        route = _mock_execute(_SCREEN_OP)
+        await _workflow(
+            tmp_path,
+            "execute_workflow_operation",
+            {
+                "operation_id": _SCREEN_OP,
+                "screen_occ_token": _MODEL_SCREEN_OCC,
+                "screen_fields": {
+                    "6102": [802],
+                    "6103": "**nuova**",
+                    "6104": "2026-07-01T10:00:00+02:00",
+                },
+            },
+        )
+        assert screen.calls[0].request.url.params["workflowOperationId"] == str(_SCREEN_OP)
+        body = body_of(route)
+        assert body["screenOccToken"] == _MODEL_SCREEN_OCC
+        data = body["screenData"]
+        assert data["6101"] == [7]
+        assert data["6102"] == [802]
+        assert json.loads(data["6103"])["ops"][0] == {
+            "insert": "nuova",
+            "attributes": {"bold": True},
+        }
+        assert data["6104"] == 1782892800000  # noqa: PLR2004
+        assert data["6105"] == {"label": None, "url": "https://example.org/doc"}
+        assert body["deltaAreaFormat"] == 1
+
+    # criterio: 15-C32
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_screen_without_token(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_post()
+        _mock_caps()
+        _mock_screen()
+        route = _mock_execute(_SCREEN_OP)
+        result = await _workflow(
+            tmp_path, "execute_workflow_operation", {"operation_id": _SCREEN_OP}
+        )
+        text = text_of(result)
+        assert text.startswith("[validation] ")
+        assert "get_workflow_screen" in text
+        assert route.call_count == 0
+
+    # criterio: 15-C19
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "fields",
+        [{"9999": "x"}, {"6104": "domani"}, {"6102": [999]}, {"6101": None}, {"6105": "ftp://x"}],
+    )
+    @respx.mock
+    async def test_screen_validation(self, tmp_path: Path, fields: dict[str, Any]) -> None:
+        mock_sa_token()
+        _mock_post()
+        _mock_caps()
+        _mock_screen()
+        _mock_screen_catalog([801, 802])
+        route = _mock_execute(_SCREEN_OP)
+        result = await _workflow(
+            tmp_path,
+            "execute_workflow_operation",
+            {
+                "operation_id": _SCREEN_OP,
+                "screen_occ_token": _MODEL_SCREEN_OCC,
+                "screen_fields": fields,
+            },
+        )
+        assert text_of(result).startswith("[validation] ")
+        assert route.call_count == 0
+
+    # criterio: 15-C13
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_community_outside_the_allowlist(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_post(_OTHER)
+        _mock_caps()
+        route = _mock_execute(12)
+        result = await _workflow(tmp_path, "execute_workflow_operation", {"operation_id": 12})
+        assert text_of(result).startswith("[write_not_allowed] ")
+        assert route.call_count == 0
+
+    # criterio: 15-C35
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_dry_run(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_post()
+        _mock_caps()
+        route = _mock_execute(12)
+        data = data_of(
+            await _workflow(
+                tmp_path, "execute_workflow_operation", {"operation_id": 12}, dry_run_writes=True
+            )
+        )
+        assert route.call_count == 0
+        assert data["dry_run"] is True
+        assert data["method"] == "POST"
+        assert data["path"].endswith(f"execute-post-workflow-operation/{_POST_ID}/12")
+
+    # criterio: 15-C34
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_conflict(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_post()
+        _mock_caps()
+        _mock_screen()
+        route = _mock_execute(_SCREEN_OP, httpx.Response(409, json={}))
+        result = await _workflow(
+            tmp_path,
+            "execute_workflow_operation",
+            {"operation_id": _SCREEN_OP, "screen_occ_token": _MODEL_SCREEN_OCC},
+        )
+        text = text_of(result)
+        assert text.startswith("[conflict] ")
+        assert "get_workflow_screen" in text
+        assert route.call_count == 1
+
+    # criterio: 15-C34
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("failure", _FAILURES, ids=_FAILURE_IDS)
+    @respx.mock
+    async def test_unknown_outcome(self, tmp_path: Path, failure: Any) -> None:
+        mock_sa_token()
+        _mock_post()
+        _mock_caps()
+        route = _mock_execute(12, failure)
+        result = await _workflow(tmp_path, "execute_workflow_operation", {"operation_id": 12})
+        text = text_of(result)
+        assert text.startswith("[unknown_outcome] ")
+        assert "get_post" in text
+        assert route.call_count == 1
+
+
+class TestEditWorkflowScreen:
+    # criterio: 15-C33
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_patch(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_post()
+        _mock_caps()
+        _mock_screen()
+        route = _mock_edit_screen()
+        data = data_of(
+            await _workflow(
+                tmp_path,
+                "edit_workflow_screen",
+                {
+                    "screen_occ_token": _MODEL_SCREEN_OCC,
+                    "screen_fields": {"6105": {"url": "https://a.it", "label": "A"}},
+                },
+            )
+        )
+        assert route.call_count == 1
+        body = body_of(route)
+        assert body["screenData"]["6105"] == {"url": "https://a.it", "label": "A"}
+        assert body["screenData"]["6101"] == [7]
+        assert body["screenData"]["6102"] == [801]
+        assert "deltaAreaFormat" not in body
+        assert data == {"post_id": _POST_ID, "screen_occ_token": 4, "web_url": _POST_LINK}
+
+    # criterio: 15-C33
+    # criterio: 15-C47
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_not_editable(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_post()
+        _mock_caps(can_edit_screen=False)
+        screen = _mock_screen()
+        route = _mock_edit_screen()
+        result = await _workflow(
+            tmp_path,
+            "edit_workflow_screen",
+            {"screen_occ_token": _MODEL_SCREEN_OCC, "screen_fields": {"6104": None}},
+        )
+        assert text_of(result).startswith("[validation] ")
+        assert screen.call_count == 0
+        assert route.call_count == 0
+
+    # criterio: 15-C33
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_screen_without_fields(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_post()
+        _mock_caps()
+        payload = load_payload("screen_with_fields_response.json")
+        payload["screen"]["fieldMetadatas"] = []
+        _mock_screen(payload)
+        route = _mock_edit_screen()
+        result = await _workflow(
+            tmp_path,
+            "edit_workflow_screen",
+            {"screen_occ_token": _MODEL_SCREEN_OCC, "screen_fields": {"6104": None}},
+        )
+        assert text_of(result).startswith("[validation] ")
+        assert route.call_count == 0
+
+    # criterio: 15-C33
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_no_fields_passed(self, tmp_path: Path) -> None:
+        catch_all = respx.route().mock(return_value=httpx.Response(500))
+        result = await _workflow(
+            tmp_path,
+            "edit_workflow_screen",
+            {"screen_occ_token": _MODEL_SCREEN_OCC, "screen_fields": {}},
+        )
+        assert text_of(result).startswith("[validation] ")
+        assert catch_all.call_count == 0
+
+    # criterio: 15-C13
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_community_outside_the_allowlist(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_post(_OTHER)
+        route = _mock_edit_screen()
+        result = await _workflow(
+            tmp_path,
+            "edit_workflow_screen",
+            {"screen_occ_token": _MODEL_SCREEN_OCC, "screen_fields": {"6104": None}},
+        )
+        assert text_of(result).startswith("[write_not_allowed] ")
+        assert route.call_count == 0
+
+    # criterio: 15-C35
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_dry_run(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_post()
+        _mock_caps()
+        _mock_screen()
+        route = _mock_edit_screen()
+        data = data_of(
+            await _workflow(
+                tmp_path,
+                "edit_workflow_screen",
+                {"screen_occ_token": _MODEL_SCREEN_OCC, "screen_fields": {"6104": None}},
+                dry_run_writes=True,
+            )
+        )
+        assert route.call_count == 0
+        assert data["method"] == "PUT"
+        assert data["body"]["screenData"]["6104"] is None
+
+    # criterio: 15-C34
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("failure", "category"),
+        [(httpx.Response(409, json={}), "conflict"), (httpx.ReadTimeout("x"), "unknown_outcome")],
+    )
+    @respx.mock
+    async def test_conflict_and_unknown_outcome(
+        self, tmp_path: Path, failure: Any, category: str
+    ) -> None:
+        mock_sa_token()
+        _mock_post()
+        _mock_caps()
+        _mock_screen()
+        route = _mock_edit_screen(failure)
+        result = await _workflow(
+            tmp_path,
+            "edit_workflow_screen",
+            {"screen_occ_token": _MODEL_SCREEN_OCC, "screen_fields": {"6104": None}},
+        )
+        text = text_of(result)
+        assert text.startswith(f"[{category}] ")
+        assert "get_workflow_screen" in text
+        assert route.call_count == 1

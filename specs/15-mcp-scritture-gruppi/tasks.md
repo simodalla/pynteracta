@@ -324,7 +324,7 @@ Regole comuni a ogni task con codice:
   2. Strumenti in `tools_posts.py` con `_post_patch.edit_base`; riduzioni in `results.py`.
   3. Controlli bloccanti. Commit: `feat(mcp): gruppo posts, modifica come patch (15-T15)`.
 
-### [ ] T16 – Gruppo `workflow`: screen, transizioni e modifica dello screen
+### [x] T16 – Gruppo `workflow`: screen, transizioni e modifica dello screen
 
 - Criteri: 15-C30, 15-C31, 15-C32, 15-C33, 15-C19, 15-C47, 15-C48 (`get_workflow_screen`),
   15-C34/35 (workflow)

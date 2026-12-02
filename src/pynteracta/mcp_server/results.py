@@ -22,7 +22,11 @@ from pynteracta.models.facade.communities import (
     PostFieldDefinition,
 )
 from pynteracta.models.facade.posts import Post, PostCapabilities
-from pynteracta.models.facade.posts_write import PostComment, PostWriteResult
+from pynteracta.models.facade.posts_write import (
+    PostComment,
+    PostWriteResult,
+    WorkflowOperationResult,
+)
 from pynteracta.models.facade.tasks import Task, TaskWriteResult
 from pynteracta.urls import WebUrls
 
@@ -171,7 +175,8 @@ def _post_url(post_id: Any, web_urls: WebUrls) -> str | None:
     return web_urls.post(post_id) if isinstance(post_id, int) else None
 
 
-def _workflow_state(value: Any) -> dict[str, Any] | None:
+def workflow_state(value: Any) -> dict[str, Any] | None:
+    """Uno stato del workflow: id e nome."""
     state = as_dict(value)
     return {"id": state.get("id"), "name": state.get("name")} if state else None
 
@@ -186,7 +191,7 @@ def post_summary(item: Any, web_urls: WebUrls) -> dict[str, Any]:
         "author": person(data.get("creatorUser")),
         "created_at": local_iso(data.get("creationTimestamp")),
         "modified_at": local_iso(data.get("lastModifyTimestamp")),
-        "workflow_state": _workflow_state(data.get("currentWorkflowState")),
+        "workflow_state": workflow_state(data.get("currentWorkflowState")),
         "comments_count": data.get("commentsCount"),
         "tasks_count": data.get("tasksCount"),
         "attachments_count": data.get("attachmentsCount"),
@@ -235,7 +240,7 @@ def post_detail(post: Post, definition: PostDefinition | None, web_urls: WebUrls
         "created_at": local_iso(post.creation_timestamp),
         "modified_at": local_iso(post.last_modify_timestamp),
         "draft": post.draft,
-        "workflow_state": _workflow_state(data.get("currentWorkflowState")),
+        "workflow_state": workflow_state(data.get("currentWorkflowState")),
         "custom_fields": custom_fields(data.get("customData"), definition),
         "hashtags": [{"id": tag.id, "name": tag.name} for tag in post.hashtags],
         "tasks_count": data.get("tasksCount"),
@@ -331,25 +336,37 @@ def post_create(
     }
 
 
+def _operation(item: Any) -> dict[str, Any]:
+    data = as_dict(getattr(item, "root", item))
+    return {
+        "id": data.get("id"),
+        "name": data.get("name"),
+        "to_state": workflow_state(data.get("toState")),
+        "has_screen": data.get("screen") is not None,
+    }
+
+
 def post_capabilities(post_id: int, capabilities: PostCapabilities) -> dict[str, Any]:
     """Che cosa l'identità corrente può fare su un post, con le transizioni permesse."""
-    operations = []
-    for item in capabilities.raw.workflowPermittedOperations or []:
-        data = as_dict(getattr(item, "root", item))
-        operations.append(
-            {
-                "id": data.get("id"),
-                "name": data.get("name"),
-                "to_state": _workflow_state(data.get("toState")),
-                "has_screen": data.get("screen") is not None,
-            }
-        )
+    operations = [_operation(item) for item in capabilities.raw.workflowPermittedOperations or []]
     return {
         "post_id": post_id,
         "can_modify": capabilities.can_modify,
         "can_add_comment": capabilities.can_add_comment,
         "can_edit_workflow_screen_data": capabilities.can_edit_workflow_screen_data,
         "workflow_operations": operations,
+    }
+
+
+def workflow_operation(post_id: int, done: WorkflowOperationResult) -> dict[str, Any]:
+    """L'esito di una transizione: il nuovo stato e le transizioni ora permesse."""
+    return {
+        "post_id": post_id,
+        "state": workflow_state(done.new_current_state),
+        "workflow_operations": [
+            _operation(item) for item in done.raw.newCurrentWorkflowPermittedOperations or []
+        ],
+        "can_edit_workflow_screen_data": done.new_can_edit_workflow_screen_data,
     }
 
 

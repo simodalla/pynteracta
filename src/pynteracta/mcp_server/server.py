@@ -420,16 +420,16 @@ def _register(mcp: FastMCP[Any], context: ServerContext) -> None:
     from pynteracta.mcp_server.tools_posts import (  # noqa: PLC0415
         register_comment_tools,
         register_post_tools,
+        register_workflow_tools,
     )
     from pynteracta.mcp_server.tools_read import register_read_tools  # noqa: PLC0415
     from pynteracta.mcp_server.tools_write import register_write_tools  # noqa: PLC0415
 
     registrars: dict[WriteGroup, Callable[[FastMCP[Any], ServerContext], None]] = {
         WriteGroup.TASKS: register_write_tools,
-        # Gli strumenti degli altri gruppi arrivano con i task della spec 15 che li realizzano.
         WriteGroup.COMMENTS: register_comment_tools,
         WriteGroup.POSTS: register_post_tools,
-        WriteGroup.WORKFLOW: _register_nothing,
+        WriteGroup.WORKFLOW: register_workflow_tools,
     }
     register_read_tools(mcp, context)
     # Solo i gruppi accesi sono registrati: il client non elenca gli altri e una chiamata
@@ -437,7 +437,3 @@ def _register(mcp: FastMCP[Any], context: ServerContext) -> None:
     for group in context.policy.ordered_groups:
         registrars[group](mcp, context)
     mcp.add_middleware(ErrorTranslationMiddleware())
-
-
-def _register_nothing(_mcp: FastMCP[Any], _context: ServerContext) -> None:
-    """Un gruppo i cui strumenti non sono ancora realizzati."""
