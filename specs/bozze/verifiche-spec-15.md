@@ -28,7 +28,9 @@ Script: `plans/verifiche_spec_15.py` (fuori dal repository), più alcune chiamat
 libreria per i casi che lo script non copriva.
 
 Post di prova creati: 24270 (pubblicato, con commento 45705 e risposta 45706, transizione
-eseguita), 24271 (bozza, campi modificati), 24272 (bozza senza campo obbligatorio).
+eseguita), 24271 (creato in bozza, **pubblicato** dalla modifica completa senza `draft`), 24272
+(bozza senza campo obbligatorio), 24274 (creato in bozza per la prova di `draft`, poi
+pubblicato).
 
 ## 1. Che cosa può fare l'utente ordinario
 
@@ -128,6 +130,13 @@ Altre osservazioni dalla schermata:
 | `edit-post` con titolo e descrizione, senza `customData` né `visibility` | `200`; campi custom e visibilità **restano come prima** |
 | `edit-post-workflow-screen-data` con un solo campo | `200`; gli altri campi dello screen **restano come prima** |
 | `edit-post` e `edit-post-workflow-screen-data` con un `occToken` vecchio | `409` `ConcurrencyError` |
+| `edit-post` con `customData` parziale (una chiave assente) | `200`; il campo assente **resta com'era** |
+| `edit-post` con un campo a `null` | `200`; il campo **si svuota** |
+| `edit-post` con un campo `TEXT_AREA` a stringa vuota | `200`; il campo si svuota (`""`) |
+| `edit-post` **senza `draft`** su un post in bozza | `200`; il post **viene pubblicato** (`draft` riletto `false`), e gli obbligatori si controllano (`400` `REQUIRED_FIELD` se mancano) |
+| `edit-post` con `draft: true` su un post in bozza | `200`; resta in bozza e gli obbligatori **non** si controllano |
+| `edit-post` con `draft: true` su un post pubblicato | `400` `ALREADY_PUBLISHED` su `field: "draft"` |
+| `edit-post-custom-data` su una bozza | resta in bozza |
 
 Obbligatorietà:
 
@@ -136,6 +145,8 @@ Obbligatorietà:
 | Post **pubblicato** senza il campo obbligatorio 2003 | `400` `REQUIRED_FIELD`, `field: "column_2003"`, con `customFieldId`, `externalId` e `validationTypeId: 1` |
 | Post **in bozza** senza il campo obbligatorio | `200` (post 24272): in bozza Interacta non controlla gli obbligatori |
 | `edit-post-custom-data` su una bozza con l'obbligatorio a lista vuota | `200` |
+| `edit-post` senza `draft` su una bozza senza l'obbligatorio | `400` `REQUIRED_FIELD` (la richiesta la pubblicherebbe) |
+| `edit-post` con `draft: true` su una bozza senza l'obbligatorio | `200`, resta in bozza |
 
 ## 5. Metadati dei campi di screen
 
@@ -162,7 +173,7 @@ contenuti reali).
 
 ## Pulizia
 
-Dopo i passi 2 e 3, eliminare i post 24270, 24271 e 24272 dall'interfaccia web o con
+Dopo i passi 2 e 3, eliminare i post 24270, 24271, 24272 e 24274 dall'interfaccia web o con
 `uv run pynteracta --profile ordinario posts delete <post>`.
 
 ## Conclusioni
@@ -196,9 +207,11 @@ Da precisare nella spec prima dei task che ne dipendono:
 6. **Note di screen che diventano commenti.** I campi con `generate_post_comment` creano un
    commento del post: una transizione o una modifica dello screen con note scrive anche un
    commento visibile a tutti, da dire nelle descrizioni del gruppo `workflow`.
-7. **Patch.** `edit-post` richiede sempre la descrizione; i campi custom, la visibilità e gli
-   altri campi dello screen omessi restano come sono. Il rinvio di tutto come letto, previsto
-   dalla spec, resta corretto e più prudente; nessuna modifica necessaria, solo la nota.
+7. **Patch e bozze.** `edit-post` richiede sempre la descrizione; i campi custom assenti dal
+   corpo (o da `customData`), la visibilità e i campi dello screen omessi restano come sono;
+   `null` svuota un campo. **`edit-post` senza `draft` pubblica una bozza**: la patch deve
+   rimandare `draft: true` quando il post letto è in bozza, e non inviarlo per un post
+   pubblicato (`ALREADY_PUBLISHED`). Con `draft: true` Interacta non controlla gli obbligatori.
 8. **Citazione non resa.** Interacta conserva `blockquote` ma l'interfaccia web lo mostra
    come un paragrafo normale. La spec può tenerla nel sottoinsieme (va e torna senza perdite) e
    dire nella guida che non si vede, oppure toglierla e trattare `>` come testo letterale.

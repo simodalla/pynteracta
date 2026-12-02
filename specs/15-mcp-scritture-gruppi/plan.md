@@ -1,6 +1,9 @@
 # Piano 15 – Scritture del server MCP accese a gruppi: commenti, post custom e workflow
 
 Stato: approvato
+Precisato il 2026-12-02 con gli esiti di T01 ([verifiche](../bozze/verifiche-spec-15.md)):
+`fields.py` (tipi, conversioni, forma d'ingresso, `notifies`, `creates_comment`), `edit_post`
+(`draft`, `null`), screen non modificabile, delta come lista, test di 15-C45…15-C48
 Spec: [spec.md](spec.md)
 
 ## Panoramica
@@ -30,8 +33,8 @@ scrittura di date e link, resa del delta) le conferma solo il tenant.
 | `src/pynteracta/_post_patch.py` | nuovo | Patch dei post, spostata da `cli/posts_write.py`: `to_write_value(s)`, `edit_base`, `copy_base`, `screen_base`, `merge_custom_data`, costanti dei formati (`DELTA = 1`, `PLAIN_TEXT = 2`). Nessun import della CLI né di fastmcp |
 | `src/pynteracta/cli/posts_write.py` | modificato | Importa le funzioni da `_post_patch` e le lascia importabili con gli stessi nomi (i test della CLI non cambiano, 15-C42) |
 | `src/pynteracta/mcp_server/writes.py` | nuovo | `WriteGroup` (`tasks`, `comments`, `posts`, `workflow`, in quest'ordine), `WritePolicy` (gruppi, allowlist, tetto, prova; `parse_groups`, `parse_communities`, `check()` che rifiuta gruppi sconosciuti e gruppi senza allowlist con `ConfigurationError`), `WriteBudget` (contatori per chiave, `remaining`, `consume`, `touch`, azzeramento dopo `idle_timeout` con orologio iniettabile; `idle_timeout=None` su stdio). Non importa fastmcp |
-| `src/pynteracta/mcp_server/delta.py` | nuovo | `markdown_to_delta(text) -> str` (JSON `{"ops": [...]}`) con `mistune` in modalità AST e un renderer nostro del sottoinsieme; `delta_to_markdown(delta) -> tuple[str, bool]` (testo e `formatting_lost`). Importa `mistune` solo dentro le funzioni |
-| `src/pynteracta/mcp_server/fields.py` | nuovo | Validazione dei campi: `FieldSpec` (id, etichetta, tipo, obbligatorietà, catalogo) ricavata dalla definizione dei post o dai metadati dello screen; `validate_values(specs, values, *, required_on)` → valori nella forma di scrittura (Markdown → delta per `DELTA_AREA`, date-ora con fuso → forma di scrittura) o `ArgumentError` con id, etichetta e motivo, mai il valore; `CatalogCache` (voci per chiave di sessione e catalogo, TTL 300 s, una rilettura alla prima voce mancante) |
+| `src/pynteracta/mcp_server/delta.py` | nuovo | `markdown_to_delta(text) -> str` (JSON `{"ops": [...]}`) con `mistune` in modalità AST e un renderer nostro del sottoinsieme; `delta_to_markdown(delta) -> tuple[str, bool]` (testo e `formatting_lost`), che accetta il delta come `{"ops": [...]}` (descrizioni) o come sola lista `[...]` (campi `DELTA_AREA`, verifiche di T01). Importa `mistune` solo dentro le funzioni |
+| `src/pynteracta/mcp_server/fields.py` | nuovo | Validazione e conversione dei campi: `FieldSpec` (id, etichetta, tipo, obbligatorietà, voci di `enumValues`, `entity_kind` di un `GENERIC_ENTITY_LIST` da `metadata.generic_entity_list_config_id` con `catalog_id` da `metadata.catalog_id`, `notifies` da `sends_notifications`, `creates_comment` da `generate_post_comment`) ricavata dalla definizione dei post o da `screen.fieldMetadatas` (stesse chiavi, senza `readonly`); `validate_values(specs, values, *, check_required)` → valori nella forma di scrittura (Markdown → delta per `DELTA_AREA`, ISO con offset → epoch in ms per `DATETIME`, URL → `{"url": …}` per `LINK`, `DATE` com'è, `null` conservato) o `ArgumentError` con id, etichetta e motivo, mai il valore; `to_input_value(spec, value)` per le letture (epoch → ISO con offset locale, oggetto link → URL o `{"url", "label"}`, delta → Markdown, riferimenti → id); `CatalogCache` per i soli `GENERIC_ENTITY_LIST` di catalogo (voci per chiave di sessione e catalogo, TTL 300 s, una rilettura alla prima voce mancante); le voci di `ENUM*` dagli `enumValues` |
 | `src/pynteracta/mcp_server/tools_posts.py` | nuovo | Strumenti dei gruppi `comments`, `posts`, `workflow` (`add_comment`, `create_post`, `edit_post`, `get_post_for_edit`, `find_post_by_client_uid`, `execute_workflow_operation`, `edit_workflow_screen`, `get_workflow_screen`), con descrizioni e annotazioni; registrazione per gruppo |
 | `src/pynteracta/mcp_server/tools_write.py` | modificato | Task: allowlist (se data), invio dalla funzione comune del contesto (prova compresa), `_PEOPLE` allineato all'ADR 0005, suggerimenti di conflitto ed esito sconosciuto dati alla `WritePhase`; `WRITE`, `DESTRUCTIVE` e `_PEOPLE` condivisi con `tools_posts.py` |
 | `src/pynteracta/mcp_server/tools_read.py` | modificato | `get_post_capabilities` sempre attivo; descrizione di `get_current_identity` (campi nuovi delle scritture) |
@@ -69,7 +72,8 @@ Nessun dato persistente. In memoria:
   stdio, il `sub` in rete. Una voce scaduta (`now - ultima_attività > idle_timeout`) è tolta alla
   lettura successiva o a una pulizia periodica nelle chiamate; nessuna voce su stdio scade.
 - `CatalogCache`: `dict[(chiave, catalog_id), (insieme di id, letto_alle)]`, TTL 300 s; voci
-  scadute tolte alla lettura. Chiave di sessione nella chiave della cache: in rete ogni persona
+  scadute tolte alla lettura. Serve ai soli `GENERIC_ENTITY_LIST` di catalogo; le voci di
+  `ENUM`, `ENUM_LIST` e `HIERARCHICAL_ENUM` stanno negli `enumValues` già letti. Chiave di sessione nella chiave della cache: in rete ogni persona
   vede solo le voci lette con i propri permessi.
 
 ## Flussi
@@ -101,25 +105,32 @@ strumento(args)
   `add_comment_raw`. Esito sconosciuto: `list_post_comments` e il `client_uid`.
 - **`create_post`**: allowlist sulla community dell'argomento; definizione dei post
   (`communities.post_definition`) per validare `custom_fields` (obbligatori sui soli valori
-  passati); corpo con `title`, `description` (delta), `descriptionFormat: 1`, `customData`,
+  passati, nessun controllo con `draft` vero); corpo con `title`, `description` (delta), `descriptionFormat: 1`, `customData`,
   `draft`, `clientUid`; invio con `create_raw`. Esito sconosciuto: `find_post_by_client_uid` e
   il `client_uid`.
 - **`edit_post`**: `posts.get_for_edit` (community per l'allowlist, base della patch con
-  `_post_patch.edit_base`); unione chiave per chiave dei campi custom, `null` → chiave tolta (il
-  server sostituisce il post: un campo assente è vuoto); validazione sul risultato unito, con
-  gli obbligatori; descrizione nuova → delta e `descriptionFormat: 1`, altrimenti il delta letto;
+  `_post_patch.edit_base`); unione chiave per chiave dei campi custom, `null` → `null` nel
+  corpo (Interacta lascia com'è un campo assente e svuota un campo a `null`, verifiche di T01);
+  validazione sul risultato unito, con gli obbligatori salvo che il post letto sia in bozza;
+  `draft: true` nel corpo se e solo se il post letto è in bozza (senza, Interacta pubblica la
+  bozza; con un post pubblicato risponderebbe `ALREADY_PUBLISHED`): `edit_base` resta quello
+  della CLI, che non manda `draft`, e il server lo aggiunge dopo; descrizione nuova → delta e
+  `descriptionFormat: 1`, altrimenti il delta letto;
   invio con `edit_raw(post_id, occ_token del modello, ...)`. Conflitto: `get_post_for_edit`.
 - **`execute_workflow_operation`**: `posts.get` (community), `posts.capabilities` (transizione
   permessa; se `screen` della transizione è nullo non si legge lo screen); con screen,
   `posts.get_workflow_screen(post_id, operation_id=...)`, `_post_patch.screen_base`, unione,
   validazione contro i metadati dello screen; corpo `screenData`, `screenOccToken` del modello,
   `deltaAreaFormat: 1` se c'è un campo delta; invio con `execute_workflow_operation_raw`.
-- **`edit_workflow_screen`**: `posts.get` (community), `posts.get_workflow_screen(post_id)`;
-  screen senza campi → `validation`; base, unione, validazione; invio con
+- **`edit_workflow_screen`**: `posts.get` (community), `posts.capabilities`
+  (`can_edit_workflow_screen_data` falso → `validation`, senza leggere lo screen, che
+  risponderebbe `403`), `posts.get_workflow_screen(post_id)`; screen senza campi → `validation`; base, unione, validazione; invio con
   `edit_workflow_screen_raw(post_id, screen_occ_token del modello, ...)`.
 - **Letture di supporto**: `get_post_capabilities` (`posts.capabilities`),
   `get_post_for_edit` (`posts.get_for_edit`, descrizione e campi delta con `delta_to_markdown`),
-  `get_workflow_screen` (`posts.get_workflow_screen`), `find_post_by_client_uid`
+  `get_workflow_screen` (`posts.get_workflow_screen`; senza `operation_id` prima
+  `posts.capabilities`, e con `can_edit_workflow_screen_data` falso nessuna lettura dello screen
+  e risultato con lo stato corrente e nessun campo), valori con `fields.to_input_value`, `find_post_by_client_uid`
   (`posts.get_by_client_uid`, `NotFoundError` → `{"post": null}`).
 - **Errori**: `ctx.session` resta il punto unico di traduzione; `tool_error` usa
   `write.conflict_hint` per `conflict` e `write.outcome_hint` per `unknown_outcome` (con il
@@ -222,26 +233,26 @@ in memoria di fastmcp su stdio e con gli helper di rete della spec 14 (`mcp_http
 | 15-C15 | `--max-writes 2`: una scrittura riuscita e una con `409`, poi la terza → `write_limit_reached` senza richiesta; rifiuti di validazione e allowlist prima non consumano; `create_task` parte ancora; prova con tetto raggiunto → `write_limit_reached` | unitario |
 | 15-C16 | `WriteBudget` con orologio simulato: stdio senza azzeramento; rete con due `sub` separati, chiamata prima di `idle_timeout` che non azzera, azzeramento dopo; chiusura della `PersonSession` oltre il tetto di sessioni che non azzera; in rete con due persone simulate | unitario |
 | 15-C17 | Con `--dry-run-writes`, per ogni strumento di scrittura (task compresi): `dry_run`, metodo, percorso e corpo attesi; riletture chiamate, rotte di scrittura mai chiamate, `writes_remaining` invariato; allowlist e validazione rifiutano | unitario |
-| 15-C18 | `create_post` ed `edit_post`: campo sconosciuto, un caso di tipo sbagliato per ogni tipo, voce di catalogo assente (anche dopo la rilettura della cache), `FEEDBACK`, obbligatorio mancante → `validation` con id ed etichetta, senza il valore (stringa nota assente dal testo), nessuna scrittura; più test di `fields.py` | unitario |
+| 15-C18 | `create_post` ed `edit_post`: campo sconosciuto, un caso di tipo sbagliato per ogni tipo, voce assente dagli `enumValues` e dal catalogo di un `GENERIC_ENTITY_LIST` di catalogo (anche dopo la rilettura della cache), forma sbagliata per un `GENERIC_ENTITY_LIST` di post e di persone, `FEEDBACK`, obbligatorio mancante → `validation` con id ed etichetta, senza il valore (stringa nota assente dal testo), nessuna scrittura; più test di `fields.py` | unitario |
 | 15-C19 | `execute_workflow_operation` ed `edit_workflow_screen` con gli stessi casi contro i metadati dello screen | unitario |
 | 15-C20 | Le descrizioni di `create_task`, `edit_task` e degli strumenti nuovi con id di persone contengono le fonti di `_PEOPLE`; nessuno strumento ha nome o descrizione di ricerca di persone (`search_user`, `list_users`, `list_groups`) | unitario |
 | 15-C21 | Ogni descrizione degli strumenti di scrittura contiene la richiesta di conferma e l'indicazione su `unknown_outcome` | unitario |
 | 15-C22 | `add_comment` con risposta: corpo (delta, formato `1`, `parentCommentId`, `clientUid` a forma di UUID), una sola richiesta, risultato; testo vuoto o di spazi → `validation` | unitario |
 | 15-C23 | `create_post`: corpo senza `visibility`, `announcement`, `workflowInitStateId`; risultato con `client_uid` uguale a quello inviato | unitario |
 | 15-C24 | `find_post_by_client_uid`: post ridotto; `404` → risultato vuoto | unitario |
-| 15-C25 | `get_post_for_edit` dalla fixture `post_for_edit_response.json`: campi attesi, catalogo in id, `occ_token` | unitario |
-| 15-C26 | `edit_post` con il solo titolo: corpo con delta letto, `descriptionFormat: 1`, campi in id, visibilità; URL con il token del modello diverso da quello della rilettura | unitario |
+| 15-C25 | `get_post_for_edit` dalla fixture `post_for_edit_response.json`: campi attesi con tipo, obbligatorietà e `notifies`, riferimenti in id, `DATETIME` in ISO con offset, `LINK` come URL o oggetto, `draft`, `occ_token` | unitario |
+| 15-C26 | `edit_post` con il solo titolo: corpo con delta letto, `descriptionFormat: 1`, campi in id, visibilità, `draft: true` per un post in bozza e nessun `draft` per uno pubblicato; URL con il token del modello diverso da quello della rilettura | unitario |
 | 15-C27 | `edit_post` con descrizione: delta nuovo, nessun pezzo di quello letto; senza descrizione mai `description` vuota; senza campi → `validation` senza richieste | unitario |
-| 15-C28 | `edit_post` con `custom_fields`: unione chiave per chiave, `null` toglie la chiave, `null` su obbligatorio → `validation` | unitario |
+| 15-C28 | `edit_post` con `custom_fields`: unione chiave per chiave, `null` arriva come `null` nel corpo (non tolto dal dump), `null` su obbligatorio → `validation` | unitario |
 | 15-C29 | `get_post_capabilities` dalla fixture `get_post_capabilities_response.json` | unitario |
 | 15-C30 | Transizione non permessa → `validation` con l'id e nessuna `POST execute-...`; transizione permessa senza screen → nuovo stato e transizioni dalla fixture | unitario |
 | 15-C31 | Transizione con screen: corpo con i valori letti in id, quelli passati sostituiti, `screenOccToken` del modello | unitario |
-| 15-C32 | `get_workflow_screen` senza e con `operation_id` (query `workflowOperationId`), dalla fixture `workflow_screen_response.json` più metadati di campo dalle verifiche | unitario |
+| 15-C32 | `get_workflow_screen` senza e con `operation_id` (query `workflowOperationId`), dalla fixture anonimizzata dello screen di T01 (`screen_with_fields_response.json`): campi con tipo, catalogo, `notifies`, `creates_comment` | unitario |
 | 15-C33 | `edit_workflow_screen`: corpo unito, URL con il token del modello, `screen_occ_token` successivo | unitario |
 | 15-C34 | `409` sui quattro strumenti: una sola richiesta di scrittura, `[conflict]` e lo strumento da rileggere nel suggerimento | unitario |
 | 15-C35 | Timeout, `ConnectError`, `500` e `2xx` non JSON sulla scrittura di ogni strumento nuovo: `[unknown_outcome]`, una sola richiesta, suggerimento per strumento, `client_uid` per post e commento; gli stessi errori sulla rilettura → categoria normale | unitario |
 | 15-C36 | Tabella parametrizzata Markdown → delta in `test_mcp_delta.py`, compresi i casi letterali | unitario |
-| 15-C37 | Andata e ritorno per ogni caso del sottoinsieme; delta con sottolineato, colore, `header: 3`, embed (menzione, immagine) → `formatting_lost: true` | unitario |
+| 15-C37 | Andata e ritorno per ogni caso del sottoinsieme, dal delta `{"ops"}` e dalla sola lista; delta con sottolineato, colore, `header: 3`, embed (menzione, immagine) → `formatting_lost: true` | unitario |
 | 15-C38 | Campo `DELTA_AREA` in Markdown nei quattro strumenti: valore delta nel corpo | unitario |
 | 15-C39 | `caplog`/`capsys` a livello `DEBUG` con stringhe note in titolo, descrizione, commento e campo, con e senza prova: assenti dai log; rete con `audit_log_bodies` e gruppi accesi → codice `2` | unitario |
 | 15-C40 | Script usa e getta con la libreria sul tenant di prova (fuori dal repository, segreti in `tests/integration/.secrets/`), esiti in `specs/bozze/verifiche-spec-15.md` | manuale |
@@ -249,6 +260,10 @@ in memoria di fastmcp su stdio e con gli helper di rete della spec 14 (`mcp_http
 | 15-C42 | Test esistenti di `test_cli_posts_write.py` verdi senza modifiche dopo lo spostamento; `test_post_patch.py` sulle funzioni importate dal modulo nuovo | unitario |
 | 15-C43 | `build_server()` e `serve()` (con il server fermato prima dell'ascolto, come nei test della spec 11) con gli argomenti nuovi e senza: elenchi e rifiuti come da CLI | unitario |
 | 15-C44 | `uv run mkdocs build --strict` nei controlli di verifica; rilettura delle pagine | manuale (con controllo automatico del build) |
+| 15-C45 | `test_mcp_fields.py`: conversione di `DATETIME` (ISO con offset diversi → epoch dello stesso istante), `LINK` (URL → oggetto, oggetto con `label` com'è, URL senza schema → `validation`), `DATE` invariato; `to_input_value` all'inverso; andata e ritorno di un valore letto → stesso corpo; nei quattro strumenti un caso per tipo nel corpo | unitario |
+| 15-C46 | `create_post` con `draft` vero senza obbligatorio → richiesta inviata; `edit_post` su un post in bozza con `null` sull'obbligatorio → richiesta con `draft: true`; campo sconosciuto, tipo e voce ancora rifiutati | unitario |
+| 15-C47 | `get_workflow_screen` senza `operation_id` con `can_edit_workflow_screen_data` falso: nessuna rotta `post-workflow-screen-data-for-edit` chiamata, risultato con stato e nessun campo; `edit_workflow_screen` nello stesso caso → `validation` senza scrittura | unitario |
+| 15-C48 | `notifies` e `creates_comment` nei campi di `get_post_for_edit` e `get_workflow_screen`; descrizioni dei quattro strumenti con campi che lo dicono | unitario |
 
 ## Scelte tecniche
 
@@ -259,7 +274,8 @@ in memoria di fastmcp su stdio e con gli helper di rete della spec 14 (`mcp_http
 | Corpo costruito nello strumento con `build_write_body`, validato contro il DTO generato e inviato con i metodi `*_raw` (scelta del maintainer) | Intercettazione della richiesta nel trasporto | La prova mostra il corpo esatto senza toccare la libreria né l'audit log; è lo schema già usato da `edit_task` |
 | Una sola funzione di invio nel contesto (`send_write`) per prova, tetto e `WritePhase` | Logica ripetuta in ogni strumento | Le difese stanno in un punto solo e si testano una volta per tutti gli strumenti |
 | Cache delle voci di catalogo per server, TTL 300 s, chiave di sessione nella chiave, una rilettura quando una voce manca (scelta del maintainer) | Tutte le voci a ogni chiamata; lettura fino a un limite | Meno richieste su cataloghi grandi; la rilettura alla voce mancante evita di rifiutare una voce appena aggiunta; la chiave di sessione tiene separati i permessi delle persone |
-| `null` in `custom_fields` toglie la chiave dal corpo | Inviare `null` | Il server sostituisce il post e tratta un campo assente come vuoto; `exclude_none` del dump toglierebbe comunque il valore |
+| `null` in `custom_fields` arriva come `null` nel corpo (verifiche di T01) | Togliere la chiave | Interacta lascia com'è un campo assente e svuota solo un campo a `null`; il dump del corpo deve conservare i `null` dentro `customData` (test dedicato) |
+| Valori mostrati nella forma d'ingresso (`fields.to_input_value`), convertiti in scrittura da `validate_values` (decisione del maintainer, 2026-12-02) | Mostrare la forma di Interacta | Il modello rimanda un valore letto tale e quale; la conversione sta in un modulo solo |
 | Contatore in un `WriteBudget` separato dalle `PersonSessions`, con attività segnata da un middleware | Contatore dentro `PersonSession` | La chiusura di una sessione oltre il tetto di 200 non deve azzerare il tetto (15-C16); il middleware vede anche le chiamate rifiutate dal limite di frequenza |
 | Suggerimenti di conflitto ed esito sconosciuto nella `WritePhase` | Tabella per nome di strumento in `errors.py` | Lo strumento sa che cosa rileggere e conosce il `client_uid`; `errors.py` resta indipendente dagli strumenti |
 | `tools_posts.py` separato da `tools_write.py` | Un solo modulo di scritture | `tools_write.py` resta quello dei task; i moduli restano di dimensione leggibile |
@@ -268,20 +284,20 @@ in memoria di fastmcp su stdio e con gli helper di rete della spec 14 (`mcp_http
 
 ## Rischi
 
-- **Forma dei metadati dei campi di screen** (`fieldMetadatas` è `Any` nello swagger e vuota
-  nella fixture) → T1 la rileva sul tenant e salva una fixture anonimizzata; `fields.py` ricava
-  `FieldSpec` da quella forma; se manca il tipo di un campo, la spec si precisa prima di
-  scrivere la validazione degli screen.
-- **Formato di scrittura di `DATE`, `DATETIME`, `LINK`, `GENERIC_ENTITY_LIST`** → T1 lo verifica;
-  fino ad allora la forma predefinita è quella delle letture (date ISO, date-ora come
-  `zoned_datetime_input`); un esito diverso cambia solo la conversione in `fields.py`.
-- **Attributi delta che Interacta accetta e mostra** (titoli, citazioni, codice in linea, elenchi
-  annidati, link nei commenti) → T1 prova ogni elemento nei post e nei commenti; un elemento non
-  reso esce dal sottoinsieme con una precisazione della spec.
+- **Forma dei metadati dei campi di screen** → rilevata da T01: `screen.fieldMetadatas` ha `id`,
+  `label`, `type` numerico, `required`, `metadata`, `validations`, `enumValues`; fixture
+  anonimizzata preparata in T16 dalla risposta salvata.
+- **Formati di scrittura** → rilevati da T01: `DATE` stringa, `DATETIME` epoch in ms, `LINK`
+  oggetto, liste di id; `INT`, `DECIMAL`, `ENUM` e `HIERARCHICAL_ENUM` non verificati sul campo
+  (forma presunta per analogia, Interacta risponde `400` se diversa).
+- **Bozze** → T01: `edit-post` senza `draft` pubblica una bozza. Contro la regressione, un test
+  di `edit_post` su una bozza controlla `draft: true` nel corpo e uno su un post pubblicato che
+  `draft` manca. La CLI (`posts edit`) ha lo stesso difetto: fuori da questa spec (15-C42 vuole
+  i test della CLI invariati), da correggere con un bugfix a parte.
+- **Attributi delta** → T01: tutti conservati; la citazione non è resa nell'interfaccia web e
+  resta nel sottoinsieme (decisione del maintainer).
 - **Protocollo MCP e fastmcp 4.2.x** → nessuna dipendenza da sessioni MCP; il tetto in rete usa
   solo il `sub` del token, già usato dal limite di frequenza.
-- **`get_by_client_uid` su un post in bozza o appena creato** → T1; se non lo trova, il
-  suggerimento dell'esito sconosciuto aggiunge la ricerca per titolo nella community.
 - **Cataloghi molto grandi** → la cache limita le letture ripetute; la prima validazione legge
   tutte le pagine (50 voci per pagina) una volta ogni 5 minuti per persona.
 - **Snapshot dell'elenco molto lunghi** (sei combinazioni) → uno snapshot per combinazione in

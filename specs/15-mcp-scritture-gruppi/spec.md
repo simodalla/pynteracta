@@ -15,7 +15,14 @@ traduzione degli errori; [spec 14](../14-mcp-rete/spec.md) (chiusa): server di r
 lettura, sessioni per persona, limite di frequenza
 Precisata il 2026-12-02 durante il piano: in rete il tetto è per persona, azzerato dopo una
 pausa senza chiamate, perché la sessione MCP non regge tra le chiamate (15-C16);
-`find_post_by_client_uid` senza community, perché l'endpoint non la accetta (15-C24)
+`find_post_by_client_uid` senza community, perché l'endpoint non la accetta (15-C24).
+Precisata il 2026-12-02 dopo le verifiche sul campo (15-T01,
+[esiti](../bozze/verifiche-spec-15.md)): cataloghi, post e persone come campi
+`GENERIC_ENTITY_LIST`, voci di `ENUM*` nella definizione, scrittura di `DATETIME` in epoch e di
+`LINK` come oggetto, forma riletta leggibile, obbligatori non controllati in bozza, `draft`
+rimandato da `edit_post` e `null` per svuotare un campo, stato senza
+screen modificabile, campi che notificano o generano commenti, `DELTA_AREA` riletto come lista
+(15-C18, 15-C25, 15-C26, 15-C28, 15-C32, 15-C37, 15-C45…15-C48)
 
 ## Scopo
 
@@ -154,12 +161,18 @@ delta (`1`). Sottoinsieme convertito:
 | `> testo` | citazione |
 | `` `codice` `` | codice in linea |
 
+Interacta conserva tutti gli attributi del sottoinsieme; l'interfaccia web li mostra tutti
+tranne la citazione, che appare come un paragrafo normale (15-C40): resta nel sottoinsieme
+perché va e torna senza perdite, e la guida lo dice.
+
 Tutto il resto (titoli dal terzo livello in giù, blocchi di codice, tabelle, immagini, barrato,
 HTML) resta testo letterale: nessun errore. Le descrizioni dei task restano in testo semplice,
 come oggi.
 
 La conversione inversa vale per lo stesso sottoinsieme: `get_post_for_edit` restituisce la
-descrizione e i campi `DELTA_AREA` in Markdown, con `formatting_lost: true` quando il delta ha
+descrizione e i campi `DELTA_AREA` in Markdown (il delta letto arriva come `{"ops": [...]}`
+nella descrizione e come lista `[...]` nei campi `DELTA_AREA`: la conversione accetta le due
+forme), con `formatting_lost: true` quando il delta ha
 formattazione che il sottoinsieme non rappresenta (per esempio sottolineato, colori, titoli dal
 terzo livello, menzioni, immagini). Riscrivere quel testo perde quella formattazione; la
 descrizione degli strumenti lo dice.
@@ -194,15 +207,19 @@ creato con quel `client_uid`, nella forma ridotta di `search_posts`, oppure un r
 Serve a controllare una creazione dopo un esito sconosciuto.
 
 **`get_post_for_edit(post_id)`** — gruppo `posts`, lettura. I dati modificabili del post:
-titolo, descrizione in Markdown, `formatting_lost`, campi custom con id, etichetta e valore
-nella forma di scrittura (id per voci di catalogo, utenti e gruppi; Markdown per `DELTA_AREA`),
-visibilità, community e `occ_token`.
+titolo, descrizione in Markdown, `formatting_lost`, campi custom con id, etichetta, tipo,
+obbligatorietà, `notifies` e valore nella forma d'ingresso (vedi "Validazione dei campi"),
+`draft`, visibilità, community e `occ_token`.
 
 **`edit_post(post_id, occ_token, title?, description?, custom_fields?)`** — gruppo `posts`.
 Patch: cambia solo i campi indicati (almeno uno). Il server rilegge i dati modificabili e
 rimanda come letti titolo, descrizione (il delta letto, con la sua formattazione), campi custom
 (tradotti in id) e visibilità; i campi custom indicati sostituiscono quelli letti chiave per
-chiave, e un valore `null` svuota il campo. Una descrizione omessa non si azzera mai; una
+chiave, e un valore `null` svuota il campo (il server invia `null`: Interacta lascia com'è un
+campo assente dal corpo e svuota un campo a `null`). Se il post letto è in bozza il corpo ha
+`draft: true`, perché Interacta pubblica una bozza modificata senza `draft`; per un post
+pubblicato `draft` non c'è (Interacta rifiuterebbe `draft: true` con `ALREADY_PUBLISHED`).
+`edit_post` quindi non pubblica mai e non cambia mai lo stato di bozza. Una descrizione omessa non si azzera mai; una
 descrizione indicata sostituisce tutta la descrizione. La modifica usa l'`occ_token` del
 modello, letto con `get_post_for_edit`, non quello della rilettura: se il post è cambiato dopo
 la lettura del modello il risultato è un conflitto. Restituisce id del post, `occ_token`
@@ -210,8 +227,12 @@ successivo e link web.
 
 **`get_workflow_screen(post_id, operation_id?)`** — gruppo `workflow`, lettura. Senza
 `operation_id` lo screen dello stato corrente, con `operation_id` quello della transizione:
-campi (id, etichetta, tipo, obbligatorietà, id del catalogo dove c'è, valore nella forma di
-scrittura) e `screen_occ_token`. Uno screen senza campi lo dice.
+campi (id, etichetta, tipo, obbligatorietà, id del catalogo dove c'è, `notifies`,
+`creates_comment`, valore nella forma d'ingresso) e `screen_occ_token`. Uno screen senza campi
+lo dice. Senza `operation_id`, se `get_post_capabilities` dice che lo screen dello stato
+corrente non è modificabile (`can_edit_workflow_screen_data` falso), il server non chiede lo
+screen (Interacta risponderebbe `403`) e restituisce lo stato corrente, nessun campo e la
+frase "lo stato corrente non ha uno screen modificabile".
 
 **`execute_workflow_operation(post_id, operation_id, screen_occ_token?, screen_fields?)`** —
 gruppo `workflow`. Esegue una transizione tra quelle che `get_post_capabilities` dichiara
@@ -225,6 +246,8 @@ permesse.
 dei dati dello screen dello stato corrente: il server rilegge lo screen, rimanda i valori letti
 (tradotti in id), sostituisce chiave per chiave quelli indicati, valida il risultato e invia con
 lo `screen_occ_token` del modello. Restituisce l'id del post e lo `screen_occ_token` successivo.
+Se lo screen dello stato corrente non è modificabile (`can_edit_workflow_screen_data` falso)
+risponde `validation` "lo stato corrente non ha campi di screen modificabili", senza scrittura.
 
 ### Validazione dei campi
 
@@ -235,20 +258,51 @@ definizione dei post della community (`create_post`, `edit_post`) o con i metada
 richiesta di scrittura:
 
 - campo sconosciuto (id che non è nella definizione o nello screen);
-- tipo sbagliato: intero per `INT` e `BIGINT`; numero per `DECIMAL`; stringa per `STRING`,
-  `TEXT_AREA`, `LINK` e `DELTA_AREA`; booleano per `FLAG`; data ISO (`AAAA-MM-GG`) per `DATE`;
-  data-ora ISO 8601 con offset per `DATETIME`; id intero di una voce per `ENUM` e
-  `HIERARCHICAL_ENUM`; lista di id interi per `ENUM_LIST` e `GENERIC_ENTITY_LIST`. Un tipo che
-  il server non sa scrivere (`FEEDBACK`, o un tipo non elencato) è rifiutato come "campo non
-  scrivibile da questo server";
-- voce di catalogo inesistente: l'id non è tra le voci del catalogo del campo;
+- tipo sbagliato, secondo la forma d'ingresso della tabella sotto. Un tipo che il server non
+  sa scrivere (`FEEDBACK`, o un tipo non elencato) è rifiutato come "campo non scrivibile da
+  questo server", anche se Interacta lo accetterebbe;
+- voce inesistente: per `ENUM`, `ENUM_LIST` e `HIERARCHICAL_ENUM` l'id non è tra gli
+  `enumValues` del campo (nella definizione o nei metadati dello screen); per un
+  `GENERIC_ENTITY_LIST` di catalogo (`metadata.generic_entity_list_config_id` uguale a
+  `communication.catalog`) l'id non è tra le voci del catalogo `metadata.catalog_id`;
 - obbligatorio mancante: un campo obbligatorio vuoto nel corpo che verrebbe inviato (in
   creazione i soli valori passati, in modifica e negli screen il risultato dopo l'unione con i
-  valori letti).
+  valori letti). Non si controlla per una bozza: `create_post` con `draft` vero ed `edit_post`
+  su un post in bozza (`draft` letto con `get_post_for_edit`), come fa Interacta, che controlla
+  gli obbligatori solo alla pubblicazione. Gli altri controlli valgono anche per le bozze.
 
-Il formato in cui le date, le date-ora e i link arrivano a Interacta è quello che il server
-accetta, verificato sul campo (15-C40); la validazione controlla la forma dell'input, il server
-fa la conversione.
+Forme dei valori, verificate sul campo (15-C40). La forma d'ingresso è quella che gli strumenti
+accettano e che `get_post_for_edit` e `get_workflow_screen` restituiscono, così un valore letto
+si rimanda tale e quale; la forma di scrittura è quella che il server invia a Interacta.
+
+| Tipo | Forma d'ingresso | Forma di scrittura |
+|---|---|---|
+| `INT`, `BIGINT` | intero | intero |
+| `DECIMAL` | numero | numero |
+| `STRING`, `TEXT_AREA` | stringa | stringa |
+| `DELTA_AREA` | stringa Markdown | delta `{"ops": [...]}`, formato `1` |
+| `FLAG` | booleano | booleano |
+| `DATE` | stringa `AAAA-MM-GG` | la stessa stringa (mai l'epoch, che Interacta legge in UTC) |
+| `DATETIME` | stringa ISO 8601 con offset | epoch in millisecondi |
+| `LINK` | stringa URL `http` o `https`, oppure oggetto `{"url", "label"}` con `label` facoltativa | oggetto `{"url": …, "label": …}` |
+| `ENUM`, `HIERARCHICAL_ENUM` | id intero di una voce | id intero |
+| `ENUM_LIST` | lista di id interi di voci | lista di id |
+| `GENERIC_ENTITY_LIST` | lista di id interi (voci di catalogo, post o persone secondo `metadata.generic_entity_list_config_id`) | lista di id |
+
+In lettura `DATETIME` torna come ISO 8601 con l'offset del fuso locale, come le altre date-ora
+dei risultati; `LINK` come stringa URL se non ha etichetta, altrimenti come oggetto
+`{"url", "label"}`; i riferimenti (voci, post, persone) come id. Per i
+`GENERIC_ENTITY_LIST` di post e di persone il server controlla solo la forma: l'esistenza la
+controlla Interacta (`400`), con la categoria `validation`.
+
+Campi con effetti oltre il post, segnalati nei risultati di `get_post_for_edit` e
+`get_workflow_screen` e nelle descrizioni delle scritture:
+
+- `notifies: true` per i campi di persone con `metadata.sends_notifications` vero: le persone
+  scritte lì sono avvisate da Interacta (e, con `extends_post_visibility`, vedono il post);
+- `creates_comment: true` per i campi `DELTA_AREA` dello screen con
+  `metadata.generate_post_comment` vero: il loro testo diventa un commento del post, visibile
+  nel flusso dei commenti, a ogni transizione o modifica dello screen.
 
 ### Errori
 
@@ -299,8 +353,11 @@ task. Il comportamento della CLI non cambia: i suoi test restano verdi senza mod
   Markdown accettato e la formattazione che si perde, con un percorso consigliato (prima in
   prova, poi una community, poi le altre) e le avvertenze: il testo letto è contenuto di terzi
   e con le scritture accese un'istruzione malevola in un post può portare il modello a scrivere;
-  un post raggiunge le persone che Interacta notifica (dagli esiti di 15-C40); con un service
-  account si scrive con un'identità tecnica.
+  una scrittura raggiunge le persone che Interacta notifica: le "Persone da notificare" del post
+  (l'autore di un post vi entra da sé), le persone scritte nei campi con `notifies`, e i
+  commenti generati dai campi con `creates_comment` (esiti di 15-C40); con un service account
+  si scrive con un'identità tecnica. La citazione Markdown non si vede come tale
+  nell'interfaccia web.
 - La guida al server di rete spiega l'accensione in rete (opzioni, variabili, `[mcp_server]`).
 - `docs/cli.md` descrive le opzioni nuove di `mcp serve`.
 - `docs/index.md` e `README.md` dicono che il server MCP scrive, a gruppi, su stdio e in rete,
@@ -327,26 +384,26 @@ task. Il comportamento della CLI non cambia: i suoi test restano verdi senza mod
 | 15-C15 | Con `--max-writes 2`, dopo due scritture partite dei gruppi `comments`, `posts` o `workflow` (una riuscita e una con `409`) la terza chiamata di uno di quegli strumenti risponde `write_limit_reached` senza richiesta; un rifiuto per validazione o allowlist prima del tetto non consuma scritture; le scritture dei task continuano a partire. | RF-031 |
 | 15-C16 | Su stdio il tetto dura quanto il processo: un server nuovo riparte dal tetto pieno. In rete il conteggio è per persona: due persone hanno conteggi separati; per la persona che ha raggiunto il tetto, una chiamata qualunque prima di `session_idle_timeout` (orologio simulato) non lo azzera e la scrittura successiva è ancora rifiutata, mentre dopo `session_idle_timeout` senza chiamate può scrivere di nuovo; la chiusura della sua sessione Interacta oltre il tetto di sessioni non azzera il conteggio. | RF-031, RF-028d |
 | 15-C17 | Con `--dry-run-writes`, ogni strumento di scrittura (task compresi) restituisce `dry_run: true`, metodo, percorso e corpo che invierebbe; le riletture partono, nessuna richiesta di scrittura parte, `writes_remaining` non cambia; allowlist e validazione rifiutano come senza prova. | RF-031 |
-| 15-C18 | `create_post` e `edit_post` con un campo custom sconosciuto, con un valore del tipo sbagliato per ciascun tipo della tabella in "Validazione dei campi", con una voce di catalogo che non è nel catalogo del campo, con un campo `FEEDBACK`, o senza un campo obbligatorio, rispondono con la categoria `validation`, il messaggio nomina il campo e il motivo e non contiene il valore, e nessuna richiesta di scrittura parte. | RF-031 |
+| 15-C18 | `create_post` e `edit_post` con un campo custom sconosciuto, con un valore del tipo sbagliato per ciascun tipo della tabella in "Validazione dei campi", con una voce che non è tra gli `enumValues` di un campo `ENUM*` o nel catalogo di un `GENERIC_ENTITY_LIST` di catalogo, con un campo `FEEDBACK`, o senza un campo obbligatorio su un post non in bozza, rispondono con la categoria `validation`, il messaggio nomina il campo e il motivo e non contiene il valore, e nessuna richiesta di scrittura parte. | RF-031 |
 | 15-C19 | `execute_workflow_operation` ed `edit_workflow_screen` validano i campi dello screen come 15-C18, contro i metadati dello screen riletto. | RF-031 |
 | 15-C20 | Le descrizioni di `create_task`, `edit_task` e degli strumenti nuovi che accettano id di utenti o gruppi nominano come fonti l'autore del post, gli autori dei commenti, le persone della storia, assegnatari e osservatori dei task letti con `get_task` e l'identità corrente, e dicono di chiedere l'id alla persona altrimenti; nessuno strumento cerca o elenca utenti o gruppi. | RF-031, RF-030 |
 | 15-C21 | Le descrizioni di tutti gli strumenti di scrittura dicono di chiedere conferma alla persona prima di scrivere e che cosa fare con `unknown_outcome`. | RF-031, RNF-009 |
 | 15-C22 | `add_comment(post_id, text, parent_comment_id)` invia una sola richiesta `create-comment` con il testo convertito in delta, formato `1`, `parentCommentId` e un `client_uid` generato, e restituisce id del commento, id del post, `client_uid` e link web; un testo vuoto o di soli spazi è rifiutato con `validation`. | RF-031, RF-021 |
 | 15-C23 | `create_post` invia una sola richiesta di creazione con titolo, descrizione in delta (formato `1`), campi custom, `draft` e un `client_uid` generato, senza visibilità, annuncio né stato iniziale, e restituisce id del post, `occ_token`, titolo, `draft`, link web e `client_uid`. | RF-031, RF-021 |
 | 15-C24 | `find_post_by_client_uid(client_uid)` restituisce il post creato con quel `client_uid` nella forma ridotta di `search_posts`, e un risultato vuoto se Interacta risponde `404`. | RF-031 |
-| 15-C25 | `get_post_for_edit` restituisce titolo, descrizione in Markdown, `formatting_lost`, campi custom con id, etichetta e valore nella forma di scrittura (id per voci, utenti e gruppi; Markdown per `DELTA_AREA`), visibilità, community e `occ_token`. | RF-031, RF-021a, RF-021d |
-| 15-C26 | `edit_post` con il solo titolo invia un corpo con il titolo nuovo, la descrizione come delta letto (formato `1`), i campi custom letti tradotti in id e la visibilità letta, sul percorso con l'`occ_token` passato dal modello e non con quello della rilettura. | RF-031, RF-021b, RF-021d, RF-025 |
+| 15-C25 | `get_post_for_edit` restituisce titolo, descrizione in Markdown, `formatting_lost`, campi custom con id, etichetta, tipo, obbligatorietà, `notifies` e valore nella forma d'ingresso (id per voci, post e persone; Markdown per `DELTA_AREA`; ISO con offset per `DATETIME`; URL o `{"url", "label"}` per `LINK`), `draft`, visibilità, community e `occ_token`. | RF-031, RF-021a, RF-021d |
+| 15-C26 | `edit_post` con il solo titolo invia un corpo con il titolo nuovo, la descrizione come delta letto (formato `1`), i campi custom letti tradotti in id, la visibilità letta e `draft: true` se e solo se il post letto è in bozza, sul percorso con l'`occ_token` passato dal modello e non con quello della rilettura. | RF-031, RF-021b, RF-021d, RF-025 |
 | 15-C27 | `edit_post` con una descrizione invia il delta della descrizione nuova e nessuna parte di quello letto; senza descrizione il corpo non ha mai una descrizione vuota; senza alcun campo da cambiare risponde `validation` senza richieste. | RF-031, RF-021d |
-| 15-C28 | `edit_post` con `custom_fields` sostituisce chiave per chiave i campi letti, lascia gli altri come letti, svuota i campi passati a `null`, e rifiuta con `validation` un `null` su un campo obbligatorio. | RF-031, RF-021b |
+| 15-C28 | `edit_post` con `custom_fields` sostituisce chiave per chiave i campi letti, lascia gli altri come letti, invia `null` per i campi passati a `null` (non toglie la chiave), e rifiuta con `validation` un `null` su un campo obbligatorio. | RF-031, RF-021b |
 | 15-C29 | `get_post_capabilities` restituisce `can_modify`, `can_add_comment`, `can_edit_workflow_screen_data` e le transizioni permesse con id, nome e stato di destinazione. | RF-031, RF-006a |
 | 15-C30 | `execute_workflow_operation` con un `operation_id` che non è tra le transizioni permesse risponde `validation` nominando l'id e senza scrittura; con una transizione permessa senza screen invia la transizione e restituisce il nuovo stato e le transizioni ora permesse. | RF-031 |
 | 15-C31 | `execute_workflow_operation` con una transizione con screen invia i valori letti dello screen tradotti in id, con quelli indicati sostituiti chiave per chiave, e lo `screen_occ_token` del modello. | RF-031, RF-021d |
-| 15-C32 | `get_workflow_screen` senza `operation_id` restituisce lo screen dello stato corrente, con `operation_id` quello della transizione: campi con id, etichetta, tipo, obbligatorietà, catalogo e valore nella forma di scrittura, e `screen_occ_token`. | RF-031 |
+| 15-C32 | `get_workflow_screen` senza `operation_id` restituisce lo screen dello stato corrente, con `operation_id` quello della transizione: campi con id, etichetta, tipo, obbligatorietà, catalogo, `notifies`, `creates_comment` e valore nella forma d'ingresso, e `screen_occ_token`. | RF-031 |
 | 15-C33 | `edit_workflow_screen` invia i valori letti dello screen corrente tradotti in id, con quelli indicati sostituiti chiave per chiave, sul percorso con lo `screen_occ_token` del modello, e restituisce lo `screen_occ_token` successivo. | RF-031, RF-021d |
 | 15-C34 | Un `409` su `edit_post`, `execute_workflow_operation`, `edit_workflow_screen` ed `edit_task` torna come `conflict` dopo una sola richiesta di scrittura, con il suggerimento che nomina `get_post_for_edit`, `get_workflow_screen`, `get_workflow_screen` e `get_task` rispettivamente. | RF-031, RF-025 |
 | 15-C35 | Timeout, errore di rete, `5xx` e risposta `2xx` illeggibile sulla richiesta di scrittura di ogni strumento nuovo tornano come `unknown_outcome` dopo una sola richiesta; il suggerimento nomina che cosa controllare come in "Errori", e per `create_post` e `add_comment` riporta il `client_uid`; lo stesso errore su una rilettura precedente torna con la sua categoria normale. | RF-031, RNF-009 |
 | 15-C36 | Per ogni elemento del sottoinsieme in "Testo in Markdown" (paragrafi, a capo, grassetto, corsivo nelle due forme, link, elenchi puntati e numerati su due livelli, titoli di primo e secondo livello, citazione, codice in linea) la conversione produce il delta atteso della tabella dei casi di test; titoli di terzo livello, blocchi di codice, tabelle, immagini, barrato e HTML restano testo letterale. | RF-031 |
-| 15-C37 | La conversione da delta a Markdown restituisce, per ogni delta prodotto dal sottoinsieme, il Markdown da cui era nato (andata e ritorno); un delta con sottolineato, colore, titolo di terzo livello, menzione o immagine dà il testo e `formatting_lost: true`; senza quella formattazione `formatting_lost` è `false`. | RF-031 |
+| 15-C37 | La conversione da delta a Markdown restituisce, per ogni delta prodotto dal sottoinsieme, il Markdown da cui era nato (andata e ritorno), sia dal delta `{"ops": [...]}` sia dalla sola lista `[...]`; un delta con sottolineato, colore, titolo di terzo livello, menzione o immagine dà il testo e `formatting_lost: true`; senza quella formattazione `formatting_lost` è `false`. | RF-031 |
 | 15-C38 | Un campo custom o di screen di tipo `DELTA_AREA` passato in Markdown arriva a Interacta come delta convertito, in `create_post`, `edit_post`, `execute_workflow_operation` ed `edit_workflow_screen`. | RF-031 |
 | 15-C39 | Con log di livello `DEBUG` e un titolo, una descrizione, un commento e un valore di campo custom con stringhe note, nessuna riga dei log applicativi le contiene, con e senza `--dry-run-writes`; in rete l'avvio con `audit_log_bodies` resta rifiutato anche con gruppi accesi. | RF-031, RNF-001, RNF-014 |
 | 15-C40 | Verifiche sul campo con la libreria sul tenant di prova, con esiti in `specs/bozze/verifiche-spec-15.md`: un utente ordinario commenta, crea, modifica ed esegue una transizione nelle community di prova, e l'errore dove non può; che cosa notifica Interacta per ogni scrittura; la resa nell'interfaccia web del delta di ogni elemento del sottoinsieme Markdown, nei post e nei commenti; i commenti in formato delta; il formato di scrittura dei campi `DATE`, `DATETIME`, `LINK`, `GENERIC_ENTITY_LIST` e `DELTA_AREA`; `get_by_client_uid` su un post appena creato, anche in bozza. Un esito che contraddice la spec la fa precisare prima di proseguire. | RF-031 |
@@ -354,6 +411,10 @@ task. Il comportamento della CLI non cambia: i suoi test restano verdi senza mod
 | 15-C42 | I test esistenti di `posts edit`, `posts workflow execute` e `posts workflow edit-screen` della CLI passano senza modifiche dopo lo spostamento della patch dei post nel modulo condiviso. | RF-021b |
 | 15-C43 | `serve()` e `build_server()` accettano gruppi, allowlist, tetto e prova come argomenti, con la stessa validazione delle opzioni; senza argomenti nuovi si comportano come prima. | RF-027e, RF-031 |
 | 15-C44 | La guida al server MCP, la guida al server di rete, `docs/cli.md`, `docs/index.md` e `README.md` descrivono gruppi, allowlist, tetto, prova, Markdown e avvertenze come in "Documentazione", senza numeri di versione, e `mkdocs build --strict` passa. | RF-031 |
+| 15-C45 | Nei quattro strumenti con campi, un `DATETIME` in ISO 8601 con offset arriva a Interacta come epoch in millisecondi dello stesso istante, un `LINK` dato come URL arriva come `{"url": …}` e dato come oggetto con la sua `label`, un `DATE` `AAAA-MM-GG` arriva com'è; un URL senza schema `http`/`https` è rifiutato con `validation`. In `get_post_for_edit` e `get_workflow_screen` un `DATETIME` letto in epoch torna in ISO con offset e un `LINK` letto come oggetto torna come URL (senza etichetta) o come oggetto (con etichetta); rimandati tali e quali producono lo stesso corpo letto. | RF-031, RF-021d |
+| 15-C46 | `create_post` con `draft` vero e senza un campo obbligatorio invia la creazione; `edit_post` su un post letto in bozza con un `null` su un campo obbligatorio invia la modifica con `draft: true`; nei due casi un campo sconosciuto, un tipo sbagliato o una voce inesistente restano rifiutati con `validation`. | RF-031 |
+| 15-C47 | `get_workflow_screen` senza `operation_id` su un post con `can_edit_workflow_screen_data` falso restituisce lo stato corrente, nessun campo e la frase sullo screen non modificabile, senza chiedere lo screen a Interacta; `edit_workflow_screen` nello stesso caso risponde `validation` senza scrittura. | RF-031 |
+| 15-C48 | `get_post_for_edit` e `get_workflow_screen` marcano con `notifies: true` i campi di persone con `sends_notifications` e con `creates_comment: true` i campi `DELTA_AREA` dello screen con `generate_post_comment`; le descrizioni di `create_post`, `edit_post`, `execute_workflow_operation` ed `edit_workflow_screen` dicono che le persone di quei campi sono avvisate e che quelle note diventano commenti del post. | RF-031 |
 
 ## Casi limite
 
@@ -376,7 +437,12 @@ task. Il comportamento della CLI non cambia: i suoi test restano verdi senza mod
   custom non lo restituisce; l'errore torna con la sua categoria, senza scrittura se nasce dalla
   rilettura (15-C35).
 - `create_post` con `custom_fields` vuoto e campi obbligatori nella definizione → `validation`
-  (15-C18).
+  (15-C18); in bozza → la creazione parte (15-C46).
+- `edit_post` con `draft` letto vero: niente controllo degli obbligatori e `draft: true` nel
+  corpo, così la bozza resta bozza; Interacta stesso non controlla gli obbligatori con
+  `draft: true` (15-C26, 15-C46).
+- `DATETIME` con offset diverso da quello locale → convertito nell'istante giusto; in lettura
+  torna con l'offset locale (15-C45).
 - `custom_fields` con chiavi stringa che rappresentano interi (`"123"`), come in JSON → accettate
   come l'id intero del campo (15-C18).
 - Markdown con sintassi mista o non chiusa (`**grassetto`) → testo letterale, nessun errore
@@ -385,8 +451,8 @@ task. Il comportamento della CLI non cambia: i suoi test restano verdi senza mod
   `edit_post` senza descrizione la rimanda com'è, menzioni comprese (15-C26, 15-C37).
 - Transizione permessa che chiede uno screen e nessuno `screen_occ_token` passato → il server
   invia senza token e Interacta decide; l'errore torna con la sua categoria (15-C31).
-- `edit_workflow_screen` su un post il cui stato non ha screen → `validation` "lo stato corrente
-  non ha campi di screen", senza scrittura (15-C19).
+- `edit_workflow_screen` su un post il cui stato non ha screen modificabile → `validation` "lo
+  stato corrente non ha campi di screen modificabili", senza scrittura (15-C47).
 - In rete, il client che si ricollega, o il ponte che apre una connessione nuova a ogni
   chiamata → il conteggio è della persona e non cambia (15-C16).
 - Un `401` o il rinnovo del token che fallisce prima della scrittura → errore di autenticazione,
@@ -399,7 +465,8 @@ task. Il comportamento della CLI non cambia: i suoi test restano verdi senza mod
 - **Passano al tenant**: titolo, descrizione, testo dei commenti, valori dei campi custom e di
   screen, id di utenti e gruppi, generati o raccolti dal modello e scritti con l'identità della
   persona (su stdio quella del profilo, in rete quella di chi ha fatto il login); raggiungono le
-  persone che Interacta notifica (15-C40). È un trattamento a carico di chi accende i gruppi: la
+  persone che Interacta notifica: le "Persone da notificare" del post e le persone dei campi con
+`notifies` (15-C40). È un trattamento a carico di chi accende i gruppi: la
   guida lo dice.
 - **Passano al client MCP e al fornitore del modello**: oltre alle letture di oggi, i dati
   modificabili dei post, gli screen del workflow e, in prova, il corpo che sarebbe inviato.
@@ -498,6 +565,11 @@ Precisati con il task di chiusura:
 | Screen delle transizioni ed `edit_workflow_screen`, come patch con token del modello | Solo transizioni; solo transizioni senza screen; sostituzione | Copre le pratiche che chiedono dati a ogni stato, senza azzerare i campi non indicati |
 | Categorie d'errore nuove `write_not_allowed` e `write_limit_reached` | Riuso di `permission_denied` e `validation` | Il modello e la persona distinguono un limite del server da un permesso di Interacta |
 | Verifiche sul campo come primo task della spec | Prima di approvare la spec | L'intervista non resta sospesa; un esito contrario fa precisare la spec, come per la spec 14 |
+| Obbligatori non controllati in bozza (2026-12-02, dopo 15-C40) | Controllo anche in bozza | Interacta li controlla solo alla pubblicazione; un server più severo impedirebbe bozze che l'interfaccia permette |
+| Citazione nel sottoinsieme anche se non resa (2026-12-02) | Toglierla, `>` letterale | Va e torna senza perdite; la guida dice che non si vede |
+| `DATETIME` e `LINK` mostrati nella forma d'ingresso (2026-12-02) | Come li rilegge Interacta (epoch, oggetto) | Più leggibili per il modello e la persona, e si rimandano tali e quali; il server converte in scrittura |
+| `FEEDBACK` rifiutato anche se Interacta lo scrive (2026-12-02) | Scriverlo entro i limiti dei metadati | Un voto di gradimento dato dal modello a nome della persona non ha senso; meno superficie |
+| `notifies` e `creates_comment` nei campi letti (2026-12-02) | Solo nelle descrizioni | Il modello vede per ogni campo che la scrittura raggiunge altre persone, prima di chiedere conferma |
 
 ## Verifica manuale
 

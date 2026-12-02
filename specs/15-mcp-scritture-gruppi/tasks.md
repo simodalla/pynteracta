@@ -114,7 +114,8 @@ Regole comuni a ogni task con codice:
 - Test: `test_mcp_delta.py`: andata e ritorno per ogni caso del sottoinsieme; delta con
   sottolineato, colore, `header: 3`, menzione e immagine → testo e `formatting_lost: true`;
   delta della fixture `post_for_edit_response.json` → `formatting_lost: false`; stringa delta non
-  JSON → testo vuoto e `formatting_lost: true`.
+  JSON → testo vuoto e `formatting_lost: true`; lo stesso delta come `{"ops": [...]}` e come
+  sola lista `[...]` (forma dei campi `DELTA_AREA` riletti, T01) → stesso Markdown.
 - Passi:
   1. Test (rossi: funzione assente).
   2. `delta_to_markdown(delta) -> tuple[str, bool]` in `delta.py`.
@@ -210,16 +211,28 @@ Regole comuni a ogni task con codice:
 
 ### [ ] T11 – Validazione dei campi e cache dei cataloghi
 
-- Criteri: 15-C18 (validazione), 15-C38 (conversione dei campi delta)
-- Dipende da: T01 (passi 4 e 5), T04
+- Criteri: 15-C18 (validazione), 15-C38 (conversione dei campi delta), 15-C45 (conversioni di
+  `DATETIME`, `LINK`, `DATE` e forma d'ingresso), 15-C46 (obbligatori facoltativi), 15-C48
+  (`notifies`, `creates_comment`)
+- Dipende da: T01 (passi 4 e 5, fatto), T04
 - Test: `test_mcp_fields.py`:
-  - `FieldSpec` dalla fixture `post_definition.json` e dai metadati di screen di T01;
+  - `FieldSpec` dalla fixture `post_definition.json`, da una definizione anonimizzata con i
+    tipi visti in T01 (`DATE`, `DATETIME`, `LINK`, `FLAG`, `BIGINT`, `ENUM_LIST` con
+    `enumValues`, `TEXT_AREA`, `FEEDBACK`, `GENERIC_ENTITY_LIST` di catalogo, post e persone)
+    e dai metadati di screen di T01; `entity_kind`, `catalog_id`, `notifies`,
+    `creates_comment`;
   - per ogni tipo un valore valido convertito nella forma di scrittura (`DELTA_AREA` in delta,
-    date-ora come da T01) e uno sbagliato → `ArgumentError` con id ed etichetta, senza il
+    `DATETIME` ISO con offset diversi → epoch in ms dello stesso istante, `LINK` URL →
+    `{"url": …}` e oggetto con `label` com'è, `DATE` invariato, `null` conservato) e uno
+    sbagliato (anche un URL senza schema) → `ArgumentError` con id ed etichetta, senza il
     valore (stringa `Valore-riservato-uno` assente dal messaggio);
-  - campo sconosciuto, `FEEDBACK`, obbligatorio mancante (sui soli valori passati e sul
-    risultato unito);
-  - `CatalogCache` con orologio simulato: una lettura di tutte le pagine, riuso entro 300 s,
+  - campo sconosciuto, `FEEDBACK`, voce assente dagli `enumValues`, obbligatorio mancante (sui
+    soli valori passati e sul risultato unito) e nessun controllo degli obbligatori con
+    `check_required=False`;
+  - `to_input_value`: epoch → ISO con offset locale, oggetto link senza etichetta → URL e con
+    etichetta → oggetto, delta (lista o `{"ops"}`) → Markdown, riferimenti → id; il valore
+    mostrato, ripassato a `validate_values`, dà la forma di scrittura letta;
+  - `CatalogCache` (solo `GENERIC_ENTITY_LIST` di catalogo) con orologio simulato: una lettura di tutte le pagine, riuso entro 300 s,
     nuova lettura dopo, una rilettura alla voce mancante, chiavi di sessione separate.
 - Passi:
   1. Test (rossi: modulo assente).
@@ -270,13 +283,15 @@ Regole comuni a ogni task con codice:
 
 ### [ ] T14 – Gruppo `posts`: `create_post` e `find_post_by_client_uid`
 
-- Criteri: 15-C23, 15-C24, 15-C18 (creazione), 15-C13/15-C17/15-C35 (creazione)
+- Criteri: 15-C23, 15-C24, 15-C18 (creazione), 15-C46 (creazione in bozza),
+  15-C13/15-C17/15-C35 (creazione)
 - Dipende da: T11, T13
 - Test: `test_mcp_server_posts.py`:
   - corpo con titolo, descrizione in delta, `descriptionFormat: 1`, `customData` validato,
     `draft`, `clientUid`; senza `visibility`, `announcement`, `workflowInitStateId`; risultato
     con lo stesso `client_uid`; titolo vuoto → `validation`;
-  - casi di validazione di 15-C18 senza scrittura;
+  - casi di validazione di 15-C18 senza scrittura; con `draft: true` e l'obbligatorio mancante
+    la creazione parte (15-C46);
   - community `34` → `write_not_allowed`; prova; esito sconosciuto con
     `find_post_by_client_uid` e il `client_uid`;
   - `find_post_by_client_uid`: post ridotto; `404` → risultato vuoto.
@@ -288,16 +303,20 @@ Regole comuni a ogni task con codice:
 
 ### [ ] T15 – Gruppo `posts`: `get_post_for_edit` ed `edit_post`
 
-- Criteri: 15-C25, 15-C26, 15-C27, 15-C28, 15-C18 (modifica), 15-C34/35 (modifica)
+- Criteri: 15-C25, 15-C26, 15-C27, 15-C28, 15-C18 (modifica), 15-C46 (modifica di una bozza),
+  15-C48 (`get_post_for_edit`), 15-C34/35 (modifica)
 - Dipende da: T03, T05, T11, T14
 - Test: `test_mcp_server_posts.py`:
   - `get_post_for_edit` dalla fixture: descrizione in Markdown, `formatting_lost`, campi in forma
-    di scrittura, visibilità, community, `occ_token`;
+    d'ingresso con tipo, obbligatorietà e `notifies`, `draft`, visibilità, community,
+    `occ_token`;
   - `edit_post` con il solo titolo: delta letto, `descriptionFormat: 1`, campi in id,
-    visibilità, URL con il token del modello diverso da quello della rilettura;
+    visibilità, URL con il token del modello diverso da quello della rilettura; `draft: true`
+    nel corpo per un post letto in bozza, nessun `draft` per uno pubblicato; in bozza un `null`
+    sull'obbligatorio passa (15-C46);
   - descrizione nuova: nessun pezzo del delta letto; senza campi → `validation` senza
-    richieste; `custom_fields` unito chiave per chiave, `null` toglie la chiave, `null` su
-    obbligatorio → `validation`;
+    richieste; `custom_fields` unito chiave per chiave, `null` arriva come `null` nel corpo,
+    `null` su obbligatorio di un post pubblicato → `validation`;
   - community `34` → `write_not_allowed`; prova; `409` → `conflict` con `get_post_for_edit`;
     esito sconosciuto con `get_post_for_edit`.
 - Passi:
@@ -307,16 +326,21 @@ Regole comuni a ogni task con codice:
 
 ### [ ] T16 – Gruppo `workflow`: screen, transizioni e modifica dello screen
 
-- Criteri: 15-C30, 15-C31, 15-C32, 15-C33, 15-C19, 15-C34/35 (workflow)
-- Dipende da: T01 (passo 5), T03, T11, T13
+- Criteri: 15-C30, 15-C31, 15-C32, 15-C33, 15-C19, 15-C47, 15-C48 (`get_workflow_screen`),
+  15-C34/35 (workflow)
+- Dipende da: T01 (passo 5, fatto), T03, T11, T13
 - Test: `test_mcp_server_posts.py`:
-  - `get_workflow_screen` senza e con `operation_id` (query `workflowOperationId`), campi e
-    `screen_occ_token`;
+  - fixture anonimizzata `screen_with_fields_response.json` preparata dalla risposta salvata in
+    T01 (`plans/verifiche-15-out/`), con etichette, valori e id sostituiti;
+  - `get_workflow_screen` senza e con `operation_id` (query `workflowOperationId`), campi con
+    `notifies` e `creates_comment`, e `screen_occ_token`; con `can_edit_workflow_screen_data`
+    falso nessuna lettura dello screen e risultato senza campi (15-C47);
   - transizione non permessa → `validation` con l'id e nessuna `POST`; permessa senza screen →
     nuovo stato e transizioni; con screen → valori letti in id, sostituiti chiave per chiave,
     `screenOccToken` del modello;
   - `edit_workflow_screen`: corpo unito, URL con il token del modello, token successivo; stato
-    senza campi di screen → `validation`;
+    senza screen modificabile (`can_edit_workflow_screen_data` falso) o senza campi →
+    `validation` senza scrittura;
   - validazione dei campi di screen come 15-C18; community `34` → `write_not_allowed`; prova;
     `409` → `conflict` con `get_workflow_screen`; esito sconosciuto con `get_post` per la
     transizione e `get_workflow_screen` per lo screen.
@@ -328,7 +352,7 @@ Regole comuni a ogni task con codice:
 ### [ ] T17 – Elenchi per combinazione, strumenti vietati, descrizioni e log
 
 - Criteri: 15-C02, 15-C06, 15-C13, 15-C17, 15-C20, 15-C21, 15-C34, 15-C35, 15-C38, 15-C39
-  (stdio)
+  (stdio), 15-C45 (quattro strumenti), 15-C48 (descrizioni)
 - Dipende da: T12, T13, T14, T15, T16
 - Test: `test_mcp_write_groups.py`:
   - snapshot dell'elenco su stdio per le sei combinazioni di 15-C02, in
@@ -337,7 +361,11 @@ Regole comuni a ogni task con codice:
     strumento con risposte simulate nessuna richiesta a `delete-post`, `mark-post-as-erasable` o
     sotto `admin/`;
   - tabella su tutti gli strumenti di scrittura: allowlist, prova, `409` (dove c'è un token),
-    esito sconosciuto, campo `DELTA_AREA` in Markdown nei quattro strumenti con campi;
+    esito sconosciuto, campo `DELTA_AREA` in Markdown, `DATETIME` in ISO e `LINK` come URL nei
+    quattro strumenti con campi;
+  - descrizioni di `create_post`, `edit_post`, `execute_workflow_operation` ed
+    `edit_workflow_screen`: persone dei campi con `notifies` avvisate, note con
+    `creates_comment` che diventano commenti;
   - tutte le descrizioni di scrittura: conferma, `unknown_outcome`, fonti di `_PEOPLE` dove si
     passano id di persone; nessuno strumento di ricerca di persone;
   - log a livello `DEBUG` con le stringhe riservate, con e senza prova: assenti.
@@ -461,3 +489,7 @@ Regole comuni a ogni task con codice:
 | 15-C42 | T03 |
 | 15-C43 | T08 |
 | 15-C44 | T20 |
+| 15-C45 | T11, T17 |
+| 15-C46 | T11, T14, T15 |
+| 15-C47 | T16 |
+| 15-C48 | T11, T15, T16, T17 |
