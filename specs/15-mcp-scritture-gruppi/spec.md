@@ -1,6 +1,6 @@
 # 15 – Scritture del server MCP accese a gruppi: commenti, post custom e workflow
 
-Stato: approvata
+Stato: chiusa
 Branch: `m39_mcp_scritture_gruppi`
 Requisiti del PRD: RF-031; toccati RF-021 (con RF-021b e RF-021d, senza cambiare la libreria),
 RF-025, RNF-009, RF-027b, RF-027c, RF-027d, RF-027e, RF-028, RF-028a, RF-028f; §1, §2 (righe

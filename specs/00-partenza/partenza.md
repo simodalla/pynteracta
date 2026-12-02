@@ -12,9 +12,9 @@ numeri; `/sddpa:verifica` li aggiorna quando migliorano. Non si modifica a mano.
 | Comando | Esito |
 |---|---|
 | `uv run ruff check .` | verde ("All checks passed!") |
-| `uv run ruff format --check .` | verde (182 file già formattati; 104 all'adozione) |
-| `uv run mypy src` | verde (85 file, nessun errore; 52 all'adozione) |
-| `uv run pytest -m "not integration and not contract"` | verde (2325 test, 109 snapshot; 717 all'adozione) |
+| `uv run ruff format --check .` | verde (195 file già formattati; 104 all'adozione) |
+| `uv run mypy src` | verde (90 file, nessun errore; 52 all'adozione) |
+| `uv run pytest -m "not integration and not contract"` | verde (2823 test, 115 snapshot; 717 all'adozione) |
 | `uv run pytest -m contract` | verde (238 test; 87 all'adozione) |
 
 Esclusi dai controlli del metodo: `uv run pytest -m integration` (20 test opt-in contro un tenant
@@ -33,7 +33,7 @@ sotto `src/pynteracta/`.
 
 | Ambito | Copertura |
 |---|---|
-| Totale | 96,75 % (8960/9261 righe; 93,15 % all'adozione) |
+| Totale | 96,81 % (10097/10430 righe; 93,15 % all'adozione) |
 | `api` | 98,87 % (96,02 % all'adozione) |
 | `cli` | 95,92 % (89,31 % all'adozione) |
 | `models/facade` | 96,44 % (94,74 % all'adozione) |
@@ -46,8 +46,9 @@ sotto `src/pynteracta/`.
 | `keychain.py` | 96,49 % (spec 10) |
 | `google_oauth.py` | 98,64 % (spec 10) |
 | `google_login.py` | 95,58 % (spec 10) |
-| `mcp_server` | 97,09 % (spec 11; con il server di rete e il ponte dalla spec 14) |
+| `mcp_server` | 97,15 % (spec 11; con il server di rete e il ponte dalla spec 14, le scritture a gruppi dalla spec 15) |
 | `_task_patch.py` | 100 % (spec 11) |
+| `_post_patch.py` | 100 % (spec 15) |
 | `exceptions.py`, `hooks.py`, `urls.py`, `__init__.py` | 100 % |
 
 Il file meno coperto è `api/hashtags.py` (86 %); `cli/communities.py`, al 53 % all'adozione, è
@@ -73,6 +74,7 @@ Indice delle funzioni esistenti, con il modulo e il requisito del PRD ([prd.md](
 - Login Google dal browser con sessione nel portachiavi e rinnovo automatico, `auth status`, logout con revoca, id e secret dal JSON della console (spec 10) – `google_login.py`, `google_oauth.py`, `keychain.py`, `cli/auth.py` – RF-026
 - Server MCP locale su stdio (`pynteracta mcp serve`): 12 strumenti di lettura, scritture dei task con `--enable-task-writes`, stdout riservato al protocollo (spec 11) – `mcp_server/`, `cli/mcp.py` – RF-027, RNF-013
 - Server MCP di rete in sola lettura (`pynteracta mcp serve --transport http`): identità Google per persona tramite il proxy OAuth del server, archivio cifrato, TLS o reverse proxy, log senza dati personali; ponte locale `pynteracta mcp bridge` con i token nel portachiavi (spec 14) – `mcp_server/`, `cli/mcp.py` – RF-028, RF-029, RNF-014
+- Scritture del server MCP accese a gruppi (`tasks`, `comments`, `posts`, `workflow`) su stdio e in rete, con allowlist di community, tetto per sessione o per persona, prova, validazione dei campi custom e di screen, Markdown convertito in delta (spec 15) – `mcp_server/`, `_post_patch.py`, `cli/mcp.py` – RF-027, RF-028, RF-031
 - Cache del token su file o in memoria, con scadenza, refresh e chiave per tenant – `auth.py` – RF-003
 - Identità corrente (`auth whoami`, `users me`, `users profile`) – `api/auth.py`, `api/users.py` – RF-004
 - Utenti: elenco con filtri e ordinamento, iterazione, form di modifica – `api/users.py`, `cli/users.py` – RF-005
@@ -111,3 +113,4 @@ Indice delle funzioni esistenti, con il modulo e il requisito del PRD ([prd.md](
 | 2026-11-28 | 12 | Copertura totale 96,64 % → 96,66 %, `cli` 95,87 % → 95,88 %, `auth.py` 94,04 % → 94,81 %, `google_login.py` 95,56 % → 95,58 %; unit test 2077 → 2088 |
 | 2026-11-28 | 13 | Copertura totale 96,66 % stabile (7995/8271 → 7996/8272 righe); unit test 2088 → 2090 |
 | 2026-12-01 | 14 | Copertura totale 96,66 % → 96,75 %, `cli` 95,88 % → 95,92 %, `auth.py` 94,81 % → 94,83 %, `keychain.py` 92,98 % → 96,49 %, `mcp_server` 96,94 % → 97,09 %; unit test 2090 → 2325, snapshot 108 → 109; file formattati 161 → 182, file di mypy 77 → 85 |
+| 2026-12-02 | 15 | Copertura totale 96,75 % → 96,81 %, `mcp_server` 97,09 % → 97,15 %; nuovo `_post_patch.py` (100 %); unit test 2325 → 2823, snapshot 109 → 115; file formattati 182 → 195, file di mypy 85 → 90 |

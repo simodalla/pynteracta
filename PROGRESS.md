@@ -2288,3 +2288,46 @@ la parte in sola lettura, con l'ADR 0004 (trasporto di rete nell'extra `mcp`). M
 - Provare sul campo T25–T30: il server e la postazione Windows hanno il codice di T24.
 - Claude Code rifà il login dopo qualunque rinnovo fallito, anche con `503`: il server non può
   evitarlo. Un secondo tentativo del server verso Google resta escluso dalla spec.
+
+## M39 — Scritture del server MCP accese a gruppi — completata 2026-12-02
+
+Quindicesima spec del metodo: [`specs/15-mcp-scritture-gruppi/`](specs/15-mcp-scritture-gruppi/)
+(`spec.md`, `plan.md`, `tasks.md`, `verifica.md`), branch `m39_mcp_scritture_gruppi`. Realizza
+la parte delle scritture dell'ADR 0003. Minor **0.19.0**.
+
+### Fatto
+
+- `--enable-writes tasks,comments,posts,workflow` su `mcp serve`, con `--enable-task-writes`
+  alias di `tasks`; in rete anche da `PYNTERACTA_MCP_*` e `[mcp_server]`, su stdio solo
+  dall'opzione; `serve()` e `build_server()` con gli stessi argomenti (15-T08, T09, T18, T19).
+- Difese sul server: allowlist di community per id, obbligatoria per i gruppi oltre `tasks`;
+  tetto di scritture per processo su stdio e per persona in rete, azzerato dopo l'inattività;
+  prova (`--dry-run-writes`) con il corpo esatto; un solo punto d'uscita delle scritture
+  (15-T06, T12, T19).
+- Strumenti nuovi: `get_post_capabilities` (sempre attivo), `add_comment`, `create_post` con
+  `client_uid` generato e `find_post_by_client_uid`, `get_post_for_edit` ed `edit_post` come
+  patch, `get_workflow_screen`, `execute_workflow_operation`, `edit_workflow_screen` (15-T10,
+  T13–T16).
+- Markdown convertito in delta (mistune) e delta riletto come Markdown con `formatting_lost`;
+  validazione dei campi custom e di screen con le forme verificate sul campo (15-T04, T05, T11).
+- Errori `write_not_allowed` e `write_limit_reached`, suggerimenti per fase; istruzioni e
+  identità che nominano i gruppi accesi (15-T07, T10, T19).
+- Patch dei post in `_post_patch.py`, condiviso con la CLI (15-T03); guide, `cli.md`, `index.md`,
+  `README.md` (15-T20); PRD con RF-031a…e e `CLAUDE.md` (15-T21).
+- Verifiche sul campo con un utente ordinario (15-T01). 498 unit test nuovi (2325 → 2823);
+  copertura totale 96,75 % → 96,81 %.
+
+### Decisioni oltre la spec
+
+- **Dalle verifiche sul campo** (T01): cataloghi e persone come `GENERIC_ENTITY_LIST`,
+  obbligatori non controllati in bozza, `DATETIME` e `LINK` mostrati nella forma d'ingresso,
+  `FEEDBACK` rifiutato, `notifies` e `creates_comment` nei campi letti (spec precisata).
+- `create_post` invia `announcement: false`: il DTO lo rende obbligatorio.
+- Suggerimenti di conflitto propri per `add_comment` e `create_post`.
+
+### Follow-up
+
+- Merge con `main`: conflitto in `cli/posts_write.py` con il fix `6d12507` (bozza conservata
+  in `posts edit`), da portare nel codice spostato.
+- Rileggere le sezioni 2, 6 e 7 del PRD cambiate da T21 e le pagine della guida (15-C44).
+- Eliminare dal tenant i post di prova di T01.
