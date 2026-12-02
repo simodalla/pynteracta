@@ -19,8 +19,11 @@ from pynteracta.mcp_server import bridge, bridge_logout, serve
 # Local server on stdio; blocks until the MCP client closes standard input.
 serve("work", enable_task_writes=True, log_level="INFO", config_file=Path("config.toml"))
 
-# Network server over HTTP, read-only; the other settings come from PYNTERACTA_MCP_* and
-# from the [mcp_server] table of config.toml.
+# Write groups: comments and posts only in community 12, as a dry run.
+serve("work", enable_writes=["comments", "posts"], write_communities=[12], dry_run_writes=True)
+
+# Network server over HTTP; the other settings, write groups included, come from
+# PYNTERACTA_MCP_* and from the [mcp_server] table of config.toml.
 serve("tenant", transport="http", http={"public_url": "https://mcp.example.org"})
 
 # Bridge to a network server, for clients that start only local processes.

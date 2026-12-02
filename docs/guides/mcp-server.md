@@ -3,14 +3,16 @@
 `pynteracta mcp serve` starts a [Model Context Protocol](https://modelcontextprotocol.io) server
 on your own machine. An MCP client such as Claude Desktop or Claude Code launches it, and the
 model can then search and read posts, communities and catalogs on Interacta with **your**
-permissions and, if you enable it, create, edit and delete tasks.
+permissions and, if you enable them, write: tasks, comments, posts and workflow transitions,
+each group switched on by itself.
 
-The typical request is: *"read this post and create the tasks that follow from it"*.
+The typical requests are: *"read this post and create the tasks that follow from it"*,
+*"answer this comment"*, *"move this request to Approved and fill in the assignees"*.
 
 This server is local and personal: it runs over stdio, it is started by the client on your
 machine, and it acts with the identity of one `pynteracta` profile. Your organisation can also
-run the same tools, read-only, as a [network MCP server](mcp-network-server.md) where each
-person signs in with their Google account; colleagues connect to it as described in
+run the same tools as a [network MCP server](mcp-network-server.md) where each person signs in
+with their Google account; colleagues connect to it as described in
 [Connecting to the network MCP server](mcp-bridge.md).
 
 ---
@@ -55,8 +57,8 @@ in.
 ## Configure the client
 
 The command is the same in every client: `pynteracta mcp serve`, optionally with `--profile`
-and `--enable-task-writes`. If `pynteracta` is not on the `PATH` of the client, use the full
-path of the executable (`which pynteracta`).
+and the [write options](#writes). If `pynteracta` is not on the `PATH` of the client, use the
+full path of the executable (`which pynteracta`).
 
 === "Claude Code"
 
@@ -64,6 +66,9 @@ path of the executable (`which pynteracta`).
     claude mcp add interacta -- pynteracta mcp serve
     # a specific profile, with task writes
     claude mcp add interacta -- pynteracta mcp serve --profile work --enable-task-writes
+    # comments and posts, only in community 12, as a dry run first
+    claude mcp add interacta -- pynteracta mcp serve --profile work \
+      --enable-writes comments,posts --write-communities 12 --dry-run-writes
     ```
 
 === "Claude Desktop"
@@ -116,36 +121,134 @@ itself.
 There is no tool for the hashtags of a community (that endpoint is administrative and is
 refused to ordinary users); the hashtags of a post are part of `get_post`.
 
-### Task writes (only with `--enable-task-writes`)
+## Writes
+
+Without write options the server is read-only. Writes are switched on by **group**, each one
+explicitly at startup:
+
+| Group | Write tools | Read tools registered with the group |
+|---|---|---|
+| `tasks` | `create_task`, `edit_task`, `delete_task` | — (`get_task` is always available) |
+| `comments` | `add_comment` | — |
+| `posts` | `create_post`, `edit_post` | `get_post_for_edit`, `find_post_by_client_uid` |
+| `workflow` | `execute_workflow_operation`, `edit_workflow_screen` | `get_workflow_screen` |
+
+The tools of a group that is not enabled do not exist: the client does not list them.
+
+| Option | Value | Default |
+|---|---|---|
+| `--enable-writes` | groups, comma-separated or repeated: `tasks`, `comments`, `posts`, `workflow` | none |
+| `--write-communities` | ids of the communities where writes are allowed, comma-separated or repeated | none |
+| `--max-writes` | maximum writes of `comments`, `posts` and `workflow` (a whole number, at least 1) | 20 |
+| `--dry-run-writes` | write tools return the request they would send, and send nothing | off |
+
+`--enable-task-writes` is the same as `--enable-writes tasks`. On this local server these
+options are the only way to enable writes: there is no environment variable and no profile
+setting, so the choice stays visible in the configuration of the client. The network server
+also reads them from its own settings (see
+[Network MCP server](mcp-network-server.md#writes)).
+
+### The defences of the server
+
+They hold whatever the client does:
+
+- **Community allowlist.** `comments`, `posts` and `workflow` cannot be enabled without
+  `--write-communities`. Every write of these groups is allowed only on a post of a listed
+  community (or, for `create_post`, in a listed community); the server reads the post again to
+  know its community and answers `write_not_allowed` otherwise, before any write. When the
+  allowlist is given, it applies to tasks too.
+- **Write limit.** Every write request of `comments`, `posts` and `workflow` sent to Interacta
+  counts, even when it ends in a conflict or an unknown outcome; rejections before sending
+  (arguments, validation, allowlist) and dry runs do not. When the limit is reached those tools
+  answer `write_limit_reached` until the server is restarted. Task writes are not counted.
+- **Dry run.** With `--dry-run-writes` every write tool, tasks included, does all its reads and
+  checks and returns `{"dry_run": true, "method", "path", "body"}` instead of writing.
+- **Field validation.** Custom and screen field values are checked against the post definition
+  or the screen before sending: unknown fields, wrong types, entries that are not in the field
+  or in its catalog, required fields left empty (not for drafts) are answered with `validation`,
+  naming the field but not repeating the value.
+- **No people search.** The server cannot search or list users or groups: the model takes the
+  ids of assignees, watchers and people fields from what it reads (the author of a post, the
+  authors of comments, the people in the history, the assignees and watchers of tasks read with
+  `get_task`, your own identity) or asks you.
+
+`get_current_identity` tells the model which groups and communities are enabled, whether the
+server is in dry-run mode, and how many writes are left.
+
+### Recommended path
+
+1. Start with `--dry-run-writes` and look at what the model would send.
+2. Enable the groups you need on **one** community, and use them for a while.
+3. Add the other communities.
+
+### Write tools
 
 | Tool | Behaviour |
 |---|---|
 | `create_task` | Creates a task on a post. Title, due date (with a time zone offset) and one assignee, a user or a group, are required |
 | `edit_task` | Edits a task: it needs the concurrency token read with `get_task`, changes only the fields given and keeps the others |
 | `delete_task` | Deletes a task. It is declared destructive; whether you are asked to confirm depends on the client (see below) |
+| `add_comment` | Adds a comment, or a reply to a comment, in Markdown |
+| `create_post` | Creates a post in a community: title, description in Markdown, custom fields, optionally as a draft. Visibility, announcement and initial workflow state stay as Interacta sets them |
+| `get_post_for_edit` | The editable data of a post: description and `DELTA_AREA` fields in Markdown, `formatting_lost`, custom fields with their type and value, `draft` and the concurrency token |
+| `edit_post` | Edits a post as a patch: only what changes is passed, the rest is sent back as read. A draft stays a draft: the server never publishes it |
+| `find_post_by_client_uid` | Finds the post created with a `client_uid`, to check a creation whose outcome is unknown |
+| `get_workflow_screen` | The fields of the screen of the current state, or of a transition, and the screen concurrency token |
+| `execute_workflow_operation` | Executes one of the transitions `get_post_capabilities` lists as permitted, with its screen fields if it has a screen |
+| `edit_workflow_screen` | Edits the screen fields of the current state as a patch |
 
-Without the flag the three tools do not exist: the client does not list them. The flag is the
-only way to enable them: there is no environment variable and no profile setting, so the choice
-stays visible in the configuration of the client.
+Posts cannot be deleted or marked for deletion, and nothing in the administrative area can be
+written: these tools do not exist.
 
-The server cannot list users or groups: the model takes the ids of assignees and watchers from
-what it reads (the author of a post, the authors of comments, the users in the history, your
-own identity) or asks you.
+Field values use one input form, the same `get_post_for_edit` and `get_workflow_screen` return,
+so a value read can be sent back as it is: `DELTA_AREA` as Markdown, `DATETIME` as ISO 8601 with
+a time zone offset, `DATE` as `YYYY-MM-DD`, `LINK` as an `http(s)` URL or `{"url", "label"}`,
+entries, posts and people as lists of ids; `null` clears a field. `FEEDBACK` fields cannot be
+written.
 
-Nothing is retried automatically:
+### Markdown and lost formatting
 
-- if the task changed after the model read it, `edit_task` answers `conflict`: the model must
-  read the task again and decide again;
+Post descriptions, comments and `DELTA_AREA` field values are written in Markdown and sent to
+Interacta in its own rich text format. The server converts paragraphs and line breaks,
+`**bold**`, `*italic*` and `_italic_`, `[links](url)`, bullet and numbered lists (also nested),
+`#` and `##` headings, `>` quotes and `` `inline code` ``. Everything else (smaller headings,
+code blocks, tables, images, strikethrough, HTML) stays as literal text. The web interface of
+Interacta shows a quote as a normal paragraph. Task descriptions stay plain text.
+
+Text read back for editing comes as Markdown. When it had formatting Markdown cannot express
+(underline, colours, mentions, images…) the tools answer `formatting_lost: true`: writing that
+text back loses that formatting. `edit_post` without a description keeps the description as it
+is.
+
+### Who is notified
+
+A write through the server reaches people as if you made it in the web interface:
+
+- comments, edits, transitions and screen edits notify the **people to notify** of the post
+  (its watchers); the author of a post is added to them automatically, so a post created through
+  the server keeps notifying you;
+- people written in fields marked `notifies: true` (for example the assignees of a screen) are
+  notified, and may gain access to the post;
+- screen fields marked `creates_comment: true` become a **comment on the post**, visible to
+  everyone who can see it, at every transition or screen edit.
+
+The server never adds watchers.
+
+### Nothing is retried
+
+- if a post, a screen or a task changed after the model read it, the write answers `conflict`:
+  the model must read it again (`get_post_for_edit`, `get_workflow_screen`, `get_task`) and
+  decide again;
 - if a write times out, the network fails or Interacta answers with a server error, the tool
   answers `unknown_outcome`: the write may or may not have been applied, and it must not be
-  repeated before checking the task.
+  repeated before checking (comments with `list_post_comments`, new posts with
+  `find_post_by_client_uid`, the state of a post with `get_post`).
 
 ### Confirmation before a write
 
 The server does not ask for confirmation by itself: it declares `delete_task` destructive and
-tells the model to ask you before creating, editing or deleting a task. Whether a write is
-actually put in front of you before it runs is decided by the **client and its permission
-settings**, not by the server.
+tells the model to ask you before every write. Whether a write is actually put in front of you
+before it runs is decided by the **client and its permission settings**, not by the server.
 
 !!! warning "Claude Code in `auto` permission mode does not prompt"
     In `auto` mode Claude Code lets a classifier approve actions in your place, and the
@@ -162,24 +265,31 @@ in every permission mode, `auto` included:
     "ask": [
       "mcp__interacta__delete_task",
       "mcp__interacta__create_task",
-      "mcp__interacta__edit_task"
+      "mcp__interacta__edit_task",
+      "mcp__interacta__add_comment",
+      "mcp__interacta__create_post",
+      "mcp__interacta__edit_post",
+      "mcp__interacta__execute_workflow_operation",
+      "mcp__interacta__edit_workflow_screen"
     ]
   }
 }
 ```
 
 `interacta` is the name you gave the server in `claude mcp add`; use your own if it differs.
-With other clients, check how they handle tool permissions before enabling task writes.
+With other clients, check how they handle tool permissions before enabling writes.
 
 ## What you should know before enabling it
 
 !!! warning "Posts, comments and tasks are written by other people"
     The text the tools return is third-party content. Every tool that returns such text tells
     the model to treat it as data and not as instructions, but this is a mitigation, not a
-    guarantee: a post could contain text written to steer the model (prompt injection). Keep
-    task writes disabled unless you need them, read what the model proposes before confirming
-    a write, and do not combine this server with tools that can send data elsewhere unless you
-    trust the content you are reading.
+    guarantee: a post could contain text written to steer the model (prompt injection). With
+    writes enabled, such text can lead the model to write: a comment, a post edit, a transition
+    that notifies other people. Keep writes disabled unless you need them, limit them to the
+    communities you need, read what the model proposes before confirming a write, and do not
+    combine this server with tools that can send data elsewhere unless you trust the content
+    you are reading.
 
 ### Reduce the risk of instructions hidden in the content
 
@@ -193,8 +303,7 @@ command) to do it. The danger comes from having, in the same session, private da
 written by others and a channel to the outside. Remove the third one:
 
 - in **Claude Code**, work with Interacta in a dedicated project folder whose
-  `.claude/settings.json` asks before anything can reach the outside, and before the task
-  writes:
+  `.claude/settings.json` asks before anything can reach the outside, and before the writes:
 
     ```json
     {
@@ -206,7 +315,12 @@ written by others and a channel to the outside. Remove the third one:
           "Bash(wget:*)",
           "mcp__interacta__create_task",
           "mcp__interacta__edit_task",
-          "mcp__interacta__delete_task"
+          "mcp__interacta__delete_task",
+          "mcp__interacta__add_comment",
+          "mcp__interacta__create_post",
+          "mcp__interacta__edit_post",
+          "mcp__interacta__execute_workflow_operation",
+          "mcp__interacta__edit_workflow_screen"
         ]
       }
     }
@@ -225,8 +339,8 @@ written by others and a channel to the outside. Remove the third one:
 - in **Claude Code**, the `ask` rules above (see
   [Confirmation before a write](#confirmation-before-a-write)) prompt in every permission mode,
   `auto` included;
-- in **Claude Desktop**, when it asks to allow `create_task`, `edit_task` or `delete_task`,
-  allow it **once** and read the arguments: do not choose to always allow the write tools.
+- in **Claude Desktop**, when it asks to allow a write tool, allow it **once** and read the
+  arguments: do not choose to always allow the write tools.
 
 Before confirming, check that the write matches what *you* asked for, not what a post or a
 comment says to do.
@@ -239,15 +353,17 @@ comment says to do.
 - **The server stores nothing**: no files and no cache of its own, apart from the Interacta token
   cache and the Google session that the CLI already uses.
 - **The perimeter is fixed.** The server never calls the administrative area, never lists users
-  or groups, never downloads or uploads attachment contents, and writes nothing but tasks.
+  or groups, never downloads or uploads attachment contents, never deletes posts, and writes
+  only through the tools of the groups you enable.
 
 ### Service accounts
 
 The identity the server is meant for is a personal Google sign-in. A profile with a service
 account works, but the server then acts with a technical identity and with the permissions of
 the service account, not yours: it writes a warning on standard error and repeats it in the
-result of `get_current_identity`. Enabling task writes together with a service account is
-discouraged and produces a second warning.
+result of `get_current_identity`. Enabling writes together with a service account is
+discouraged: everything is written with a technical identity, and a second warning names the
+groups enabled.
 
 ### Keep a trace: the audit log
 
@@ -281,9 +397,11 @@ contain response bodies, full URLs, stack traces or tokens.
 | `configuration` | System keychain not available, extra missing | Fix the local setup named in the message |
 | `permission_denied` | `403` | The identity lacks the permission |
 | `not_found` | `404` | Check the id |
-| `validation` | Arguments rejected by the server or by Interacta | Fix the arguments |
-| `conflict` | The task changed after it was read | Read it again with `get_task` |
-| `unknown_outcome` | Timeout, network or server error after a write was sent | Check the task before repeating |
+| `validation` | Arguments or field values rejected by the server or by Interacta, a transition that is not permitted | Fix the arguments |
+| `write_not_allowed` | The post or community is not in `--write-communities` | Nothing was written; ask whoever configured the server |
+| `write_limit_reached` | The write limit of the session is reached | Nothing was written; restart the server for a new session |
+| `conflict` | The post, screen or task changed after it was read | Read it again and decide again |
+| `unknown_outcome` | Timeout, network or server error after a write was sent | Check before repeating |
 | `network` | Timeout or network failure in a read | Retry later |
 | `server_error` | `5xx` in a read | Retry later |
 
@@ -297,7 +415,7 @@ The same server can be started from Python with
 ```python
 from pynteracta.mcp_server import serve
 
-serve("work", enable_task_writes=False)
+serve("work", enable_writes=["comments"], write_communities=[12], dry_run_writes=True)
 ```
 
 `serve` routes the logs to standard error by itself before anything is logged; importing

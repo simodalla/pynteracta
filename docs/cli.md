@@ -1665,6 +1665,7 @@ writes), [Network MCP server](guides/mcp-network-server.md) (running the service
 pynteracta mcp serve
 pynteracta mcp serve --profile work
 pynteracta mcp serve --profile work --enable-task-writes
+pynteracta mcp serve --profile work --enable-writes comments,posts --write-communities 12 --dry-run-writes
 pynteracta --log-level DEBUG --audit-log-file ~/pynteracta-mcp-audit.log mcp serve
 ```
 
@@ -1675,7 +1676,16 @@ protocol on standard input and stays up until the client closes it.
 | Flag | Description |
 |---|---|
 | `--profile TEXT` | Profile to use (default: the current profile; the global `--profile` works too). |
-| `--enable-task-writes` | Also expose `create_task`, `edit_task` and `delete_task`. Without it the server is read-only. There is no environment variable or profile setting for this. |
+| `--enable-task-writes` | Also expose `create_task`, `edit_task` and `delete_task`: the same as `--enable-writes tasks`. |
+| `--enable-writes TEXT` | Write groups to expose: `tasks`, `comments`, `posts`, `workflow`; comma-separated or repeated. Without it (and without `--enable-task-writes`) the server is read-only. |
+| `--write-communities TEXT` | Ids of the communities where writes are allowed; comma-separated or repeated. Required by `comments`, `posts` and `workflow`; when given it applies to tasks too. |
+| `--max-writes TEXT` | Maximum writes of `comments`, `posts` and `workflow` (default `20`): per process on stdio, per person on the network. |
+| `--dry-run-writes` | Every write tool returns the method, path and body it would send, and sends nothing. |
+
+On stdio the write options are the only way to enable writes: there is no environment variable
+or profile setting for them. An unknown group, a community id or a limit that is not a whole
+number of at least 1, or `comments`, `posts` or `workflow` without `--write-communities`, exit
+with code `2` and name the option. See [Writes](guides/mcp-server.md#writes) in the guide.
 
 - Needs the `mcp` extra: without it the command exits with code `2` and names
   `pynteracta[mcp]`.
@@ -1696,8 +1706,10 @@ pynteracta mcp serve --transport http \
   --server-key-file /etc/pynteracta/server.key
 ```
 
-Starts the same server over HTTP, read-only, acting with the personal identity of whoever signs
-in through it with their Google account. Every setting can also come from a
+Starts the same server over HTTP, acting with the personal identity of whoever signs in through
+it with their Google account. The write options above work here too, also as
+`PYNTERACTA_MCP_ENABLE_WRITES`, `PYNTERACTA_MCP_WRITE_COMMUNITIES`, `PYNTERACTA_MCP_MAX_WRITES`,
+`PYNTERACTA_MCP_DRY_RUN_WRITES` or the keys of `[mcp_server]`, and the write limit is per person. Every setting can also come from a
 `PYNTERACTA_MCP_<NAME>` variable or from the `[mcp_server]` table of `config.toml` (precedence:
 option > variable > file > default); secrets are given only as files.
 
@@ -1717,7 +1729,7 @@ option > variable > file > default); secrets are given only as files.
 | `--rate-limit INTEGER` | Tool calls per person per minute (default `60`). |
 
 - Refused at startup with code `2`, before opening the port: a service-account profile,
-  `--enable-task-writes`, `audit_log_bodies` or `audit_log_raw` in the profile, a non-`https`
+  invalid write settings, `audit_log_bodies` or `audit_log_raw` in the profile, a non-`https`
   public URL outside `localhost`/`127.0.0.1`, missing settings, secret files missing, empty or
   readable by others, a server key shorter than 32 bytes, a state directory readable by others,
   an incomplete TLS pair, an unknown key in `[mcp_server]`.

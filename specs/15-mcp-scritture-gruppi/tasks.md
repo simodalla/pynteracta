@@ -411,7 +411,7 @@ Regole comuni a ogni task con codice:
   3. `__init__.py`: cade il rifiuto in rete; gli argomenti entrano nelle opzioni.
   4. Controlli bloccanti. Commit: `feat(mcp): scritture a gruppi nel server di rete (15-T19)`.
 
-### [ ] T20 – Documentazione
+### [x] T20 – Documentazione
 
 - Criteri: 15-C44
 - Dipende da: T01, T19

@@ -521,3 +521,52 @@ def test_mcp_server_pages() -> None:
         text = page.read_text(encoding="utf-8")
         assert "mcp serve" in text, f"'mcp serve' missing from {page.name}"
         assert "pynteracta[mcp]" in text, f"'pynteracta[mcp]' missing from {page.name}"
+
+
+# criterio: 15-C44
+def test_mcp_write_groups_pages() -> None:
+    """Le pagine pubbliche descrivono le scritture a gruppi del server MCP (spec 15, T20)."""
+    guide = (_ROOT / "docs" / "guides" / "mcp-server.md").read_text(encoding="utf-8")
+    for needle in (
+        "--enable-writes",
+        "--write-communities",
+        "--max-writes",
+        "--dry-run-writes",
+        "write_not_allowed",
+        "write_limit_reached",
+        "formatting_lost",
+        "Markdown",
+        "people to notify",
+        "`notifies: true`",
+        "`creates_comment: true`",
+        "technical identity",
+        "third-party content",
+        "Recommended path",
+        "mcp__interacta__add_comment",
+    ):
+        assert needle in guide, f"'{needle}' missing from docs/guides/mcp-server.md"
+    # Ogni strumento delle scritture a gruppi è nominato nella guida.
+    snapshot = (
+        _ROOT / "tests" / "unit" / "__snapshots__" / "test_mcp_write_groups.ambr"
+    ).read_text(encoding="utf-8")
+    tools = set(re.findall(r"'name': '(\w+)'", snapshot))
+    assert "edit_workflow_screen" in tools
+    for tool in tools:
+        assert f"`{tool}`" in guide, f"tool '{tool}' missing from docs/guides/mcp-server.md"
+    network = (_ROOT / "docs" / "guides" / "mcp-network-server.md").read_text(encoding="utf-8")
+    for needle in (
+        "PYNTERACTA_MCP_ENABLE_WRITES",
+        "PYNTERACTA_MCP_WRITE_COMMUNITIES",
+        "PYNTERACTA_MCP_MAX_WRITES",
+        "PYNTERACTA_MCP_DRY_RUN_WRITES",
+        'enable_writes = ["comments", "posts"]',
+        "per person",
+        "session_idle_timeout",
+    ):
+        assert needle in network, f"'{needle}' missing from docs/guides/mcp-network-server.md"
+    cli = (_ROOT / "docs" / "cli.md").read_text(encoding="utf-8")
+    for needle in ("--enable-writes", "--write-communities", "--max-writes", "--dry-run-writes"):
+        assert needle in cli, f"'{needle}' missing from docs/cli.md"
+    for page in (_ROOT / "docs" / "index.md", _ROOT / "README.md"):
+        text = page.read_text(encoding="utf-8")
+        assert "write groups" in text, f"'write groups' missing from {page.name}"

@@ -12,7 +12,8 @@ An unofficial Python 3.12+ library and CLI client for the Interacta™ REST API 
 Synchronous and typed: service-account and Google OAuth2 authentication, ten read resources, a
 write surface that grows one resource group at a time (tasks, posts, attachment upload and the
 admin area so far), a Typer CLI with table/JSON/YAML output and file export, and an MCP server
-for Claude and other MCP clients, locally on stdio or read-only in your organisation's network. Current version and contents: see
+for Claude and other MCP clients, locally on stdio or in your organisation's network, with writes
+switched on by group. Current version and contents: see
 [`CHANGELOG.md`](https://github.com/simodalla/pynteracta/blob/main/CHANGELOG.md).
 
 ## Installation
@@ -119,10 +120,12 @@ pynteracta --version
   tasks, with no Interacta token sent to the storage and signed links redacted from logs.
 - **Local MCP server** — `pynteracta mcp serve` exposes read tools on posts, communities and
   catalogs to an MCP client (Claude Desktop, Claude Code) with your own identity, over stdio on
-  your machine; task create/edit/delete only with `--enable-task-writes`. See the
+  your machine; writes are switched on by group (`--enable-writes tasks,comments,posts,workflow`),
+  only in the communities of `--write-communities`, with a write limit and a dry-run mode. See the
   [guide](https://github.com/simodalla/pynteracta/blob/main/docs/guides/mcp-server.md).
-- **Network MCP server** — `pynteracta mcp serve --transport http` runs the same read tools over
-  HTTP in your organisation's network: each person signs in with their own Google account through
+- **Network MCP server** — `pynteracta mcp serve --transport http` runs the same tools over
+  HTTP in your organisation's network, with the write groups its operator enables and a write
+  limit per person: each person signs in with their own Google account through
   the server; Claude Code connects directly, Claude Desktop through `pynteracta mcp bridge`. See
   the [operator guide](https://github.com/simodalla/pynteracta/blob/main/docs/guides/mcp-network-server.md)
   and the [guide for colleagues](https://github.com/simodalla/pynteracta/blob/main/docs/guides/mcp-bridge.md).
