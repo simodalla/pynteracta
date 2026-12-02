@@ -170,6 +170,21 @@ NoAttachmentsOption = Annotated[
 # --- funzioni pure ------------------------------------------------------------------------
 
 
+def _keep_draft(base: dict[str, Any], form: PostForEdit) -> dict[str, Any]:
+    """Rimanda ``draft: true`` se il post letto è una bozza.
+
+    Interacta tratta ``edit-post`` senza ``draft`` come una pubblicazione: la bozza diventa
+    pubblicata. Su un post pubblicato ``draft`` non si manda (``draft: true`` è
+    ``400 ALREADY_PUBLISHED``). Sta nella base, quindi ``--json`` e ``--draft`` la superano.
+    Una bozza programmata resta programmata: ``scheduledPublication`` non va rimandata, Interacta
+    la conserva (verificato sul tenant il 2026-12-02).
+    """
+    content = form.content_data
+    if content is not None and content.draft:
+        return {**base, "draft": True}
+    return base
+
+
 def _patch_body(
     base: dict[str, Any],
     json_part: dict[str, Any],
@@ -653,8 +668,9 @@ def posts_edit(  # noqa: PLR0913
 
     The post is read first (post-data-for-edit) and its title, description, custom data and
     visibility are sent back unless a flag or --json overrides them (flags win over --json,
-    --json over the post as read; customData is merged field by field). --description
-    replaces the description with plain text. --watcher-user adds watchers,
+    --json over the post as read; customData is merged field by field). A draft stays a
+    draft unless --json sends "draft": false. --description replaces the description with
+    plain text. --watcher-user adds watchers,
     --remove-watcher-user removes them. The concurrency token is the one just read, or
     --occ-token. --attach uploads files and adds them to the post (a failed upload exits with
     code 11 and the post is not changed). If the post changed since it was read the command
@@ -674,7 +690,7 @@ def posts_edit(  # noqa: PLR0913
             form = client.posts.get_for_edit(post_id)
             token = _token_or_exit(occ_token if occ_token is not None else form.occ_token, post_id)
             merged = _patch_body(
-                edit_base(form),
+                _keep_draft(edit_base(form), form),
                 json_part,
                 custom_flags,
                 description=description,

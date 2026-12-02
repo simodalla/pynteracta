@@ -542,6 +542,47 @@ class TestPostsEdit:
             "draft": True,
         }
 
+    # criterio: 03-C32
+    @respx.mock
+    def test_edit_of_draft_keeps_it_draft(self, runner: CliRunner) -> None:
+        # Senza ``draft`` nel corpo Interacta pubblica la bozza (verificato sul tenant).
+        payload = load_payload("post_for_edit_response.json")
+        payload["contentData"]["draft"] = True
+        mock_json("GET", _FOR_EDIT_PATH, payload)
+        put_route = mock_json("PUT", _EDIT_PATH, load_payload("edit_post_response.json"))
+        result = runner.invoke(app, ["posts", "edit", str(_POST_ID), "--title", "T2"], env=BASE_ENV)
+        assert result.exit_code == 0, result.output
+        assert _sent_body(put_route) == {**_READ_BASE, "title": "T2", "draft": True}
+
+    # criterio: 03-C32
+    @respx.mock
+    def test_edit_of_published_post_sends_no_draft(self, runner: CliRunner) -> None:
+        # ``draft: true`` su un post pubblicato è ``400 ALREADY_PUBLISHED``: non si manda.
+        payload = load_payload("post_for_edit_response.json")
+        assert payload["contentData"]["draft"] is False
+        mock_json("GET", _FOR_EDIT_PATH, payload)
+        put_route = mock_json("PUT", _EDIT_PATH, load_payload("edit_post_response.json"))
+        result = runner.invoke(app, ["posts", "edit", str(_POST_ID), "--title", "T2"], env=BASE_ENV)
+        assert result.exit_code == 0, result.output
+        assert "draft" not in _sent_body(put_route)
+
+    # criterio: 03-C32
+    @respx.mock
+    def test_edit_of_draft_json_draft_false_publishes(
+        self, runner: CliRunner, tmp_path: pathlib.Path
+    ) -> None:
+        payload = load_payload("post_for_edit_response.json")
+        payload["contentData"]["draft"] = True
+        mock_json("GET", _FOR_EDIT_PATH, payload)
+        put_route = mock_json("PUT", _EDIT_PATH, load_payload("edit_post_response.json"))
+        body_file = tmp_path / "body.json"
+        body_file.write_text(json.dumps({"draft": False}), "utf-8")
+        result = runner.invoke(
+            app, ["posts", "edit", str(_POST_ID), "--json", str(body_file)], env=BASE_ENV
+        )
+        assert result.exit_code == 0, result.output
+        assert _sent_body(put_route)["draft"] is False
+
     # criterio: 03-C33
     def test_merge_custom_data(self) -> None:
         assert merge_custom_data(

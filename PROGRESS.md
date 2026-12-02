@@ -2314,7 +2314,7 @@ la parte delle scritture dell'ADR 0003. Minor **0.19.0**.
   identità che nominano i gruppi accesi (15-T07, T10, T19).
 - Patch dei post in `_post_patch.py`, condiviso con la CLI (15-T03); guide, `cli.md`, `index.md`,
   `README.md` (15-T20); PRD con RF-031a…e e `CLAUDE.md` (15-T21).
-- Verifiche sul campo con un utente ordinario (15-T01). 505 unit test nuovi (2325 → 2830);
+- Verifiche sul campo con un utente ordinario (15-T01). 505 unit test nuovi (2325 → 2830; 2833 con i tre del fix di `main`);
   copertura totale 96,75 % → 96,81 %.
 
 ### Decisioni oltre la spec
@@ -2329,7 +2329,5 @@ la parte delle scritture dell'ADR 0003. Minor **0.19.0**.
 
 ### Follow-up
 
-- Merge con `main`: conflitto in `cli/posts_write.py` con il fix `6d12507` (bozza conservata
-  in `posts edit`), da portare nel codice spostato.
 - Rileggere le sezioni 2, 6 e 7 del PRD cambiate da T21 e le pagine della guida (15-C44).
 - Eliminare dal tenant i post di prova di T01.

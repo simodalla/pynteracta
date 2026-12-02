@@ -200,8 +200,20 @@ Dopo le correzioni: controlli bloccanti e `pre-commit` verdi, 2830 unit test e 1
 dell'invio, link `javascript:` nel Markdown, a capo in una voce di elenco, catalogo riletto per
 ogni id mancante, `_send_create` invece di `create_raw`) sono minori e restano aperte.
 
+## Controlli dopo l'unione con `main`
+
+Il 2026-12-02 `main` (`7d476e3`, con il fix `6d12507`: `posts edit` lascia bozza una bozza) è
+stato unito nel branch. Il conflitto in `cli/posts_write.py` (osservazione O3) è risolto: il
+fix `_keep_draft` resta nella CLI, la patch dei post resta in `_post_patch.py`. Sul codice
+unito i controlli del passo 1 sono stati rieseguiti: ruff, format (195 file), mypy (90 file),
+`mkdocs build --strict` e `pre-commit` verdi; 2833 unit test, 115 snapshot, 238 test di
+contratto; copertura totale 96,81 % (10122/10455 righe), `cli/posts_write.py` 96 %,
+`_post_patch.py` e `tools_posts.py` 100 %, `tools_write.py` 95 %. La revisione di sicurezza
+del branch non ha trovato vulnerabilità; restano due irrobustimenti facoltativi (schemi dei
+link nel Markdown, `client_uid` validato come UUID). L'esito della verifica non cambia.
+
 ## Linea di partenza
 
 Migliorata: copertura totale 96,75 % → 96,81 %, `mcp_server` 97,09 % → 97,15 %; nuovo
-`_post_patch.py` (100 %); unit test 2325 → 2830, snapshot 109 → 115; file formattati 182 → 195,
+`_post_patch.py` (100 %); unit test 2325 → 2833, snapshot 109 → 115; file formattati 182 → 195,
 file di mypy 85 → 90. Aggiornata in `specs/00-partenza/partenza.md`.
