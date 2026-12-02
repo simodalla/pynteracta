@@ -106,7 +106,8 @@ class TestRegistration:
             max_writes=3,
             dry_run_writes=True,
         )
-        assert set(listing) == _READ_TOOLS
+        assert set(listing) >= _READ_TOOLS
+        assert "add_comment" in listing
 
     # criterio: 15-C07
     @pytest.mark.asyncio
@@ -249,6 +250,14 @@ class TestContext:
         context = _context(_policy(["tasks", "comments"], [12], max_writes=1))
         context.send_write(WritePhase(), WriteGroup.TASKS, "POST", "p", {}, send=lambda: None)
         assert context.budget.remaining(LOCAL_KEY) == 1
+
+    # criterio: 15-C15
+    # criterio: 15-C17
+    def test_dry_run_with_the_limit_reached_is_refused(self) -> None:
+        context = _context(_policy(["comments"], [12], max_writes=1, dry_run=True))
+        assert context.budget.consume(LOCAL_KEY)
+        with pytest.raises(WriteLimitReachedError):
+            context.require_budget(WriteGroup.COMMENTS)
 
     # criterio: 15-C43
     def test_send_write_in_dry_run(self) -> None:

@@ -415,13 +415,14 @@ def create_server(
 
 def _register(mcp: FastMCP[Any], context: ServerContext) -> None:
     """Registra strumenti e middleware sul server."""
+    from pynteracta.mcp_server.tools_posts import register_comment_tools  # noqa: PLC0415
     from pynteracta.mcp_server.tools_read import register_read_tools  # noqa: PLC0415
     from pynteracta.mcp_server.tools_write import register_write_tools  # noqa: PLC0415
 
     registrars: dict[WriteGroup, Callable[[FastMCP[Any], ServerContext], None]] = {
         WriteGroup.TASKS: register_write_tools,
         # Gli strumenti degli altri gruppi arrivano con i task della spec 15 che li realizzano.
-        WriteGroup.COMMENTS: _register_nothing,
+        WriteGroup.COMMENTS: register_comment_tools,
         WriteGroup.POSTS: _register_nothing,
         WriteGroup.WORKFLOW: _register_nothing,
     }

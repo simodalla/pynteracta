@@ -22,6 +22,7 @@ from pynteracta.models.facade.communities import (
     PostFieldDefinition,
 )
 from pynteracta.models.facade.posts import Post, PostCapabilities
+from pynteracta.models.facade.posts_write import PostComment
 from pynteracta.models.facade.tasks import Task, TaskWriteResult
 from pynteracta.urls import WebUrls
 
@@ -298,6 +299,18 @@ def catalog_entry(item: Any) -> dict[str, Any]:
         "id": data.get("id"),
         "label": data.get("label"),
         "external_id": data.get("externalId"),
+    }
+
+
+def comment_write(
+    created: PostComment, *, post_id: int, client_uid: str, web_urls: WebUrls
+) -> dict[str, Any]:
+    """L'esito di ``add_comment``: id del commento e del post, ``client_uid`` e link al post."""
+    return {
+        "comment_id": created.id,
+        "post_id": post_id,
+        "client_uid": client_uid,
+        "post_web_url": _post_url(post_id, web_urls),
     }
 
 

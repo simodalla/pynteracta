@@ -260,7 +260,7 @@ Regole comuni a ogni task con codice:
   3. Controlli bloccanti. Commit: `feat(mcp): allowlist e prova per le scritture dei task
      (15-T12)`.
 
-### [ ] T13 – Gruppo `comments`: `add_comment`
+### [x] T13 – Gruppo `comments`: `add_comment`
 
 - Criteri: 15-C22, 15-C13 (commenti), 15-C15, 15-C17 (commenti), 15-C34/35 (commenti)
 - Dipende da: T04, T08, T10
