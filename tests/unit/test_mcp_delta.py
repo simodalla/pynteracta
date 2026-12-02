@@ -380,3 +380,99 @@ def test_numbering_restarts_after_a_paragraph() -> None:
     ]
     text, _ = delta_to_markdown(json.dumps(ops))
     assert text == "1. a\n2. b\n\npausa\n\n1. c"
+
+
+# --- correzioni della revisione del branch -----------------------------------------------
+
+
+def _plain(text: str) -> str:
+    return "".join(str(op["insert"]) for op in _ops(text))
+
+
+# criterio: 15-C37
+@pytest.mark.parametrize(
+    ("ops", "plain"),
+    [
+        (
+            [
+                {"insert": "x"},
+                {"insert": "(nota)", "attributes": {"italic": True}},
+                {"insert": "y\n"},
+            ],
+            "x(nota)y\n",
+        ),
+        ([{"insert": "prezzo"}, {"insert": "!", "attributes": {"bold": True}}, _NL], "prezzo!\n"),
+        ([{"insert": "a"}, {"insert": "_b_", "attributes": {"italic": True}}, _NL], "a_b_\n"),
+    ],
+    ids=["corsivo-tra-parentesi", "grassetto-punteggiatura", "corsivo-trattini"],
+)
+def test_emphasis_that_markdown_cannot_hold_is_lost_not_written(
+    ops: list[dict[str, Any]], plain: str
+) -> None:
+    text, lost = delta_to_markdown(json.dumps(ops))
+    assert lost is True
+    assert _plain(text) == plain
+
+
+# criterio: 15-C37
+def test_emphasis_next_to_letters_is_kept() -> None:
+    ops = [{"insert": "x"}, {"insert": "nota", "attributes": {"italic": True}}, {"insert": "y\n"}]
+    text, lost = delta_to_markdown(json.dumps(ops))
+    assert lost is False
+    assert _ops(text) == ops
+
+
+# criterio: 15-C36
+def test_indented_code_stays_literal_with_its_indentation() -> None:
+    assert _plain("testo\n\n    codice\n      due") == "testo\n\n    codice\n      due\n"
+
+
+# criterio: 15-C37
+def test_indented_line_never_becomes_a_code_block() -> None:
+    ops = [{"insert": "intro\n\n    rientrato *x*\n"}]
+    text, _ = delta_to_markdown(json.dumps(ops))
+    assert _plain(text) == "intro\n\nrientrato *x*\n"
+
+
+# criterio: 15-C37
+@pytest.mark.parametrize("indent", ["abc", -1, True, 1.5, None])
+def test_invalid_indent_is_lost_not_an_error(indent: object) -> None:
+    ops = [{"insert": "x"}, _line({"list": "bullet", "indent": indent})]
+    text, lost = delta_to_markdown(json.dumps(ops))
+    assert text == "- x"
+    assert lost is (indent is not None)
+
+
+# criterio: 15-C37
+def test_empty_list_item_survives_the_round_trip() -> None:
+    # Due righe dell'elenco di seguito: un solo inserimento "\n\n", come le unisce Quill.
+    ops = [
+        {"insert": "a"},
+        {"insert": "\n\n", "attributes": {"list": "bullet"}},
+        {"insert": "b"},
+        _line({"list": "bullet"}),
+    ]
+    text, lost = delta_to_markdown(json.dumps(ops))
+    assert lost is False
+    assert _ops(text) == ops
+
+
+# criterio: 15-C37
+def test_empty_quote_line_survives_the_round_trip() -> None:
+    ops = [
+        {"insert": "a"},
+        {"insert": "\n\n", "attributes": {"blockquote": True}},
+        {"insert": "b"},
+        _line({"blockquote": True}),
+    ]
+    text, lost = delta_to_markdown(json.dumps(ops))
+    assert lost is False
+    assert _ops(text) == ops
+
+
+# criterio: 15-C37
+def test_blank_line_between_list_items_is_lost() -> None:
+    ops = [{"insert": "a"}, _line({"list": "ordered"}), _NL, {"insert": "b"}]
+    ops.append(_line({"list": "ordered"}))
+    _, lost = delta_to_markdown(json.dumps(ops))
+    assert lost is True

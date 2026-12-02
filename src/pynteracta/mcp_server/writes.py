@@ -72,7 +72,7 @@ def _positive_int(value: object) -> int | None:
         return None
     if isinstance(value, int):
         number = value
-    elif isinstance(value, str) and value.strip().isdigit():
+    elif isinstance(value, str) and value.strip().isascii() and value.strip().isdecimal():
         number = int(value.strip())
     else:
         return None

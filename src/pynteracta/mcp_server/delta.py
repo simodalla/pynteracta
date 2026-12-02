@@ -16,8 +16,10 @@ paragrafo nuovo da un a capo.
 
 from __future__ import annotations
 
+import functools
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -109,6 +111,8 @@ def _list(builder: _DeltaBuilder, node: dict[str, Any], depth: int) -> None:
     ordered = bool(node.get("attrs", {}).get("ordered"))
     line_attributes = _list_attributes(ordered, depth)
     for item in node.get("children", []):
+        if not item.get("children"):  # voce vuota: una riga vuota dell'elenco
+            builder.newline(line_attributes)
         for child in item.get("children", []):
             kind = child.get("type")
             if kind == "list":
@@ -148,8 +152,14 @@ def _block(builder: _DeltaBuilder, node: dict[str, Any]) -> None:  # noqa: PLR09
             if child.get("type") == "paragraph":
                 _inline(builder, child.get("children", []), {}, quote)
                 builder.newline(quote)
-            elif child.get("type") != "blank_line":
+            elif child.get("type") == "blank_line":  # riga vuota della citazione
+                builder.newline(quote)
+            else:
                 _block(builder, child)
+    elif kind == "block_code" and node.get("style") == "indent":
+        # Codice rientrato: le righe restano com'erano scritte, rientro compreso.
+        lines = str(node.get("raw", "")).rstrip("\n").split("\n")
+        _literal_lines(builder, "\n".join(f"    {line}" if line else line for line in lines))
     elif kind == "block_code":
         info = node.get("attrs", {}).get("info") or ""
         code = str(node.get("raw", ""))
@@ -176,16 +186,21 @@ def _strip_blank_lines(nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return nodes[start:end]
 
 
+@functools.cache
+def _parser() -> Callable[[str], Any]:
+    import mistune  # noqa: PLC0415 - extra ``mcp``, importato solo quando serve
+
+    parse: Callable[[str], Any] = mistune.create_markdown(renderer=None)
+    return parse
+
+
 def markdown_to_delta(text: str) -> str:
     """Il Markdown ``text`` come delta di Interacta: stringa JSON ``{"ops": [...]}``.
 
     Il delta finisce sempre con ``\\n``; un testo vuoto o di soli spazi è il delta di una riga
     vuota.
     """
-    import mistune  # noqa: PLC0415 - extra ``mcp``, importato solo quando serve
-
-    parse = mistune.create_markdown(renderer=None)
-    nodes: list[dict[str, Any]] = parse(text.strip("\n") if text.strip() else "")  # type: ignore[assignment]
+    nodes: list[dict[str, Any]] = _parser()(text.strip("\n") if text.strip() else "")
     builder = _DeltaBuilder()
     for node in _strip_blank_lines(nodes):
         _block(builder, node)
@@ -263,7 +278,11 @@ class _Reader:
     def _inline(self, attributes: Attributes) -> Attributes:
         if set(attributes) - _INLINE_KEYS - _LINE_KEYS:
             self.lost = True
-        return {key: value for key, value in attributes.items() if key in _INLINE_KEYS}
+        return {
+            key: str(value) if key == "link" else True
+            for key, value in attributes.items()
+            if key in _INLINE_KEYS
+        }
 
     def _line(self, attributes: Attributes) -> Attributes:
         line = {key: value for key, value in attributes.items() if key in _LINE_KEYS}
@@ -274,7 +293,13 @@ class _Reader:
         if "list" in line and line["list"] not in _LIST_KINDS:
             self.lost = True
             del line["list"]
-        if "indent" in line and "list" not in line:
+        indent = line.get("indent")
+        if indent is not None and (
+            "list" not in line
+            or isinstance(indent, bool)
+            or not isinstance(indent, int)
+            or indent < 0
+        ):
             self.lost = True
             del line["indent"]
         return line
@@ -346,6 +371,73 @@ def _render_runs(runs: list[Run], keys: tuple[str, ...] = ("bold", "italic", "li
     return "".join(parts)
 
 
+def _flat(ops: list[Op]) -> list[tuple[str, tuple[tuple[str, Any], ...]]]:
+    """Le ops come caratteri con i loro attributi, senza spazi e a capo ai bordi."""
+    chars = [
+        (char, tuple(sorted((op.get("attributes") or {}).items())))
+        for op in ops
+        for char in str(op["insert"])
+    ]
+    while chars and chars[-1][0].isspace():
+        chars.pop()
+    while chars and chars[0][0].isspace():
+        chars.pop(0)
+    return chars
+
+
+def _reads_back(markdown: str, runs: list[Run]) -> bool:
+    """Dice se ``markdown``, riletto come paragrafo, dà di nuovo ``runs``."""
+    expected = _DeltaBuilder()
+    for text, attributes in runs:
+        expected.insert(text, attributes)
+    actual = json.loads(markdown_to_delta(markdown))["ops"]
+    return _flat(actual) == _flat(expected.ops)
+
+
+def _lstrip(runs: list[Run]) -> list[Run]:
+    """Senza gli spazi a inizio riga: nel Markdown un rientro diventerebbe codice."""
+    stripped = list(runs)
+    while stripped:
+        text, attributes = stripped[0]
+        if text.lstrip():
+            stripped[0] = (text.lstrip(), attributes)
+            break
+        stripped.pop(0)
+    return stripped
+
+
+def _edge_punctuation(text: str) -> bool:
+    return any(not char.isalnum() and not char.isspace() for char in (text[:1], text[-1:]))
+
+
+def _without_emphasis(runs: list[Run], *, edges_only: bool) -> list[Run]:
+    return [
+        (text, {k: v for k, v in attributes.items() if k not in {"bold", "italic"}})
+        if not edges_only or _edge_punctuation(text)
+        else (text, attributes)
+        for text, attributes in runs
+    ]
+
+
+def _render_content(runs: list[Run]) -> tuple[str, bool]:
+    """Il contenuto di una riga e se si è persa formattazione.
+
+    Ogni riga è riletta: dove il Markdown non regge il grassetto o il corsivo (per esempio
+    accanto alla punteggiatura, dentro una parola) si toglie l'enfasi invece di scrivere
+    asterischi nel testo.
+    """
+    runs = _lstrip(runs)
+    markdown = _escape_line_start(_render_runs(runs))
+    if _reads_back(markdown, runs):
+        return markdown, False
+    for edges_only in (True, False):
+        plain = _without_emphasis(runs, edges_only=edges_only)
+        candidate = _escape_line_start(_render_runs(plain))
+        if _reads_back(candidate, plain):
+            return candidate, True
+    return markdown, True
+
+
 def _escape_line_start(text: str) -> str:
     """Un inizio di riga che il Markdown leggerebbe come blocco resta testo letterale."""
     match = _LINE_START.match(text)
@@ -381,12 +473,14 @@ class _ListState:
         return indent + marker
 
 
-def _render_lines(lines: list[_Line]) -> str:
+def _render_lines(lines: list[_Line]) -> tuple[str, bool]:
     out: list[str] = []
+    lost = False
     lists = _ListState()
     previous_block = False  # riga precedente in un elenco o in una citazione
-    for line in lines:
-        content = _escape_line_start(_render_runs(line.runs))
+    for index, line in enumerate(lines):
+        content, line_lost = _render_content(line.runs)
+        lost = lost or line_lost
         attributes = line.attributes
         if "list" in attributes:
             depth = int(attributes.get("indent") or 0)
@@ -404,9 +498,22 @@ def _render_lines(lines: list[_Line]) -> str:
         else:
             if previous_block and not line.is_empty:
                 out.append("")  # senza riga vuota il testo continuerebbe l'elenco
+            elif line.is_empty and _between_list_items(lines, index):
+                lost = True  # il Markdown non tiene una riga vuota tra due voci
             out.append(content)
             previous_block = False
-    return "\n".join(out).strip("\n")
+    return "\n".join(out).strip("\n"), lost
+
+
+def _between_list_items(lines: list[_Line], index: int) -> bool:
+    before = lines[index - 1] if index > 0 else None
+    after = lines[index + 1] if index + 1 < len(lines) else None
+    return (
+        before is not None
+        and after is not None
+        and "list" in before.attributes
+        and "list" in after.attributes
+    )
 
 
 def _parse_ops(delta: Any) -> list[Any] | None:
@@ -435,4 +542,5 @@ def delta_to_markdown(delta: Any) -> tuple[str, bool]:
     reader = _Reader()
     for op in ops:
         reader.feed(op)
-    return _render_lines(reader.finish()), reader.lost
+    text, lost = _render_lines(reader.finish())
+    return text, reader.lost or lost

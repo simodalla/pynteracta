@@ -244,3 +244,12 @@ def test_expired_entries_are_purged() -> None:
 def test_budget_needs_a_positive_cap(value: int) -> None:
     with pytest.raises(ValueError, match="max_writes"):
         WriteBudget(value)
+
+
+# criterio: 15-C04
+@pytest.mark.parametrize("value", ["²", "١٢", "\uff11\uff12"])
+def test_non_ascii_digits_are_rejected(value: str) -> None:
+    with pytest.raises(ConfigurationError, match="--write-communities"):
+        parse_communities([value])
+    with pytest.raises(ConfigurationError, match="--max-writes"):
+        WritePolicy.from_values(max_writes=value)
