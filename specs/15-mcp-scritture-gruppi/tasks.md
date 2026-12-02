@@ -28,7 +28,7 @@ Regole comuni a ogni task con codice:
 
 ## Elenco
 
-### [ ] T01 – Verifiche sul campo (manuale)
+### [x] T01 – Verifiche sul campo (manuale)
 
 - Criteri: 15-C40
 - Chi: maintainer, con il supporto di Claude per lo script usa e getta
@@ -55,7 +55,13 @@ Regole comuni a ogni task con codice:
      per un `client_uid` sconosciuto.
   Un esito che contraddice la spec la fa precisare (con l'approvazione del maintainer) prima dei
   task che ne dipendono.
-- Esito: <compilato a mano>
+- Esito: eseguito il 2026-12-02 sulla community di prova 126 con l'utente ordinario 4477; esiti
+  in [verifiche-spec-15.md](../bozze/verifiche-spec-15.md). Confermano commenti, creazione
+  anche in bozza, ricerca per `client_uid`, delta conservato, `409`, rifiuti `403`/`400`. Le
+  12 conclusioni del documento fanno precisare la spec prima di T04 (cataloghi e persone come
+  `GENERIC_ENTITY_LIST`, obbligatori in bozza, `DELTA_AREA` riletto come lista, `403` sullo
+  screen corrente, note di screen come commenti, citazione non resa, `DATETIME` in epoch e
+  `LINK` come oggetto, forma riletta, `FEEDBACK`).
 
 ### [ ] T02 – Test di caratterizzazione degli errori dei task
 
