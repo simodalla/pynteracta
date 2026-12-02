@@ -349,7 +349,7 @@ Regole comuni a ogni task con codice:
   2. Strumenti in `tools_posts.py`, riduzioni in `results.py`.
   3. Controlli bloccanti. Commit: `feat(mcp): gruppo workflow, transizioni e screen (15-T16)`.
 
-### [ ] T17 – Elenchi per combinazione, strumenti vietati, descrizioni e log
+### [x] T17 – Elenchi per combinazione, strumenti vietati, descrizioni e log
 
 - Criteri: 15-C02, 15-C06, 15-C13, 15-C17, 15-C20, 15-C21, 15-C34, 15-C35, 15-C38, 15-C39
   (stdio), 15-C45 (quattro strumenti), 15-C48 (descrizioni)
