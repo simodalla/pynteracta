@@ -19,7 +19,7 @@ Regole comuni a ogni task:
 
 ## Elenco
 
-### [ ] T01 – Caratterizzazione di `--token-cache`
+### [x] T01 – Caratterizzazione di `--token-cache`
 
 - Criteri: 16-C12
 - Dipende da: nessuno
