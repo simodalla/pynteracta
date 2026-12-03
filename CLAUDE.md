@@ -67,7 +67,9 @@ Vincoli che nessuna spec può violare. Le violazioni note stanno nella linea di 
   di esempio sono finte e riconoscibili; `tests/integration/.secrets/`, `*.env` e `audit.log`
   restano in `.gitignore`. (Da "Before Committing".)
 - **Soglie che non scendono.** La copertura minima (85 %), i controlli bloccanti e le regole di
-  ruff e mypy non si allentano senza un ADR.
+  ruff e del verificatore dei tipi non si allentano senza un ADR. Il verificatore è mypy strict
+  finché la spec del passaggio a ty non è chiusa; poi è ty con le regole di
+  [ADR 0006](specs/adr/0006-ty-al-posto-di-mypy.md).
 - **Dati personali fuori dai log, con l'eccezione dell'audit log.** Nomi, email e contenuti dei
   post non compaiono nei log applicativi. L'audit log opzionale (`audit_log`), che con
   `audit_log_bodies` registra i body delle risposte, è l'eccezione documentata, a carico di chi lo

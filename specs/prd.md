@@ -585,14 +585,18 @@ Confermato dal maintainer il 2026-10-13. Solo ciò che il codice o la configuraz
 - RNF-002. Cache del token su file con permessi POSIX stretti (`0o600` file, `0o700` cartella),
   lettura rifiutata se più larghi; su Windows avviso una tantum e raccomandazione di
   `token_cache = "memory"`.
-- RNF-003. Tipizzazione completa: `py.typed`, `mypy --strict`, modelli pydantic v2 generati dal
-  swagger pinnato (`datamodel-code-generator`) e façade a mano con `extra="ignore"` e `.raw` per
-  la compatibilità in avanti.
+- RNF-003. Tipizzazione completa: `py.typed`, tipi verificati con ty e annotazioni obbligatorie
+  verificate da ruff (`ANN`), con le regole di
+  [ADR 0006](adr/0006-ty-al-posto-di-mypy.md), modelli pydantic v2 generati dal swagger pinnato
+  (`datamodel-code-generator`) e façade a mano con `extra="ignore"` e `.raw` per la
+  compatibilità in avanti. La sostituzione di `mypy --strict` con ty è decisa e da realizzare:
+  fino alla chiusura della spec che la realizza resta `mypy --strict`.
 - RNF-004. Python ≥ 3.12, client sincrono (`httpx.Client`); nessun client asincrono.
 - RNF-005. La libreria non configura il logging a import: `structlog.configure()` solo dentro
   `setup_default_logging()`, chiamata solo dalla CLI.
-- RNF-006. Qualità misurata in CI: ruff (lint e formato), mypy strict, unit test su Python 3.12 e
-  3.13 con copertura ≥ 85 %, contract test contro il swagger, build della distribuzione e del sito.
+- RNF-006. Qualità misurata in CI: ruff (lint e formato), verifica dei tipi (RNF-003), unit
+  test su Python 3.12 e 3.13 con copertura ≥ 85 %, contract test contro il swagger, build della
+  distribuzione e del sito.
 - RNF-007. Licenza Apache-2.0 con intestazione SPDX su ogni sorgente; distribuzione su PyPI via
   trusted publishing (OIDC), senza token nel repository.
 - RNF-008. Timeout configurabile (`timeout_seconds`, default 30 s); nessun retry automatico.
@@ -848,3 +852,6 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   RF-027e, RF-028, RF-028a e RF-028f precisati; §1 e §2 dicono le scritture a gruppi
   realizzate; §6 con i dati scritti sul tenant per conto del modello; §7 con la restrizione dei
   gruppi a un insieme di persone, rimandata.
+- 2026-12-03: ty al posto di mypy come verificatore dei tipi, vedi
+  [ADR 0006](adr/0006-ty-al-posto-di-mypy.md): RNF-003 e RNF-006 precisati (ty con le regole
+  dell'ADR e annotazioni verificate da ruff `ANN`); la sostituzione è decisa e da realizzare.
