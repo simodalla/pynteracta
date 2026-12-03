@@ -485,6 +485,7 @@ class TestFindPostByClientUid:
     # criterio: 15-C24
     @pytest.mark.asyncio
     @respx.mock
+    @pytest.mark.usefixtures("tz_rome")
     async def test_found(self, tmp_path: Path) -> None:
         mock_sa_token()
         respx.get(f"{POSTS_DATA}/post-detail-by-client-uid/uid-1").mock(
