@@ -14,7 +14,7 @@ numeri; `/sddpa:verifica` li aggiorna quando migliorano. Non si modifica a mano.
 | `uv run ruff check .` | verde ("All checks passed!") |
 | `uv run ruff format --check .` | verde (195 file già formattati; 104 all'adozione) |
 | `uv run mypy src` | verde (90 file, nessun errore; 52 all'adozione) |
-| `uv run pytest -m "not integration and not contract"` | verde (2833 test, 115 snapshot; 717 all'adozione) |
+| `uv run pytest -m "not integration and not contract"` | verde (2879 test, 115 snapshot; 717 all'adozione) |
 | `uv run pytest -m contract` | verde (238 test; 87 all'adozione) |
 
 Esclusi dai controlli del metodo: `uv run pytest -m integration` (20 test opt-in contro un tenant
@@ -33,9 +33,9 @@ sotto `src/pynteracta/`.
 
 | Ambito | Copertura |
 |---|---|
-| Totale | 96,81 % (10122/10455 righe; 93,15 % all'adozione) |
+| Totale | 96,85 % (10192/10524 righe; 93,15 % all'adozione) |
 | `api` | 98,87 % (96,02 % all'adozione) |
-| `cli` | 95,92 % (89,31 % all'adozione) |
+| `cli` | 95,90 % (3015/3144; 89,31 % all'adozione) |
 | `models/facade` | 96,44 % (94,74 % all'adozione) |
 | `auth.py` | 94,83 % |
 | `client.py` | 98,17 % |
@@ -46,7 +46,7 @@ sotto `src/pynteracta/`.
 | `keychain.py` | 96,49 % (spec 10) |
 | `google_oauth.py` | 98,64 % (spec 10) |
 | `google_login.py` | 95,58 % (spec 10) |
-| `mcp_server` | 97,15 % (spec 11; con il server di rete e il ponte dalla spec 14, le scritture a gruppi dalla spec 15) |
+| `mcp_server` | 97,28 % (spec 11; con il server di rete e il ponte dalla spec 14, le scritture a gruppi dalla spec 15, le correzioni della spec 16) |
 | `_task_patch.py` | 100 % (spec 11) |
 | `_post_patch.py` | 100 % (spec 15) |
 | `exceptions.py`, `hooks.py`, `urls.py`, `__init__.py` | 100 % |
@@ -114,3 +114,4 @@ Indice delle funzioni esistenti, con il modulo e il requisito del PRD ([prd.md](
 | 2026-11-28 | 13 | Copertura totale 96,66 % stabile (7995/8271 → 7996/8272 righe); unit test 2088 → 2090 |
 | 2026-12-01 | 14 | Copertura totale 96,66 % → 96,75 %, `cli` 95,88 % → 95,92 %, `auth.py` 94,81 % → 94,83 %, `keychain.py` 92,98 % → 96,49 %, `mcp_server` 96,94 % → 97,09 %; unit test 2090 → 2325, snapshot 108 → 109; file formattati 161 → 182, file di mypy 77 → 85 |
 | 2026-12-02 | 15 | Copertura totale 96,75 % → 96,81 %, `mcp_server` 97,09 % → 97,15 %; nuovo `_post_patch.py` (100 %); unit test 2325 → 2833, snapshot 109 → 115; file formattati 182 → 195, file di mypy 85 → 90 |
+| 2026-12-05 | 16 | Copertura totale 96,81 % → 96,85 %, `mcp_server` 97,15 % → 97,28 %; `cli` corretto da 95,92 % a 95,90 %: è il valore misurato sull'albero prima della spec 16 (`54d0faa`), che la spec 15 aveva lasciato senza aggiornare, non un peggioramento; unit test 2833 → 2879 |

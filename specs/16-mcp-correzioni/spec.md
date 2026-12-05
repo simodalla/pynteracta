@@ -1,6 +1,6 @@
 # 16 – Correzioni del server MCP del 2026-12-05
 
-Stato: approvata
+Stato: chiusa
 Branch: `m40_mcp_correzioni`
 Requisiti del PRD: RF-027b, RF-027d, RF-031d, RF-021, RF-021e
 Dipende da: 11, 15; [ADR 0007](../adr/0007-titoli-markdown-delle-scritture-mcp-in-grassetto.md)
