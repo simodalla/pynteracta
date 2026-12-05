@@ -212,7 +212,7 @@ Regole comuni a ogni task:
   4. `uv run mkdocs build --strict` verde; controlli bloccanti verdi. Commit:
      `docs: ty al posto di mypy nelle guide per chi contribuisce (16-T10)`.
 
-### [ ] T11 – Chiusura: PRD e ROADMAP
+### [x] T11 – Chiusura: PRD e ROADMAP
 
 - Criteri: nessuno. Si verifica con la rilettura del maintainer e con la verifica.
 - Dipende da: T10

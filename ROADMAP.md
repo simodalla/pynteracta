@@ -132,3 +132,5 @@ None: since 0.15.0 the library exposes all 76 endpoints of the pinned swagger (t
   (non-negotiable rule, ADR 0001).
 - **Strict-semver 1.0** once the surface is complete (see above) and stable. (PyPI publication
   shipped in 0.9.4.)
+- **`tests/` and `scripts/` under ty and ruff `ANN`**: today only `src/` is type-checked and
+  annotation-checked (ADR 0006; out of scope for spec 16).
