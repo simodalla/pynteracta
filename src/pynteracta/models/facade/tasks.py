@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pynteracta.models.generated import external_v2 as generated
 
 
@@ -225,7 +227,7 @@ class Task:
         return result
 
     @classmethod
-    def from_dict(cls, data: dict) -> Task:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> Task:
         """Parse from a raw API response dict.
 
         Args:
@@ -289,11 +291,11 @@ class TaskWriteResult:
         return self._capabilities
 
     @classmethod
-    def from_create(cls, data: dict) -> TaskWriteResult:  # type: ignore[type-arg]
+    def from_create(cls, data: dict[str, Any]) -> TaskWriteResult:
         """Parse the response of ``create-task``."""
         return cls(generated.CreateTaskResponseDTO.model_validate(data))
 
     @classmethod
-    def from_edit(cls, data: dict) -> TaskWriteResult:  # type: ignore[type-arg]
+    def from_edit(cls, data: dict[str, Any]) -> TaskWriteResult:
         """Parse the response of ``edit-task``."""
         return cls(generated.EditTaskResponseDTO.model_validate(data))

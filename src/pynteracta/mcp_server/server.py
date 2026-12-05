@@ -16,7 +16,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, TextIO, cast
 
 import pydantic
 import structlog
@@ -122,7 +122,7 @@ def redact_third_party(text: str) -> str:
     return text
 
 
-class _NoTracebackHandler(logging.StreamHandler):  # type: ignore[type-arg]
+class _NoTracebackHandler(logging.StreamHandler[TextIO]):
     """Scrive su stderr i record di terze parti senza traccia, senza argomenti e redatti.
 
     Il messaggio di un'eccezione inattesa può contenere dati letti da Interacta (per esempio il

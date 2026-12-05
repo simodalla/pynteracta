@@ -13,6 +13,7 @@ Endpoints covered:
 from __future__ import annotations
 
 from enum import IntEnum, StrEnum
+from typing import Any
 
 from pynteracta.models.generated import external_v2 as generated
 
@@ -114,7 +115,7 @@ class CommunityList:
         return result
 
     @classmethod
-    def from_dict(cls, data: dict) -> CommunityList:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> CommunityList:
         """Parse from a raw API response dict."""
         return cls(generated.ListCommunitiesResponseDTO.model_validate(data))
 
@@ -138,7 +139,7 @@ class CommunityDetail:
         return Community(typed)
 
     @classmethod
-    def from_dict(cls, data: dict) -> CommunityDetail:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> CommunityDetail:
         """Parse from a raw API response dict."""
         return cls(generated.GetCommunityDetailsResponseDTO.model_validate(data))
 
@@ -323,7 +324,7 @@ class PostDefinition:
         return self.raw.customFieldsEnabled
 
     @classmethod
-    def from_dict(cls, data: dict) -> PostDefinition:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> PostDefinition:
         """Parse from a raw API response dict."""
         raw = generated.GetPostDefinitionResponseDTOModel.model_validate(data)
         return cls(raw)
@@ -354,6 +355,6 @@ class PostDefinitionMap:
         return result
 
     @classmethod
-    def from_dict(cls, data: dict) -> PostDefinitionMap:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> PostDefinitionMap:
         """Parse from a raw API response dict."""
         return cls(generated.ListPostDefinitionsResponseDTO.model_validate(data))

@@ -70,7 +70,7 @@ Regole comuni a ogni task:
   3. `uv run ruff check .` verde (0 segnalazioni `ANN`). Commit:
      `build: annotazioni obbligatorie con la regola ANN di ruff (16-T03)`.
 
-### [ ] T04 – Generici con i parametri
+### [x] T04 – Generici con i parametri
 
 - Criteri: 16-C01 (parziale), 16-C09 (parziale), 16-C12
 - Dipende da: T02

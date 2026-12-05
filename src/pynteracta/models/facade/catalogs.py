@@ -97,7 +97,7 @@ class CatalogList:
         return result
 
     @classmethod
-    def from_dict(cls, data: dict) -> CatalogList:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> CatalogList:
         """Parse from a raw API response dict."""
         return cls(generated.GetPostDefinitionCatalogsResponseDTO.model_validate(data))
 
@@ -192,7 +192,7 @@ class CatalogEntryList:
         return self.raw.totalItemsCount
 
     @classmethod
-    def from_dict(cls, data: dict) -> CatalogEntryList:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> CatalogEntryList:
         """Parse from a raw API response dict."""
         return cls(generated.ListPostDefinitionCatalogEntriesResponseDTO.model_validate(data))
 
