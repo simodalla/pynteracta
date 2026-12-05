@@ -60,7 +60,6 @@ Issues = "https://github.com/simodalla/pynteracta/issues"
 [dependency-groups]
 dev = [
     "ruff",
-    "mypy",
     "pre-commit",
     "pytest",
     "pytest-cov",
@@ -100,7 +99,7 @@ exclude = ["*.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "PT", "PL", "ANN"]
-# Un `Any` esplicito resta ammesso, come con `mypy --strict` (ADR 0006).
+# Un `Any` esplicito resta ammesso (ADR 0006).
 ignore = ["ANN401"]
 
 [tool.ruff.lint.per-file-ignores]
@@ -111,22 +110,6 @@ ignore = ["ANN401"]
 # Le annotazioni obbligatorie valgono solo per `src/`, come il verificatore dei tipi (ADR 0006).
 "tests/**" = ["ANN"]
 "scripts/**" = ["ANN"]
-
-[tool.mypy]
-python_version = "3.12"
-strict = true
-disallow_any_generics = true
-warn_return_any = true
-
-[[tool.mypy.overrides]]
-module = "pynteracta.models.generated.*"
-ignore_errors = true
-
-# pyarrow stopped shipping a py.typed marker in v25; it is an optional extra
-# imported lazily inside the parquet export path.
-[[tool.mypy.overrides]]
-module = ["pyarrow.*"]
-ignore_missing_imports = true
 
 [tool.ty.environment]
 python-version = "3.12"

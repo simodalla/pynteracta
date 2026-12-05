@@ -89,7 +89,7 @@ def resolve_output(state: CliState, output: str | None) -> OutputFormat:
             err=True,
         )
         raise typer.Exit(EXIT_CONFIG)
-    return fmt  # type: ignore[return-value]
+    return fmt
 
 
 _EXIT_MAP: dict[type[InteractaError], int] = {

@@ -119,6 +119,17 @@ def run_ruff(cwd: Path) -> CheckResult:
     return CheckResult(completed.returncode, output, diagnostics)
 
 
+# criterio: 16-C01
+@pytest.mark.parametrize("python_version", [None, "3.12", "3.13", "3.14", "3.15"])
+def test_repository_is_clean(python_version: str | None) -> None:
+    extra = ("--python-version", python_version) if python_version else ()
+
+    result = run_ty(REPO_ROOT, *extra)
+
+    assert result.returncode == 0, result.output
+    assert result.diagnostics == [], result.output
+
+
 SAMPLE = "src/pynteracta/sample.py"
 GENERATED_SAMPLE = "src/pynteracta/models/generated/sample.py"
 

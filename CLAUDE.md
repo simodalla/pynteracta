@@ -131,7 +131,7 @@ Versioning: pre-1.0, one coherent endpoint group (read or write) per minor. For 
 uv sync                          # install all deps (incl. dev group)
 uv run ruff check .              # lint
 uv run ruff format .             # format
-uv run mypy src                  # type-check (strict)
+uv run ty check                  # type-check (ADR 0006 rules)
 uv run pytest                    # all tests (unit only by default)
 uv run pytest tests/unit/test_transport.py  # single file
 uv run pytest -m contract        # contract tests (require swagger.json fixture)
@@ -217,7 +217,7 @@ Integration test env vars (see `tests/integration/.env.example`): `PYNTERACTA_BA
 ## Before Committing
 
 - `uv run ruff check .` and `uv run ruff format --check .` pass
-- `uv run mypy src` passes (strict)
+- `uv run ty check` passes
 - `uv run pytest --cov --cov-fail-under=85` passes
 - No commented-out code, debug prints, or hardcoded credentials (see "Regole non negoziabili")
 
@@ -265,7 +265,7 @@ Plugin: `sddpa` 0.4.2. Regole del metodo in `riferimenti/metodo.md` del plugin.
 - Branch delle spec: `m<n>_<nome>`, dove `<n>` è il numero di milestone successivo all'ultimo usato in `PROGRESS.md` e nella tabella di `ROADMAP.md` (all'adozione l'ultimo è M26, quindi la spec 01 usa `m27_<nome>`)
 - Deroghe al metodo: messaggi di commit: Conventional Commits (imposti da pre-commit e da semantic-release), descrizione in italiano
 - Ambiente dei controlli: nessuno
-- Controlli bloccanti: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy src`, `uv run pytest -m "not integration and not contract"`, `uv run pytest -m contract`
+- Controlli bloccanti: `uv run ruff check .`, `uv run ruff format --check .`, `uv run ty check`, `uv run pytest -m "not integration and not contract"`, `uv run pytest -m contract`
 - Controlli a cricchetto: nessuno
 - Copertura: `uv run pytest -m "not integration and not contract" --cov --cov-report=term-missing`; soglie: totale ≥ 85 % e mai sotto la linea di partenza; file toccati da una spec ≥ 85 %
 - Marker dei criteri: `# criterio: <nn>-C<mm>` (commento sulla riga sopra il test)

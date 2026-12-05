@@ -190,10 +190,10 @@ class ServerContext:
     warnings: tuple[str, ...]
     mode: Mode = "stdio"
     # Riempito da `__post_init__`: il default `None` non è mai visibile fuori dalla classe.
-    source: ClientSource = field(default=None, repr=False)  # type: ignore[assignment]  # ty: ignore[invalid-assignment]
+    source: ClientSource = field(default=None, repr=False)  # ty: ignore[invalid-assignment]
     policy: WritePolicy = field(default_factory=WritePolicy)
     # Riempito da `__post_init__`, come `source`.
-    budget: WriteBudget = field(default=None, repr=False)  # type: ignore[assignment]  # ty: ignore[invalid-assignment]
+    budget: WriteBudget = field(default=None, repr=False)  # ty: ignore[invalid-assignment]
     catalogs: CatalogCache = field(default_factory=CatalogCache, repr=False)
 
     def __post_init__(self) -> None:

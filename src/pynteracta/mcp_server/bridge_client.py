@@ -472,7 +472,7 @@ class LockedClient(Client[Any]):
             raise
         try:
             try:
-                await super().__aenter__()  # type: ignore[no-untyped-call]
+                await super().__aenter__()
             except Exception as exc:
                 if not _contains(exc, ClientNotFoundError):
                     raise
@@ -480,7 +480,7 @@ class LockedClient(Client[Any]):
                 # cancellato): fastmcp 4.2.4 non riprova da sé, perché l'SDK MCP avvolge
                 # l'errore in un ExceptionGroup. Si dimentica e si rifà il login una volta.
                 await self._forget_registration()
-                await super().__aenter__()  # type: ignore[no-untyped-call]
+                await super().__aenter__()
         except Exception as exc:
             self._failures.record(describe_failure(exc, self._bridge_url, self._login_timeout))
             raise

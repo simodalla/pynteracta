@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, Literal, cast
+from typing import Annotated, Literal
 
 import typer
 
@@ -173,7 +173,7 @@ def _main(  # noqa: PLR0913
                 err=True,
             )
             raise typer.Exit(2)
-        tc = cast(Literal["file", "memory"], token_cache)
+        tc = token_cache
 
     if log_level is not None:
         log_level = log_level.upper()
@@ -204,7 +204,7 @@ def _main(  # noqa: PLR0913
         token_cache=tc,
         token_cache_dir=token_cache_dir,
         timeout=timeout,
-        output=cast(Literal["table", "json", "yaml"], output),
+        output=output,
         log_level=log_level,
         no_color=no_color,
         quiet=quiet,

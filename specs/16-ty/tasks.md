@@ -144,7 +144,7 @@ Regole comuni a ogni task:
   4. Nessun comportamento cambia: nessun `isinstance` nuovo che apra un ramo raggiungibile.
   5. Commit: `refactor: ritorni tipati al posto dei valori Any (16-T07)`.
 
-### [ ] T08 – Sostituzione: ty controllo bloccante, mypy fuori dal progetto
+### [x] T08 – Sostituzione: ty controllo bloccante, mypy fuori dal progetto
 
 - Criteri: 16-C01, 16-C09, 16-C12
 - Dipende da: T03, T04, T05, T06, T07
@@ -174,8 +174,9 @@ Regole comuni a ogni task:
 - Criteri: 16-C10, 16-C11
 - Dipende da: T08
 - Test: in `tests/unit/test_tooling_config.py`:
-  - 16-C10: nessun `mypy` in `pyproject.toml`, `uv.lock`, `.pre-commit-config.yaml` e
-    `.github/workflows/*.yml`;
+  - 16-C10: nessun `mypy` in `pyproject.toml`, `.pre-commit-config.yaml` e
+    `.github/workflows/*.yml`; in `uv.lock` nessun pacchetto `mypy`, né come pacchetto né come
+    dipendenza (`mypy-extensions` resta);
   - 16-C11: `ty~=1.2.0` nel gruppo dev, l'hook `astral-sh/ty-pre-commit` a `v1.2.*` con id `ty`,
     il job della CI con la matrice delle 4 versioni e `ty check --python-version`.
   Tutti e due rossi prima dei passi 2-3.
