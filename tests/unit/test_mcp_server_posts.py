@@ -480,6 +480,7 @@ class TestCreatePost:
         assert body_of(route)["clientUid"] in text
         assert route.call_count == 1
 
+    # criterio: 16-C12
     @pytest.mark.asyncio
     @respx.mock
     async def test_interacta_rejection_names_the_field(self, tmp_path: Path) -> None:

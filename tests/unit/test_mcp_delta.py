@@ -509,6 +509,7 @@ _HEADINGS: list[tuple[str, str, list[dict[str, Any]], str]] = [
 
 
 # criterio: 15-C36
+# criterio: 16-C05
 @pytest.mark.parametrize(
     ("markdown", "expected"),
     [(markdown, ops) for _, markdown, ops, _ in _HEADINGS],
@@ -521,6 +522,7 @@ def test_headings_become_bold_lines(markdown: str, expected: list[dict[str, Any]
 
 
 # criterio: 15-C37
+# criterio: 16-C06
 @pytest.mark.parametrize(
     ("markdown", "back"),
     [(markdown, back) for _, markdown, _, back in _HEADINGS],
@@ -535,6 +537,7 @@ def test_headings_come_back_as_bold_lines_and_stay_stable(markdown: str, back: s
 
 
 # criterio: 15-C36
+# criterio: 16-C08
 def test_blank_line_after_a_heading_adds_no_empty_line() -> None:
     # Il testo del post 24334: righe vuote dopo i titoli e dopo gli elenchi, resa uguale.
     markdown = (
@@ -554,7 +557,18 @@ def test_blank_line_after_a_heading_adds_no_empty_line() -> None:
     ]
 
 
+# criterio: 16-C08
+def test_blank_line_between_two_headings_adds_no_empty_line() -> None:
+    assert _ops("# Uno\n\n## Due") == [
+        {"insert": "Uno", "attributes": _BOLD},
+        _NL,
+        {"insert": "Due", "attributes": _BOLD},
+        _NL,
+    ]
+
+
 # criterio: 15-C36
+# criterio: 16-C08
 def test_blank_lines_between_paragraphs_stay() -> None:
     assert _ops("**Grassetto**\n\nTesto.") == [
         {"insert": "Grassetto", "attributes": _BOLD},
@@ -563,6 +577,7 @@ def test_blank_lines_between_paragraphs_stay() -> None:
 
 
 # criterio: 15-C37
+# criterio: 16-C07
 @pytest.mark.parametrize(("level", "marker"), [(1, "#"), (2, "##")])
 def test_header_read_from_interacta_is_still_a_heading(level: int, marker: str) -> None:
     ops = [{"insert": "Titolo"}, _line({"header": level}), {"insert": "Testo.\n"}]

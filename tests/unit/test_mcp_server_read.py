@@ -69,6 +69,7 @@ _CATALOG_ID = 55
 class TestIdentity:
     # criterio: 11-C12
     # criterio: 15-C11
+    # criterio: 16-C01
     @pytest.mark.asyncio
     @respx.mock
     async def test_personal_identity(self, tmp_path: Path, memory_keychain: MemoryKeychain) -> None:
@@ -949,6 +950,7 @@ class TestPostCapabilities:
 class TestPersonName:
     """Il nome di una persona viene da nome e cognome, mai dalla caption se ci sono."""
 
+    # criterio: 16-C01
     def test_first_and_last_name_win_over_caption(self) -> None:
         user = {
             "id": 3872,
@@ -959,6 +961,7 @@ class TestPersonName:
         }
         assert results.person(user) == {"id": 3872, "name": "Simone Dalla", "email": PERSON_EMAIL}
 
+    # criterio: 16-C02
     def test_caption_only_when_name_is_missing(self) -> None:
         assert results.person({"id": 1042, "caption": "Maria Rossi"}) == {
             "id": 1042,
@@ -966,6 +969,7 @@ class TestPersonName:
             "email": None,
         }
 
+    # criterio: 16-C02
     def test_no_name_at_all(self) -> None:
         assert results.person({"id": 5}) == {"id": 5, "name": None, "email": None}
 

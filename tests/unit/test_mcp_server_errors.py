@@ -416,6 +416,7 @@ _CONDITIONAL_REQUIRED = {
 class TestValidationDetails:
     """Il messaggio di un ``400`` con ``validationErrors`` nomina codici e campi, nient'altro."""
 
+    # criterio: 16-C12
     def test_custom_field_is_named_by_id(self) -> None:
         text = str(tool_error(_validation_error(_CONDITIONAL_REQUIRED), phase="write"))
         assert text == (
@@ -425,6 +426,7 @@ class TestValidationDetails:
         for forbidden in ("tipoattivit", "column_1908", "348", "validationId"):
             assert forbidden not in text
 
+    # criterio: 16-C12
     def test_field_without_custom_field_id(self) -> None:
         body = {
             "validationErrors": {
@@ -443,6 +445,7 @@ class TestValidationDetails:
             "[validation] Validation failed: REQUIRED_FIELD on field description — "
         )
 
+    # criterio: 16-C13
     def test_values_messages_and_args_are_never_repeated(self) -> None:
         body = {
             "validationErrors": {
@@ -462,11 +465,13 @@ class TestValidationDetails:
         for forbidden in ("valore-riservato", PERSON_EMAIL, "Valore non ammesso", "customData"):
             assert forbidden not in text
 
+    # criterio: 16-C12
     def test_list_shape_without_wrapper(self) -> None:
         body = {"validationErrors": [{"code": "REQUIRED_FIELD", "field": "title"}]}
         text = str(tool_error(_validation_error(body)))
         assert "Validation failed: REQUIRED_FIELD on field title — " in text
 
+    # criterio: 16-C12
     def test_many_entries_are_capped(self) -> None:
         entries = [{"code": "REQUIRED_FIELD", "customFieldId": 2000 + n} for n in range(8)]
         text = str(tool_error(_validation_error({"validationErrors": {"list": entries}})))
@@ -474,6 +479,7 @@ class TestValidationDetails:
         assert "field 2005" not in text
         assert "and 3 more" in text
 
+    # criterio: 16-C13
     @pytest.mark.parametrize(
         "body",
         [
@@ -504,6 +510,7 @@ class TestValidationDetails:
         assert text.startswith("[validation] Validation failed — What to do: ")
         assert "corpo-della-risposta" not in text
 
+    # criterio: 16-C13
     @pytest.mark.parametrize(
         "entry",
         [
@@ -522,12 +529,14 @@ class TestValidationDetails:
         assert "x" * 65 not in text
         assert "True" not in text
 
+    # criterio: 16-C13
     def test_only_validation_errors_get_details(self) -> None:
         error = exc.NotFoundError(
             "Not found", status_code=_HTTP_NOT_FOUND, response_body=_CONDITIONAL_REQUIRED
         )
         assert "1908" not in str(tool_error(error))
 
+    # criterio: 16-C13
     def test_library_validation_error_without_body_is_unchanged(self) -> None:
         text = str(tool_error(exc.ValidationError("Unknown field label 'Stato'")))
         assert text.startswith("[validation] Unknown field label 'Stato' — What to do: ")

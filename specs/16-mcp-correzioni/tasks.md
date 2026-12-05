@@ -57,7 +57,7 @@ copertura ≥ 85 %; messaggi Conventional Commits in italiano, con l'id del task
   2. in `delta.py` un `header` è valido solo se è un intero, non booleano, da 1 a `_MAX_HEADER`;
   3. commit `fix(mcp): …` (16-T03).
 
-### [ ] T04 – Test mancanti e marker della spec 16
+### [x] T04 – Test mancanti e marker della spec 16
 
 - Criteri: 16-C01, 16-C02, 16-C03, 16-C04, 16-C05, 16-C06, 16-C07 (livelli 1–2 e oltre il
   sesto), 16-C08, 16-C11 (forma), 16-C12, 16-C13
