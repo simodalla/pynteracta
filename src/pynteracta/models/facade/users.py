@@ -22,6 +22,18 @@ from pynteracta.models.generated import external_v2 as generated
 ListSystemUsersRequestDTO = generated.ListSystemUsersRequestDTO
 
 
+def display_name(
+    first_name: str | None, last_name: str | None, caption: str | None = None
+) -> str | None:
+    """Il nome da mostrare per un utente: nome e cognome.
+
+    La ``caption`` di Interacta è la riga mostrata sotto il nome (spesso l'ufficio o il
+    ruolo), non il nome: vale come ripiego solo se nome e cognome mancano entrambi.
+    """
+    name = " ".join(part for part in (first_name, last_name) if part)
+    return name or caption or None
+
+
 class SystemUserList:
     """Narrow facade over :class:`~generated.ListSystemUsersResponseDTO`.
 
@@ -108,7 +120,7 @@ class UserProfile:
 
     @property
     def caption(self) -> str | None:
-        """Display caption (usually ``FirstName LastName``)."""
+        """La riga mostrata sotto il nome dell'utente (spesso l'ufficio o il ruolo), non il nome."""
         return self.raw.caption
 
     @property

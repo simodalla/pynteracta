@@ -37,6 +37,8 @@ IDENTITY_URL = f"{BASE_URL}/core/auth/current-user-data"
 
 # Valori finti e riconoscibili, cercati nei test dei log (11-C38).
 PERSON_NAME = "Mario Rossi"
+# La caption è la riga sotto il nome (spesso l'ufficio), mai il nome: diversa apposta.
+PERSON_CAPTION = "Ufficio-riservato-uno"
 PERSON_EMAIL = "mario.rossi@example.org"
 TITLE = "Titolo-riservato-uno"
 TEXT = "Testo-riservato-uno"
@@ -88,7 +90,7 @@ def identity_payload() -> dict[str, Any]:
         {
             "firstName": "Mario",
             "lastName": "Rossi",
-            "caption": PERSON_NAME,
+            "caption": PERSON_CAPTION,
             "contactEmail": PERSON_EMAIL,
         }
     )
@@ -156,7 +158,7 @@ def person_payload(user_id: int = 7) -> dict[str, Any]:
         "id": user_id,
         "firstName": "Mario",
         "lastName": "Rossi",
-        "caption": PERSON_NAME,
+        "caption": PERSON_CAPTION,
         "contactEmail": PERSON_EMAIL,
         "accountPhotoUrl": "https://cdn.example/photo.png",
         "externalId": "EXT-7",

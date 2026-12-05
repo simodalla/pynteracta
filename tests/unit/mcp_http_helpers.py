@@ -476,7 +476,7 @@ class FakeInteracta:
                     "id": USER_IDS[person.key],
                     "firstName": first,
                     "lastName": last,
-                    "caption": person.name,
+                    "caption": f"Ufficio {person.key}",
                     "contactEmail": person.email,
                 }
             )

@@ -28,6 +28,7 @@ from pynteracta.models.facade.posts_write import (
     WorkflowOperationResult,
 )
 from pynteracta.models.facade.tasks import Task, TaskWriteResult
+from pynteracta.models.facade.users import display_name
 from pynteracta.urls import WebUrls
 
 
@@ -75,14 +76,16 @@ def local_iso(value: Any) -> str | None:
 
 
 def person(value: Any) -> dict[str, Any] | None:
-    """Una persona come id, nome ed email; ``None`` se manca."""
+    """Una persona come id, nome ed email; ``None`` se manca.
+
+    Il nome è nome e cognome: la ``caption`` di Interacta è la riga mostrata sotto il nome
+    (spesso l'ufficio) e vale come nome solo se nome e cognome mancano entrambi.
+    """
     data = as_dict(value)
     if not data:
         return None
-    name = data.get("caption") or " ".join(
-        part for part in (data.get("firstName"), data.get("lastName")) if part
-    )
-    return {"id": data.get("id"), "name": name or None, "email": data.get("contactEmail")}
+    name = display_name(data.get("firstName"), data.get("lastName"), data.get("caption"))
+    return {"id": data.get("id"), "name": name, "email": data.get("contactEmail")}
 
 
 def identity(me: CurrentUserResponse, *, tenant: str, fields: dict[str, Any]) -> dict[str, Any]:

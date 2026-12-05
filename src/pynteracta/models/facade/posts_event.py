@@ -15,6 +15,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pynteracta.models.facade._stubs import typed, typed_list
+from pynteracta.models.facade.users import display_name
 from pynteracta.models.generated import external_v2 as generated
 
 
@@ -46,8 +47,7 @@ class EventInvitee:
         """Nome e cognome dell'utente, o nome del gruppo."""
         if isinstance(self.raw, generated.InvitationGroupDTO1):
             return self.raw.name
-        parts = [part for part in (self.raw.firstName, self.raw.lastName) if part]
-        return " ".join(parts) or self.raw.caption
+        return display_name(self.raw.firstName, self.raw.lastName, self.raw.caption)
 
     @property
     def type_id(self) -> int | None:
