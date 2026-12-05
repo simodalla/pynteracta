@@ -52,6 +52,7 @@ from mcp_helpers import (
 
 from pynteracta import keychain
 from pynteracta.config import Profile
+from pynteracta.mcp_server import results
 from pynteracta.mcp_server.server import (
     SERVICE_ACCOUNT_WARNING,
     ServerContext,
@@ -891,3 +892,27 @@ class TestPostCapabilities:
                 {"id": 4, "name": "Chiudi", "to_state": None, "has_screen": True}
             ],
         }
+
+
+class TestPersonName:
+    """Il nome di una persona viene da nome e cognome, mai dalla caption se ci sono."""
+
+    def test_first_and_last_name_win_over_caption(self) -> None:
+        user = {
+            "id": 3872,
+            "firstName": "Simone",
+            "lastName": "Dalla",
+            "caption": "Servizio Informativo Associato",
+            "contactEmail": PERSON_EMAIL,
+        }
+        assert results.person(user) == {"id": 3872, "name": "Simone Dalla", "email": PERSON_EMAIL}
+
+    def test_caption_only_when_name_is_missing(self) -> None:
+        assert results.person({"id": 1042, "caption": "Maria Rossi"}) == {
+            "id": 1042,
+            "name": "Maria Rossi",
+            "email": None,
+        }
+
+    def test_no_name_at_all(self) -> None:
+        assert results.person({"id": 5}) == {"id": 5, "name": None, "email": None}

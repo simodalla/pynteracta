@@ -22,6 +22,7 @@ from mcp_helpers import (
     COMMENT_TEXT,
     COMMUNITIES,
     GOOGLE_PROFILE,
+    PERSON_CAPTION,
     PERSON_EMAIL,
     PERSON_NAME,
     POSTS_DATA,
@@ -739,6 +740,7 @@ _SENSITIVE = (
     COMMENT_TEXT,
     "riservato",
     PERSON_NAME,
+    PERSON_CAPTION,
     PERSON_EMAIL,
     "Rossi",
 )
