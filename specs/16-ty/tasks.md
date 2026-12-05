@@ -56,7 +56,7 @@ Regole comuni a ogni task:
      ancora bloccante.
   5. Commit: `build: ty nel gruppo dev e configurazione [tool.ty] (16-T02)`.
 
-### [ ] T03 – Regola `ANN` di ruff su `src/`
+### [x] T03 – Regola `ANN` di ruff su `src/`
 
 - Criteri: 16-C07
 - Dipende da: T02 (helper del progetto temporaneo)

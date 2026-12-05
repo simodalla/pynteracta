@@ -94,6 +94,31 @@ def run_ty(cwd: Path, *extra: str) -> CheckResult:
     return CheckResult(completed.returncode, output, diagnostics)
 
 
+# Una riga di segnalazione nel formato ``concise`` di ruff:
+# ``src/pynteracta/sample.py:1:5: ANN201 Missing return type ...``
+_RUFF_DIAGNOSTIC = re.compile(r"^\S+:\d+:\d+: (?P<rule>[A-Z]+\d+)\b")
+
+
+def run_ruff(cwd: Path) -> CheckResult:
+    """Esegue ``ruff check`` con il binario del pacchetto installato nel gruppo dev."""
+    from ruff.__main__ import find_ruff_bin  # noqa: PLC0415
+
+    completed = subprocess.run(  # argomenti fissi, nessuna shell
+        [find_ruff_bin(), "check", "--no-cache", "--output-format", "concise", "."],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    output = completed.stdout + completed.stderr
+    diagnostics = [
+        Diagnostic(level="error", rule=m["rule"])
+        for line in output.splitlines()
+        if (m := _RUFF_DIAGNOSTIC.match(line))
+    ]
+    return CheckResult(completed.returncode, output, diagnostics)
+
+
 SAMPLE = "src/pynteracta/sample.py"
 GENERATED_SAMPLE = "src/pynteracta/models/generated/sample.py"
 
@@ -194,3 +219,35 @@ def test_same_type_error_outside_generated_models_fails(tmp_path: Path) -> None:
 
     assert result.returncode != 0, result.output
     assert "invalid-assignment" in result.rules, result.output
+
+
+UNANNOTATED = "def f(x):\n    return x\n"
+
+
+# criterio: 16-C07
+def test_unannotated_function_under_src_fails_with_ann(tmp_path: Path) -> None:
+    project = make_project(tmp_path, {SAMPLE: UNANNOTATED})
+
+    result = run_ruff(project)
+
+    assert result.returncode != 0, result.output
+    assert any(rule.startswith("ANN") for rule in result.rules), result.output
+
+
+# criterio: 16-C07
+def test_explicit_any_under_src_passes(tmp_path: Path) -> None:
+    source = "from typing import Any\n\n\ndef f(x: Any) -> Any:\n    return x\n"
+    project = make_project(tmp_path, {SAMPLE: source})
+
+    result = run_ruff(project)
+
+    assert result.returncode == 0, result.output
+
+
+# criterio: 16-C07
+def test_unannotated_function_under_tests_passes(tmp_path: Path) -> None:
+    project = make_project(tmp_path, {"tests/sample.py": UNANNOTATED})
+
+    result = run_ruff(project)
+
+    assert result.returncode == 0, result.output
