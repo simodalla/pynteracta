@@ -43,16 +43,17 @@ copertura ≥ 85 %; messaggi Conventional Commits in italiano, con l'id del task
   4. con la conferma del maintainer, si eliminano il branch e il suo worktree
      (`.claude/worktrees/bugfix-errori-validazione-campi-842e95`).
 
-### [ ] T03 – `header` valido in lettura solo da 1 a 6
+### [x] T03 – `header` valido in lettura solo da 1 a 6
 
 - Criteri: 16-C07
 - Dipende da: T01
 - Test: `tests/unit/test_mcp_delta.py::test_formatting_outside_the_subset_is_lost`, casi nuovi in
-  `_LOSING`: `header` stringa, `0`, negativo e booleano danno il testo della riga con
-  `formatting_lost: true`
+  `_LOSING`: `header` stringa, negativo e booleano danno il testo della riga con
+  `formatting_lost: true`; `::test_header_zero_is_an_absent_attribute`: `header: 0` è una riga
+  normale, senza `formatting_lost` (attributo falsy, come `false` e `null`)
 - Passi:
-  1. test rossi: oggi `0` perde l'attributo senza `formatting_lost`, `-1` scrive `" Titolo"` e
-     `true` scrive `# Titolo` (il caso stringa è già verde);
+  1. test rossi: oggi `-1` scrive `" Titolo"` e `true` scrive `# Titolo` (il caso stringa e
+     `header: 0` sono già verdi);
   2. in `delta.py` un `header` è valido solo se è un intero, non booleano, da 1 a `_MAX_HEADER`;
   3. commit `fix(mcp): …` (16-T03).
 

@@ -101,7 +101,7 @@ con marker `11-C*` e `15-C36`/`15-C37`.
 | 16-C04 | invitato con nome, cognome e caption; con la sola caption | unitario (nuovo) |
 | 16-C05 | `test_headings_become_bold_lines` (livelli 1, 2, 3, 6, titolo con formattazione in linea) | unitario (esistente, marker) |
 | 16-C06 | `test_headings_come_back_as_bold_lines_and_stay_stable` | unitario (esistente, marker) |
-| 16-C07 | `test_header_read_from_interacta_is_still_a_heading` (1, 2), `test_header_of_any_level_reads_as_a_heading` (3, 4, 6); in `_LOSING` `titolo-oltre-il-sesto` più i casi nuovi `header` stringa, `0`, negativo e booleano | unitario (esistenti, marker; casi nuovi) |
+| 16-C07 | `test_header_read_from_interacta_is_still_a_heading` (1, 2), `test_header_of_any_level_reads_as_a_heading` (3, 4, 6); in `_LOSING` `titolo-oltre-il-sesto` più i casi nuovi `header` stringa, negativo e booleano; `header: 0` come attributo assente | unitario (esistenti, marker; casi nuovi) |
 | 16-C08 | `test_blank_line_after_a_heading_adds_no_empty_line`, `test_blank_lines_between_paragraphs_stay`, `test_blank_line_after_a_heading_stays_before_indented_code`; nuovo: due titoli separati da una riga vuota | unitario (esistenti, marker; un caso nuovo) |
 | 16-C09 | `test_heading_inside_a_list_or_quote_keeps_its_line` | unitario (esistente, marker) |
 | 16-C10 | `test_stripped_indentation_is_lost_formatting` | unitario (esistente, marker) |
@@ -116,7 +116,7 @@ in più: la forma è la stessa di `TestIdentity`, che ha due marker.
 
 | Scelta | Alternative scartate | Motivo |
 |---|---|---|
-| In lettura un `header` è valido solo se è un intero da 1 a 6 e non un booleano; altrimenti la riga perde l'attributo e dà `formatting_lost` | Lasciare il controllo attuale (`isinstance(header, int)` e `header > 6`) | Oggi `header: 0` perde l'attributo senza `formatting_lost`, `header: -1` scrive `" Titolo"` con uno spazio davanti e `header: true` scrive `# Titolo`. Per la spec sono `header` non validi (16-C07). Il test nuovo fallisce sul codice attuale. |
+| In lettura un `header` è valido solo se è un intero da 1 a 6 e non un booleano; altrimenti la riga perde l'attributo e dà `formatting_lost` | Lasciare il controllo attuale (`isinstance(header, int)` e `header > 6`) | Oggi `header: -1` scrive `" Titolo"` con uno spazio davanti e `header: true` scrive `# Titolo`. Per la spec sono `header` non validi (16-C07). Il test nuovo fallisce sul codice attuale. `header: 0` resta come oggi un attributo assente: il lettore tratta ogni attributo falsy (`0`, `false`, `null`, `""`) come tolto, secondo la convenzione di Quill (precisato in 16-T03 con il maintainer). |
 | Prima il commit delle correzioni della revisione, poi il merge di `cf30df0` | Prima il merge | Con il working tree pulito il merge non rischia di mescolare modifiche non committate; i conflitti su PRD e guida si risolvono una volta sola. |
 | Il commit delle correzioni della revisione è `fix(mcp): …` con l'id del task | Un commit `test:` o `docs:` | Sono cambi di comportamento: semantic-release deve vederli come patch. |
 | La prova sul codice di prima usa `git archive` di `src/` in una cartella temporanea e `PYTHONPATH` | Un worktree git del commit di prima; `git stash` | Niente branch né worktree in più, e lo stash è condiviso con gli altri worktree. |
@@ -130,6 +130,6 @@ in più: la forma è la stessa di `TestIdentity`, che ha due marker.
 - Un test di prova fallisce sul codice di prima per un motivo diverso dalla correzione (import di un
   simbolo nuovo, fixture cambiata) → in `verifica.md` si registra il motivo vero; se un criterio
   non ha una prova valida, si dichiara.
-- Il controllo dell'`header` più stretto cambia la lettura di un delta con `header` 0, negativo o booleano →
+- Il controllo dell'`header` più stretto cambia la lettura di un delta con `header` negativo o booleano →
   Interacta non li produce; nel peggiore dei casi la riga torna come testo con `formatting_lost`,
   che è il comportamento dichiarato per i casi non validi.

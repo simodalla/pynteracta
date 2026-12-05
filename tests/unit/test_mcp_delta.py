@@ -293,6 +293,9 @@ _LOSING: list[tuple[str, list[dict[str, Any]], str]] = [
         "rosso",
     ),
     ("titolo-oltre-il-sesto", [{"insert": "Settimo"}, _line({"header": 7}), _NL], "Settimo"),
+    ("titolo-stringa", [{"insert": "Titolo"}, _line({"header": "2"}), _NL], "Titolo"),
+    ("titolo-negativo", [{"insert": "Titolo"}, _line({"header": -1}), _NL], "Titolo"),
+    ("titolo-booleano", [{"insert": "Titolo"}, _line({"header": True}), _NL], "Titolo"),
     (
         "menzione",
         [
@@ -313,6 +316,7 @@ _LOSING: list[tuple[str, list[dict[str, Any]], str]] = [
 
 
 # criterio: 15-C37
+# criterio: 16-C07
 @pytest.mark.parametrize(
     ("ops", "expected"),
     [(ops, expected) for _, ops, expected in _LOSING],
@@ -620,6 +624,13 @@ def test_stripped_indentation_is_lost_formatting() -> None:
     text, lost = delta_to_markdown(json.dumps(ops))
     assert text == "intro\n\nrientrato"
     assert lost is True
+
+
+# criterio: 16-C07
+def test_header_zero_is_an_absent_attribute() -> None:
+    """Un attributo falsy è un attributo tolto (convenzione di Quill): nessuna perdita."""
+    ops = [{"insert": "Titolo"}, _line({"header": 0}), _NL]
+    assert delta_to_markdown(json.dumps(ops)) == ("Titolo", False)
 
 
 # criterio: 15-C37

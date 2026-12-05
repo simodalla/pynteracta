@@ -35,6 +35,11 @@ Op = dict[str, Any]
 _MAX_HEADER = 6  # in lettura, ``header`` oltre il sesto livello: formattazione persa
 
 
+def _valid_header(header: object) -> bool:
+    """Un ``header`` valido in lettura: un intero da 1 a ``_MAX_HEADER``, non un booleano."""
+    return isinstance(header, int) and not isinstance(header, bool) and 1 <= header <= _MAX_HEADER
+
+
 class _DeltaBuilder:
     """Accumula le operazioni del delta, unendo gli inserimenti con gli stessi attributi."""
 
@@ -314,8 +319,7 @@ class _Reader:
 
     def _line(self, attributes: Attributes) -> Attributes:
         line = {key: value for key, value in attributes.items() if key in _LINE_KEYS}
-        header = line.get("header")
-        if header is not None and (not isinstance(header, int) or header > _MAX_HEADER):
+        if "header" in line and not _valid_header(line["header"]):
             self.lost = True
             del line["header"]
         if "list" in line and line["list"] not in _LIST_KINDS:
