@@ -12,7 +12,7 @@ copertura ≥ 85 %; messaggi Conventional Commits in italiano, con l'id del task
 
 ## Elenco
 
-### [ ] T01 – Correzioni della revisione del delta e dei post collegati
+### [x] T01 – Correzioni della revisione del delta e dei post collegati
 
 - Criteri: 16-C07 (livelli 3–6), 16-C08 (codice indentato), 16-C09, 16-C10, 16-C11 (senza
   `customId` né `communityId`, con stato ed eliminazione)

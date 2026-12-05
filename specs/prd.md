@@ -552,9 +552,12 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     citazione, codice in linea), il resto come testo letterale; conversione inversa in lettura
     con `formatting_lost` quando si perde formattazione. *(Spec 15, 2026-12-02.)* I titoli, di
     qualunque livello, si scrivono come righe in grassetto e non come attributo `header`, che
-    l'editor web di Interacta perde alla prima modifica; in lettura `header` 1 e 2 tornano come
-    `#` e `##` senza `formatting_lost`. *(Precisato da
-    [ADR 0007](adr/0007-titoli-markdown-delle-scritture-mcp-in-grassetto.md), 2026-12-05.)*
+    l'editor web di Interacta perde alla prima modifica; in lettura `header` dal primo al sesto
+    livello torna come `#` … `######` senza `formatting_lost`. *(Precisato da
+    [ADR 0007](adr/0007-titoli-markdown-delle-scritture-mcp-in-grassetto.md), 2026-12-05.)* Un
+    titolo dentro una voce di elenco o una citazione resta nella voce o nella citazione; una
+    riga di cui la lettura toglie il rientro iniziale dà `formatting_lost`. *(Precisato dal
+    branch `bugfix_revisione_delta`, 2026-12-05.)*
   - RF-031e. Errori delle scritture a gruppi: `write_not_allowed`, `write_limit_reached`, mai
     esito sconosciuto; suggerimenti di `conflict` e `unknown_outcome` propri di ogni
     strumento, con il `client_uid` dove c'è. *(Spec 15, 2026-12-02.)*
@@ -862,3 +865,7 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
 - 2026-12-05: titoli Markdown delle scritture MCP in grassetto, vedi
   [ADR 0007](adr/0007-titoli-markdown-delle-scritture-mcp-in-grassetto.md) (prove sul tenant:
   l'editor web perde l'attributo `header`): RF-031d precisato.
+- 2026-12-05: correzioni della revisione del codice di ADR 0007 (branch
+  `bugfix_revisione_delta`): titoli in elenchi e citazioni, `header` letto fino al sesto
+  livello, rientro tolto come formattazione persa; RF-031d precisato. La decisione 2 di
+  ADR 0007 è precisata con una nota.

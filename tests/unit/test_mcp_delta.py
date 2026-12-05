@@ -292,7 +292,7 @@ _LOSING: list[tuple[str, list[dict[str, Any]], str]] = [
         [{"insert": "rosso", "attributes": {"color": "#ff0000"}}, _NL],
         "rosso",
     ),
-    ("titolo-3", [{"insert": "Terzo"}, _line({"header": 3}), _NL], "Terzo"),
+    ("titolo-oltre-il-sesto", [{"insert": "Settimo"}, _line({"header": 7}), _NL], "Settimo"),
     (
         "menzione",
         [
@@ -564,4 +564,69 @@ def test_header_read_from_interacta_is_still_a_heading(level: int, marker: str) 
     ops = [{"insert": "Titolo"}, _line({"header": level}), {"insert": "Testo.\n"}]
     text, lost = delta_to_markdown(json.dumps(ops))
     assert text == f"{marker} Titolo\nTesto."
+    assert lost is False
+
+
+# --- correzioni della revisione del codice (ADR 0007) ------------------------------------
+
+
+# criterio: 15-C36
+# criterio: 16-C09
+@pytest.mark.parametrize(
+    ("markdown", "expected"),
+    [
+        (
+            "- # Urgente",
+            [{"insert": "Urgente", "attributes": _BOLD}, _line({"list": "bullet"})],
+        ),
+        (
+            "- uno\n  - ## Due",
+            [
+                {"insert": "uno"},
+                _line({"list": "bullet"}),
+                {"insert": "Due", "attributes": _BOLD},
+                _line({"list": "bullet", "indent": 1}),
+            ],
+        ),
+        (
+            "> # Titolo",
+            [{"insert": "Titolo", "attributes": _BOLD}, _line({"blockquote": True})],
+        ),
+    ],
+    ids=["in-voce", "in-voce-annidata", "in-citazione"],
+)
+def test_heading_inside_a_list_or_quote_keeps_its_line(
+    markdown: str, expected: list[dict[str, Any]]
+) -> None:
+    assert _ops(markdown) == expected
+    text, lost = delta_to_markdown(json.dumps(expected))
+    assert lost is False
+    assert _ops(text) == expected
+
+
+# criterio: 15-C36
+# criterio: 16-C08
+def test_blank_line_after_a_heading_stays_before_indented_code() -> None:
+    assert _ops("## Titolo\n\n    codice") == [
+        {"insert": "Titolo", "attributes": _BOLD},
+        {"insert": "\n\n    codice\n"},
+    ]
+
+
+# criterio: 15-C37
+# criterio: 16-C10
+def test_stripped_indentation_is_lost_formatting() -> None:
+    ops = [{"insert": "intro\n\n    rientrato\n"}]
+    text, lost = delta_to_markdown(json.dumps(ops))
+    assert text == "intro\n\nrientrato"
+    assert lost is True
+
+
+# criterio: 15-C37
+# criterio: 16-C07
+@pytest.mark.parametrize("level", [3, 4, 6])
+def test_header_of_any_level_reads_as_a_heading(level: int) -> None:
+    ops = [{"insert": "Titolo"}, _line({"header": level}), {"insert": "Testo.\n"}]
+    text, lost = delta_to_markdown(json.dumps(ops))
+    assert text == f"{'#' * level} Titolo\nTesto."
     assert lost is False

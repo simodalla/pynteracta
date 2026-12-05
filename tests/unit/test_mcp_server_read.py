@@ -415,6 +415,7 @@ class TestStreamAndDetail:
         assert route.calls[1].request.url.params["pageToken"] == "stream-2"
 
     # criterio: 11-C19
+    # criterio: 16-C11
     @pytest.mark.asyncio
     @respx.mock
     async def test_get_post(self, tmp_path: Path) -> None:
@@ -450,6 +451,16 @@ class TestStreamAndDetail:
                         "deleted": False,
                     }
                 ],
+                "1503": {
+                    "id": 14931,
+                    "title": "Ticket chiuso",
+                    "currentWorkflowState": {
+                        "id": 3068,
+                        "name": "Chiuso",
+                        "metadata": {"wfDesigner_posY": "79.1"},
+                    },
+                    "deleted": True,
+                },
                 "9999": "senza definizione",
             },
             "watchers": [person_payload(9)],
@@ -462,6 +473,7 @@ class TestStreamAndDetail:
             {"id": 1500, "label": "Ufficio", "type": 15},
             {"id": 1501, "label": "Referente", "type": 15},
             {"id": 1502, "label": "Server", "type": 15},
+            {"id": 1503, "label": "Ticket collegato", "type": 15},
         ]
         respx.get(_DEFINITION_URL).mock(return_value=httpx.Response(200, json=definition))
         async with connect(tmp_path) as client:
@@ -491,7 +503,24 @@ class TestStreamAndDetail:
                 {
                     "field_id": 1502,
                     "label": "Server",
-                    "value": [{"id": 14930, "title": "ventogrigio", "custom_id": "SRV-190"}],
+                    "value": [
+                        {
+                            "id": 14930,
+                            "title": "ventogrigio",
+                            "custom_id": "SRV-190",
+                            "state": {"id": 3067, "name": "Attivo"},
+                        }
+                    ],
+                },
+                {
+                    "field_id": 1503,
+                    "label": "Ticket collegato",
+                    "value": {
+                        "id": 14931,
+                        "title": "Ticket chiuso",
+                        "state": {"id": 3068, "name": "Chiuso"},
+                        "deleted": True,
+                    },
                 },
                 {"field_id": 9999, "label": None, "value": "senza definizione"},
             ],
@@ -939,3 +968,23 @@ class TestPersonName:
 
     def test_no_name_at_all(self) -> None:
         assert results.person({"id": 5}) == {"id": 5, "name": None, "email": None}
+
+
+class TestCustomValue:
+    """Riduzione dei valori dei campi custom che non sono persone, voci o post collegati."""
+
+    # criterio: 16-C11
+    def test_object_with_title_but_no_post_fields_is_reduced_as_before(self) -> None:
+        value = {
+            "id": 7,
+            "title": "Voce senza post",
+            "webLink": "https://example.test/7",
+            "extra": {"note": "resta", "selfLink": "https://example.test/x"},
+        }
+        assert results.custom_fields({"1601": value}, None) == [
+            {
+                "field_id": 1601,
+                "label": None,
+                "value": {"id": 7, "title": "Voce senza post", "extra": {"note": "resta"}},
+            }
+        ]

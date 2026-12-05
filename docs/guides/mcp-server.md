@@ -213,7 +213,8 @@ Interacta in its own rich text format. The server converts paragraphs and line b
 `**bold**`, `*italic*` and `_italic_`, `[links](url)`, bullet and numbered lists (also nested),
 `>` quotes and `` `inline code` ``. Headings (`#`, `##` and smaller) become bold lines: the
 editor of the Interacta web interface has no headings and drops them at the first edit, while
-it keeps bold text. A blank line right after a heading adds no empty line, as after a list.
+it keeps bold text, also inside a list item or a quote. A blank line right after a heading adds
+no empty line, as after a list, except before indented code.
 Everything else (code blocks, tables, images, strikethrough, HTML) stays as literal text. The
 web interface of Interacta shows a quote as a normal paragraph. Task descriptions stay plain
 text.
