@@ -550,7 +550,11 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     convertito nel delta di Interacta per il sottoinsieme della spec 15 (paragrafi, a capo,
     grassetto, corsivo, link, elenchi su due livelli, titoli di primo e secondo livello,
     citazione, codice in linea), il resto come testo letterale; conversione inversa in lettura
-    con `formatting_lost` quando si perde formattazione. *(Spec 15, 2026-12-02.)*
+    con `formatting_lost` quando si perde formattazione. *(Spec 15, 2026-12-02.)* I titoli, di
+    qualunque livello, si scrivono come righe in grassetto e non come attributo `header`, che
+    l'editor web di Interacta perde alla prima modifica; in lettura `header` 1 e 2 tornano come
+    `#` e `##` senza `formatting_lost`. *(Precisato da
+    [ADR 0007](adr/0007-titoli-markdown-delle-scritture-mcp-in-grassetto.md), 2026-12-05.)*
   - RF-031e. Errori delle scritture a gruppi: `write_not_allowed`, `write_limit_reached`, mai
     esito sconosciuto; suggerimenti di `conflict` e `unknown_outcome` propri di ogni
     strumento, con il `client_uid` dove c'è. *(Spec 15, 2026-12-02.)*
@@ -855,3 +859,6 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
 - 2026-12-03: ty al posto di mypy come verificatore dei tipi, vedi
   [ADR 0006](adr/0006-ty-al-posto-di-mypy.md): RNF-003 e RNF-006 precisati (ty con le regole
   dell'ADR e annotazioni verificate da ruff `ANN`); la sostituzione è decisa e da realizzare.
+- 2026-12-05: titoli Markdown delle scritture MCP in grassetto, vedi
+  [ADR 0007](adr/0007-titoli-markdown-delle-scritture-mcp-in-grassetto.md) (prove sul tenant:
+  l'editor web perde l'attributo `header`): RF-031d precisato.
