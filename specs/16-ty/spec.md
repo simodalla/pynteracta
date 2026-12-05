@@ -1,6 +1,6 @@
 # 16 – ty al posto di mypy come verificatore dei tipi
 
-Stato: approvata
+Stato: chiusa
 Branch: `m40_ty`
 Requisiti del PRD: RNF-003, RNF-006, come riscritti da
 [ADR 0006](../adr/0006-ty-al-posto-di-mypy.md); RF-026a solo come vincolo (il listener di
