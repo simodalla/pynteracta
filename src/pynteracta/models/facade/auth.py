@@ -9,6 +9,8 @@ Endpoints covered:
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import ConfigDict
 
 from pynteracta.models.generated import external_v2 as generated
@@ -37,7 +39,7 @@ class ServiceAccountTokenResponse:
         return self.raw.accessToken
 
     @classmethod
-    def from_dict(cls, data: dict) -> ServiceAccountTokenResponse:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> ServiceAccountTokenResponse:
         """Parse from a raw API response dict.
 
         Args:
@@ -64,7 +66,7 @@ class GoogleOAuth2AccessTokenResponse:
         raw: The parsed response dict; access additional fields via this escape hatch.
     """
 
-    def __init__(self, raw: dict) -> None:  # type: ignore[type-arg]
+    def __init__(self, raw: dict[str, Any]) -> None:
         self.raw = raw
 
     @property
@@ -76,7 +78,7 @@ class GoogleOAuth2AccessTokenResponse:
         return str(token) if token is not None else None
 
     @classmethod
-    def from_dict(cls, data: dict) -> GoogleOAuth2AccessTokenResponse:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> GoogleOAuth2AccessTokenResponse:
         """Parse from a raw API response dict.
 
         Args:
@@ -129,7 +131,7 @@ class CurrentUserResponse:
         return generated.CurrentUserDataDTOModel.model_validate(root)
 
     @classmethod
-    def from_dict(cls, data: dict) -> CurrentUserResponse:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> CurrentUserResponse:
         """Parse from a raw API response dict.
 
         Args:

@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pynteracta.models.generated import external_v2 as generated
 
 AdminListHashtagsRequestDTO = generated.AdminListHashtagsRequestDTO
@@ -48,7 +50,7 @@ class Hashtag:
         return self.raw.deleted
 
     @classmethod
-    def from_dict(cls, data: dict) -> Hashtag:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> Hashtag:
         """Parse from a raw dict item."""
         raw = generated.AdminHashtagDTO.model_validate(data)
         return cls(raw)
@@ -88,7 +90,7 @@ class HashtagList:
         return result
 
     @classmethod
-    def from_dict(cls, data: dict) -> HashtagList:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> HashtagList:
         """Parse from a raw API response dict."""
         raw = generated.AdminListHashtagsResponseDTO.model_validate(data)
         return cls(raw)

@@ -71,7 +71,7 @@ are kept for continuity with `PROGRESS.md` and the legacy specs.
    │  • Regenerate models only if the swagger changed.                              │
    └────────────────────────────────────────────────────────────────────────────────┘
    ┌─ 4. GATE — the "Controlli bloccanti" of CLAUDE.md "Configurazione SDD" ────────┐
-   │  ruff check . · ruff format --check . · mypy src ·                             │
+   │  ruff check . · ruff format --check . · ty check ·                             │
    │  pytest -m "not integration and not contract" --cov · pytest -m contract       │
    │  (+ mkdocs build --strict · pre-commit run --all-files at verification)        │
    └────────────────────────────────────────────────────────────────────────────────┘

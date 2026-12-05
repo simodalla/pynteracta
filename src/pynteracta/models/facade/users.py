@@ -75,7 +75,7 @@ class SystemUserList:
         return result
 
     @classmethod
-    def from_dict(cls, data: dict) -> SystemUserList:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> SystemUserList:
         """Parse from a raw API response dict.
 
         Args:
@@ -134,7 +134,7 @@ class UserProfile:
         return self.raw.accountPhotoUrl
 
     @classmethod
-    def from_dict(cls, data: dict) -> UserProfile:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> UserProfile:
         """Parse from a raw API response dict.
 
         Args:
@@ -193,7 +193,7 @@ class UserForEdit:
         return self.raw.occToken
 
     @classmethod
-    def from_dict(cls, data: dict) -> UserForEdit:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> UserForEdit:
         """Parse from a raw API response dict.
 
         Args:

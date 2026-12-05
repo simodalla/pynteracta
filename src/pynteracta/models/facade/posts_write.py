@@ -179,7 +179,10 @@ class PostComment:
         )
         parent = self._comment.parentComment if self._comment is not None else None
         parent_root = getattr(parent, "root", parent)
-        self._parent_id = parent_root.get("id") if isinstance(parent_root, dict) else None
+        # Il commento padre arriva come dict non tipizzato: il suo ``id`` è un intero.
+        self._parent_id: int | None = (
+            parent_root.get("id") if isinstance(parent_root, dict) else None
+        )
 
     @property
     def comment(self) -> generated.PostCommentDTO1 | None:

@@ -20,7 +20,7 @@ uv run pre-commit install
 ## Pull request checklist
 
 - [ ] `uv run ruff check . && uv run ruff format --check .` passes.
-- [ ] `uv run mypy src` passes (strict).
+- [ ] `uv run ty check` passes (rules of ADR 0006: warnings and unused suppressions fail).
 - [ ] `uv run pytest -m "not integration and not contract" --cov --cov-fail-under=85` passes.
 - [ ] `uv run pytest -m contract` passes.
 - [ ] New public functions/classes have Google-style docstrings.
@@ -78,6 +78,11 @@ uv lock --upgrade          # all dependencies
 uv lock --upgrade-package httpx   # a single one
 uv run pre-commit autoupdate      # pre-commit hook revisions
 ```
+
+ty is pinned to a minor version (`ty~=1.2.0` in the dev group, `rev: v1.2.0` for the
+`astral-sh/ty-pre-commit` hook). Moving to a new minor is a deliberate change: bump both together
+and fix the new diagnostics in the same branch. Do not keep a hook revision from `autoupdate`
+that changes the ty minor on its own.
 
 ## License
 

@@ -89,7 +89,7 @@ def resolve_output(state: CliState, output: str | None) -> OutputFormat:
             err=True,
         )
         raise typer.Exit(EXIT_CONFIG)
-    return fmt  # type: ignore[return-value]
+    return fmt
 
 
 _EXIT_MAP: dict[type[InteractaError], int] = {
@@ -321,7 +321,8 @@ def validate_full_fields(full: bool, fields: str | None) -> None:
 
 def _stdin_is_interactive() -> bool:
     """True se lo standard input è un terminale; i test lo sostituiscono."""
-    return sys.stdin.isatty()
+    # ``bool()``: typeshed tipizza ``sys.stdin`` anche come ``Any``, e il ritorno lo nasconderebbe.
+    return bool(sys.stdin.isatty())
 
 
 def confirm_destructive(prompt: str, *, yes: bool) -> bool:

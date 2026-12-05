@@ -12,11 +12,11 @@ import dataclasses
 import logging
 import re
 import tomllib
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Generator, Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, TextIO, cast
 
 import pydantic
 import structlog
@@ -122,7 +122,7 @@ def redact_third_party(text: str) -> str:
     return text
 
 
-class _NoTracebackHandler(logging.StreamHandler):  # type: ignore[type-arg]
+class _NoTracebackHandler(logging.StreamHandler[TextIO]):
     """Scrive su stderr i record di terze parti senza traccia, senza argomenti e redatti.
 
     Il messaggio di un'eccezione inattesa può contenere dati letti da Interacta (per esempio il
@@ -189,9 +189,11 @@ class ServerContext:
     enable_task_writes: bool
     warnings: tuple[str, ...]
     mode: Mode = "stdio"
-    source: ClientSource = field(default=None, repr=False)  # type: ignore[assignment]
+    # Riempito da `__post_init__`: il default `None` non è mai visibile fuori dalla classe.
+    source: ClientSource = field(default=None, repr=False)  # ty: ignore[invalid-assignment]
     policy: WritePolicy = field(default_factory=WritePolicy)
-    budget: WriteBudget = field(default=None, repr=False)  # type: ignore[assignment]
+    # Riempito da `__post_init__`, come `source`.
+    budget: WriteBudget = field(default=None, repr=False)  # ty: ignore[invalid-assignment]
     catalogs: CatalogCache = field(default_factory=CatalogCache, repr=False)
 
     def __post_init__(self) -> None:
@@ -277,7 +279,7 @@ class ServerContext:
         return str(self.profile.base_url).rstrip("/")
 
     @contextmanager
-    def session(self, write: WritePhase | None = None) -> Iterator[InteractaClient]:
+    def session(self, write: WritePhase | None = None) -> Generator[InteractaClient]:
         """Il client per una chiamata di uno strumento, dalla sorgente.
 
         La sorgente tiene il suo lock per tutta la chiamata. Gli errori tipizzati della libreria e

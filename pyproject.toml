@@ -60,7 +60,6 @@ Issues = "https://github.com/simodalla/pynteracta/issues"
 [dependency-groups]
 dev = [
     "ruff",
-    "mypy",
     "pre-commit",
     "pytest",
     "pytest-cov",
@@ -76,6 +75,7 @@ dev = [
     "fastmcp>=4.2.4,<4.3",
     "pytest-asyncio>=1.5.0",
     "mistune>=3.1,<4",
+    "ty~=1.2.0",
 ]
 
 [tool.hatch.version]
@@ -98,29 +98,40 @@ docstring-code-format = false
 exclude = ["*.md"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "PT", "PL"]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "PT", "PL", "ANN"]
+# Un `Any` esplicito resta ammesso (ADR 0006).
+ignore = ["ANN401"]
 
 [tool.ruff.lint.per-file-ignores]
 # Typer commands declare one parameter per CLI option; the count is dictated by
 # the command surface, not by function design (PLR0913 is already suppressed
 # inline at these call sites).
 "src/pynteracta/cli/*.py" = ["PLR0917"]
+# Le annotazioni obbligatorie valgono solo per `src/`, come il verificatore dei tipi (ADR 0006).
+"tests/**" = ["ANN"]
+"scripts/**" = ["ANN"]
 
-[tool.mypy]
-python_version = "3.12"
-strict = true
-disallow_any_generics = true
-warn_return_any = true
+[tool.ty.environment]
+python-version = "3.12"
 
-[[tool.mypy.overrides]]
-module = "pynteracta.models.generated.*"
-ignore_errors = true
+[tool.ty.src]
+include = ["src"]
+exclude = ["src/pynteracta/models/generated"]
 
-# pyarrow stopped shipping a py.typed marker in v25; it is an optional extra
-# imported lazily inside the parquet export path.
-[[tool.mypy.overrides]]
-module = ["pyarrow.*"]
-ignore_missing_imports = true
+[tool.ty.rules]
+missing-type-argument = "error"
+unsound-return = "error"
+dynamic-function-decorator-return = "error"
+unused-ignore-comment = "error"
+unused-type-ignore-comment = "error"
+
+[tool.ty.terminal]
+error-on-warning = true
+
+# pyarrow non ha un marcatore py.typed (dalla v25) ed è un extra opzionale, importato in modo
+# lazy nel solo export parquet.
+[tool.ty.analysis]
+allowed-unresolved-imports = ["pyarrow", "pyarrow.**"]
 
 [tool.coverage.run]
 source = ["src/pynteracta"]

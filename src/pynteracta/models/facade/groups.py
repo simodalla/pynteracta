@@ -152,7 +152,7 @@ class Group:
         return result
 
     @classmethod
-    def from_dict(cls, data: dict) -> Group:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> Group:
         """Parse from a raw dict item."""
         raw = generated.ListSystemGroupsElementDTOModel.model_validate(data)
         return cls(raw)
@@ -192,7 +192,7 @@ class GroupList:
         return result
 
     @classmethod
-    def from_dict(cls, data: dict) -> GroupList:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> GroupList:
         """Parse from a raw API response dict."""
         raw = generated.ListSystemGroupsResponseDTO.model_validate(data)
         return cls(raw)
@@ -229,7 +229,7 @@ class GroupMemberList:
         return result
 
     @classmethod
-    def from_dict(cls, data: dict) -> GroupMemberList:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> GroupMemberList:
         """Parse from a raw API response dict."""
         raw = generated.ListGroupMembersResponseDTO.model_validate(data)
         return cls(raw)
@@ -311,7 +311,7 @@ class GroupForEdit:
         return result
 
     @classmethod
-    def from_dict(cls, data: dict) -> GroupForEdit:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> GroupForEdit:
         """Parse from a raw API response dict."""
         raw = generated.GetGroupForEditResponseDTO.model_validate(data)
         return cls(raw)

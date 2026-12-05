@@ -22,32 +22,14 @@ repos:
         args: [--fix]
       - id: ruff-format
 
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.4.1
+  # Hook ufficiale di ty: esegue `uv check` sul progetto con la configurazione di [tool.ty] e
+  # le dipendenze del lock, senza elenco di dipendenze. La minore è la stessa del gruppo dev
+  # (ADR 0006). `uv check` risincronizza `.venv` dal lock: gli extra si recuperano con
+  # `uv sync --all-extras`.
+  - repo: https://github.com/astral-sh/ty-pre-commit
+    rev: v1.2.0
     hooks:
-      - id: mypy
-        args: [--strict]
-        files: ^src/
-        additional_dependencies:
-          - httpx
-          - pydantic>=2.14.4
-          - pydantic-settings
-          - structlog
-          - platformdirs
-          - tomlkit
-          - PyJWT
-          - cryptography
-          - typer
-          - rich
-          - ruamel.yaml
-          # Il server MCP (spec 11) importa fastmcp, che è tipato: senza, mypy non vede i
-          # decoratori degli strumenti. Stesso intervallo dell'extra ``mcp``.
-          - fastmcp>=4.2.4,<4.3
-          # Il ponte del server di rete (spec 14) usa filelock, dall'extra ``mcp``.
-          - filelock>=3.12
-          # La conversione Markdown delle scritture a gruppi (spec 15) usa mistune, dall'extra
-          # ``mcp``; stesso intervallo.
-          - mistune>=3.1,<4
+      - id: ty
 
   - repo: https://github.com/compilerla/conventional-pre-commit
     rev: v4.5.0

@@ -63,6 +63,7 @@ reads, extended to the writes by ADR 0001 on 2026-10-08).
 | **0.17.1** | `auth logout --revoke` no longer prints "Token cache cleared" after a failed revocation when no token was cached (patch) | — | ✅ Shipped 2026-11-28 | [specs/13-revoke-cache-message/spec.md](specs/13-revoke-cache-message/spec.md) |
 | **0.18.0** | Network MCP server over HTTP, read-only: per-person Google identity through the server's OAuth proxy, encrypted state, TLS or reverse proxy; local `pynteracta mcp bridge` for Claude Desktop (ADR 0003, ADR 0004) | M38 | ✅ Shipped 2026-12-01 | [specs/14-mcp-rete/spec.md](specs/14-mcp-rete/spec.md) |
 | **0.19.0** | MCP server write groups: comments, custom posts and workflow alongside tasks, switched on per group on stdio and over the network, with server-side defences (community allowlist, per-session write cap, dry run, custom-field validation) and Markdown text converted to delta (ADR 0003) | M39 | ✅ Shipped 2026-12-02 | [specs/15-mcp-scritture-gruppi/spec.md](specs/15-mcp-scritture-gruppi/spec.md) |
+| — | Type checking moves from mypy to ty (ADR 0006): `uv run ty check` as the blocking check, as strict as `mypy --strict` (extra rules, warnings as errors, unused suppressions as errors, ruff `ANN`), ty matrix 3.12–3.15 in CI, official pre-commit hook; mypy removed. No user-visible change, no release of its own: ships with the next version | M40 | ✅ Done 2026-12-05 | [specs/16-ty/spec.md](specs/16-ty/spec.md) |
 | **0.19.1** | MCP server fixes: person names from first and last name, Markdown headings as bold lines, linked posts reduced in custom fields, Interacta validation errors with code and field (patch, ADR 0007) | M41 | ✅ Shipped 2026-12-05 | [specs/17-mcp-correzioni/spec.md](specs/17-mcp-correzioni/spec.md) |
 
 > Milestone numbers continue the `PROGRESS.md` sequence (last used: M41). The gap M11–M13 is
@@ -131,3 +132,5 @@ None: since 0.15.0 the library exposes all 76 endpoints of the pinned swagger (t
   (non-negotiable rule, ADR 0001).
 - **Strict-semver 1.0** once the surface is complete (see above) and stable. (PyPI publication
   shipped in 0.9.4.)
+- **`tests/` and `scripts/` under ty and ruff `ANN`**: today only `src/` is type-checked and
+  annotation-checked (ADR 0006; out of scope for spec 16).

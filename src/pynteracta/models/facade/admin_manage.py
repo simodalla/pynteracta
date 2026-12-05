@@ -15,6 +15,8 @@ the human-facing name/label/credential flags. Complex nested structures stay on 
 
 from __future__ import annotations
 
+from typing import Any
+
 from pynteracta.models.generated import external_v2 as generated
 
 
@@ -35,7 +37,7 @@ def _drop_null_values(mapping: object) -> object:
     return mapping
 
 
-def _clean_maps(data: dict, *keys: str) -> dict:  # type: ignore[type-arg]
+def _clean_maps(data: dict[str, Any], *keys: str) -> dict[str, Any]:
     """Copia di ``data`` con le mappe per lingua ``keys`` ripulite dai valori ``None``."""
     cleaned = dict(data)
     for key in keys:
@@ -123,7 +125,7 @@ class WorkspaceForEdit:
         return self.raw.lastModifyTimestamp
 
     @classmethod
-    def from_dict(cls, data: dict) -> WorkspaceForEdit:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> WorkspaceForEdit:
         """Parse from a raw API response dict."""
         return cls(generated.GetWorkspaceForEditResponseDTO.model_validate(data))
 
@@ -194,7 +196,7 @@ class CatalogForEdit:
         return len(assocs) if assocs is not None else None
 
     @classmethod
-    def from_dict(cls, data: dict) -> CatalogForEdit:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> CatalogForEdit:
         """Parse from a raw API response dict."""
         return cls(generated.GetCatalogForEditResponseDTO.model_validate(data))
 
@@ -243,7 +245,7 @@ class CatalogEntryForEdit:
         return len(parents) if parents is not None else None
 
     @classmethod
-    def from_dict(cls, data: dict) -> CatalogEntryForEdit:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> CatalogEntryForEdit:
         """Parse from a raw API response dict; le lingue ``null`` di ``label`` sono scartate."""
         return cls(
             generated.GetCatalogEntryForEditResponseDTO.model_validate(_clean_maps(data, "label"))
@@ -319,6 +321,6 @@ class UserCredentialsForEdit:
         return self.raw.occToken
 
     @classmethod
-    def from_dict(cls, data: dict) -> UserCredentialsForEdit:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> UserCredentialsForEdit:
         """Parse from a raw API response dict."""
         return cls(generated.GetUserCredentialsForEditResponseDTO.model_validate(data))

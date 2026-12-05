@@ -24,7 +24,7 @@ import threading
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlsplit, urlunsplit
 
 import anyio.to_thread
@@ -235,7 +235,8 @@ def load_bridge_data(kc: Keychain, entry: str) -> dict[str, str]:
         payload = "".join(chunk or "" for chunk in chunks)
         complete = parts > 0 and all(chunks) and _digest(payload) == head.get("sha256")
         data = _parse(payload) if complete else None
-    return data if isinstance(data, dict) else {}
+    # Il contenuto della voce è JSON scritto dal ponte stesso: un dict di stringhe.
+    return cast("dict[str, str]", data) if isinstance(data, dict) else {}
 
 
 def _stored_parts(kc: Keychain, entry: str) -> int:
@@ -422,8 +423,10 @@ class BridgeOAuth(OAuth):
                 response: httpx2.Response | None = None
                 while True:
                     try:
-                        # Come fa fastmcp: la prima volta ``None``, poi la risposta.
-                        next_request = await flow.asend(response)  # type: ignore[arg-type]
+                        # Come fa fastmcp: la prima volta ``None``, poi la risposta. Il
+                        # protocollo del generatore vuole ``None`` al primo passo, che il tipo
+                        # dichiarato di ``asend`` non prevede: il cast lo dice al verificatore.
+                        next_request = await flow.asend(cast("httpx2.Response", response))
                     except StopAsyncIteration:
                         break
                     response = yield next_request
@@ -469,7 +472,7 @@ class LockedClient(Client[Any]):
             raise
         try:
             try:
-                await super().__aenter__()  # type: ignore[no-untyped-call]
+                await super().__aenter__()
             except Exception as exc:
                 if not _contains(exc, ClientNotFoundError):
                     raise
@@ -477,7 +480,7 @@ class LockedClient(Client[Any]):
                 # cancellato): fastmcp 4.2.4 non riprova da sé, perché l'SDK MCP avvolge
                 # l'errore in un ExceptionGroup. Si dimentica e si rifà il login una volta.
                 await self._forget_registration()
-                await super().__aenter__()  # type: ignore[no-untyped-call]
+                await super().__aenter__()
         except Exception as exc:
             self._failures.record(describe_failure(exc, self._bridge_url, self._login_timeout))
             raise

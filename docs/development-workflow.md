@@ -59,9 +59,12 @@ in the repository).
    Never work on `main`.
 3. **Implement** — façade model → resource method (explicit kwargs + a `*_raw` escape hatch) →
    CLI command → tests (unit + contract + a JSON fixture) → docs. Commit with Conventional Commits.
-4. **Gate** — `ruff check .`, `ruff format --check .`, `mypy src`, and
+4. **Gate** — `ruff check .`, `ruff format --check .`, `ty check`, and
    `pytest --cov --cov-fail-under=85` must all pass. The same checks run on every pull request
-   through [GitHub Actions](https://github.com/simodalla/pynteracta/actions).
+   through [GitHub Actions](https://github.com/simodalla/pynteracta/actions), where `ty check`
+   runs once per supported Python version (3.12 to 3.15). The ty pre-commit hook runs through
+   `uv check`, which re-syncs `.venv` from the lockfile: if you work with extras installed,
+   restore them with `uv sync --all-extras`.
 5. **Log** — append a milestone section to `PROGRESS.md` (Done / Decisions / Follow-ups) and record
    the answers to the spec's open questions.
 6. **Release** — merge to `main`; `semantic-release` cuts the tag and `git-cliff` updates the

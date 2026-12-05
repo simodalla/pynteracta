@@ -115,7 +115,7 @@ class Post:
         return self.raw.likesCount
 
     @classmethod
-    def from_dict(cls, data: dict) -> Post:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> Post:
         """Parse from a raw API response dict.
 
         Args:
@@ -169,7 +169,7 @@ class PostList:
         return result
 
     @classmethod
-    def from_dict(cls, data: dict) -> PostList:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> PostList:
         """Parse from a raw API response dict.
 
         Args:
@@ -223,7 +223,7 @@ class PostCommentList:
         return result
 
     @classmethod
-    def from_dict(cls, data: dict) -> PostCommentList:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> PostCommentList:
         """Parse from a raw API response dict.
 
         Args:
@@ -266,7 +266,7 @@ class GlobalPostStream:
         return result
 
     @classmethod
-    def from_dict(cls, data: dict) -> GlobalPostStream:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> GlobalPostStream:
         raw = generated.GlobalPostsStreamResponseDTO.model_validate(data)
         return cls(raw)
 
@@ -338,7 +338,7 @@ class PostCapabilities:
         return typed
 
     @classmethod
-    def from_dict(cls, data: dict) -> PostCapabilities:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> PostCapabilities:
         # GetPostCapabilitiesResponseDTO is a RootModel[Any] stub; bind to the typed variant.
         raw = generated.GetPostCapabilitiesResponseDTO1.model_validate(data)
         return cls(raw)
@@ -375,7 +375,7 @@ class PostHistoryEventList:
         return result
 
     @classmethod
-    def from_dict(cls, data: dict) -> PostHistoryEventList:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> PostHistoryEventList:
         raw = generated.ListPostHistoryEventsResponseDTO.model_validate(data)
         return cls(raw)
 
@@ -405,6 +405,6 @@ class VisibilityResult:
         return result
 
     @classmethod
-    def from_dict(cls, data: dict) -> VisibilityResult:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> VisibilityResult:
         raw = generated.CheckVisibilityWithCommentsResponseDTO.model_validate(data)
         return cls(raw)

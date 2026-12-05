@@ -65,7 +65,8 @@ CatalogCheck = Callable[[int, int], bool]
 def _flag(metadata: Mapping[str, Any], key: str) -> bool:
     """Un flag dei metadati, che Interacta scrive come stringa ``"true"``/``"false"``."""
     value = metadata.get(key)
-    return value is True or (isinstance(value, str) and value.strip().lower() == "true")
+    # ``bool()``: ``value`` viene da un ``Mapping[str, Any]`` e il confronto resterebbe ``Any``.
+    return bool(value is True or (isinstance(value, str) and value.strip().lower() == "true"))
 
 
 def _int_or_none(value: Any) -> int | None:
@@ -188,10 +189,11 @@ def _int_list(spec: FieldSpec, value: Any) -> list[int]:
 def _url(spec: FieldSpec, value: Any) -> str:
     if not isinstance(value, str):
         raise _fail(spec, "expected an http or https URL")
-    parts = urlsplit(value.strip())
+    text: str = value.strip()
+    parts = urlsplit(text)
     if parts.scheme not in {"http", "https"} or not parts.netloc:
         raise _fail(spec, "expected an http or https URL")
-    return value.strip()
+    return text
 
 
 def _link(spec: FieldSpec, value: Any) -> dict[str, Any]:

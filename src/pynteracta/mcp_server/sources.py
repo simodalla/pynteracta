@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -76,7 +76,7 @@ class ProfileSource:
         return self._client
 
     @contextmanager
-    def acquire(self) -> Iterator[InteractaClient]:
+    def acquire(self) -> Generator[InteractaClient]:
         """Il client del profilo, una chiamata alla volta."""
         with self.lock:
             yield self.get_client()
@@ -190,7 +190,7 @@ class PersonSessions:
         return closed
 
     @contextmanager
-    def acquire(self) -> Iterator[InteractaClient]:
+    def acquire(self) -> Generator[InteractaClient]:
         """Il client della persona della richiesta, una sua chiamata alla volta."""
         person = self._current_person()
         with self._guard:

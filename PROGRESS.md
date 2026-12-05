@@ -2369,3 +2369,52 @@ retroattiva e cumulativa: porta nel metodo quattro correzioni nate fuori da una 
 - Il branch `bugfix_errori_validazione_campi` e il suo worktree restano finché il maintainer non
   conferma di eliminarli.
 - Il post di prova 24337 resta sul tenant, per decisione del maintainer.
+
+## M40 — ty al posto di mypy come verificatore dei tipi — completata 2026-12-05
+
+Sedicesima spec del metodo: [`specs/16-ty/`](specs/16-ty/) (`spec.md`, `plan.md`, `tasks.md`,
+`verifica.md`), branch `m40_ty`, su [ADR 0006](specs/adr/0006-ty-al-posto-di-mypy.md). Nessuna
+versione propria: chi usa la libreria non vede nulla, e il lavoro esce con la prossima versione.
+Chiusa dopo la spec 17 (M41), che era già su `main`.
+
+### Fatto
+
+- `ty~=1.2.0` nel gruppo dev e `[tool.ty]` con le regole di ADR 0006: generati esclusi,
+  Python 3.12, `missing-type-argument`, `unsound-return`, `dynamic-function-decorator-return` e
+  soppressioni inutili come errori, avvisi bloccanti, `pyarrow` non risolto ammesso (16-T02).
+- Regola `ANN` di ruff su `src/`, senza `ANN401`; `tests/` e `scripts/` fuori (16-T03).
+- Le 71 segnalazioni di ty chiuse correggendo i tipi, senza cambiare comportamento: 41 generici
+  annotati (via i `type: ignore[type-arg]` delle façade), 6 `list` ambigue diventate
+  `builtins.list`, 3 `@contextmanager` con `Generator`, i punti zittiti per mypy in `auth.py` e
+  nel ponte, l'override del listener di loopback senza ridefinire `server`, 12 ritorni `Any`
+  tipati, 2 `cast` ridondanti tolti (16-T04…T08). In `src/` restano solo due
+  `# ty: ignore[invalid-assignment]` motivati, in `ServerContext`.
+- `uv run ty check` controllo bloccante; mypy fuori da dipendenze, configurazione, pre-commit e
+  CI. Hook ufficiale `astral-sh/ty-pre-commit` a v1.2.0; job della CI in matrice 3.12–3.15 con
+  `--python-version` (16-T08, T09).
+- Guide per chi contribuisce, PRD (RNF-003, RNF-006) e linea di partenza aggiornati (16-T10,
+  T11, verifica).
+- Il rigore è protetto da test che eseguono ty e ruff su file campione con la configurazione
+  del progetto, e lo stato finale da test sui file di configurazione. 66 unit test nuovi
+  (2879 → 2945); copertura totale 96,85 % → 96,89 %. `ty check` gira in 0,3 s contro i 10–13 s
+  di mypy.
+
+### Decisioni oltre la spec
+
+- ty 1.2 al posto di 1.1, con il vincolo `ty~=1.2.0`: `~=1.1` per PEP 440 non bloccava la minore
+  e `uv add` aveva preso la 1.2.0, uscita il giorno prima, con le stesse segnalazioni.
+  Decisione del maintainer durante 16-T02; ADR 0006 invariato.
+- 16-C10 vieta in `uv.lock` il pacchetto `mypy`, non la parola: `mypy-extensions` resta come
+  dipendenza di black (da `datamodel-code-generator`). Decisione del maintainer durante 16-T08.
+- In `posts_write.py` la segnalazione `unsound-return` era su `parent_comment_id`, non su
+  `creationTimestamp` come diceva il piano.
+
+### Follow-up
+
+- Riportare in `specs/16-ty/verifica.md` il link alla prima run verde del job ty della CI, dopo
+  il push.
+- `tests/` e `scripts/` sotto ty e `ANN`: riga di backlog in `ROADMAP.md` ("Deferred / future").
+- In ty 1.x avvisi e soppressioni inutili fanno già fallire il controllo con le regole
+  predefinite: i test di 16-C05 e 16-C06 potrebbero controllare anche il livello della
+  segnalazione, per proteggere da soli le righe della configurazione.
+- Gli hook pre-commit non sono installati in questo clone (`uv run pre-commit install`).

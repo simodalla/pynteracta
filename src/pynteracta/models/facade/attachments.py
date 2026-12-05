@@ -86,7 +86,7 @@ class PostAttachment:
         return self.raw.temporaryContentPreviewImageHiResAnimatedLink
 
     @classmethod
-    def from_dict(cls, data: dict) -> PostAttachment:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> PostAttachment:
         """Parse from a raw API response dict element.
 
         Args:
@@ -162,7 +162,7 @@ class PostAttachmentList:
         return result
 
     @classmethod
-    def from_dict(cls, data: dict) -> PostAttachmentList:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> PostAttachmentList:
         """Parse from a raw API response dict.
 
         Args:
@@ -244,7 +244,7 @@ class AttachmentDetail:
         return self._attachment_data.temporaryContentDownloadLink if self._attachment_data else None
 
     @classmethod
-    def from_dict(cls, data: dict) -> AttachmentDetail:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> AttachmentDetail:
         """Parse from a raw API response dict.
 
         Args:
@@ -276,7 +276,7 @@ class AttachmentVisibility:
         return self.raw.ids or []
 
     @classmethod
-    def from_dict(cls, data: dict) -> AttachmentVisibility:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> AttachmentVisibility:
         """Parse from a raw API response dict.
 
         Args:
@@ -301,7 +301,7 @@ class UploadTicket:
 
     def __init__(self, raw: generated.GetTemporaryImageUploadUrlBaseResponseDTO) -> None:
         self.raw = raw
-        self._form_params = dict(raw.uploadMultipartRequestBodyParams or {})
+        self._form_params: dict[str, str] = dict(raw.uploadMultipartRequestBodyParams or {})
 
     @property
     def content_ref(self) -> str | None:
@@ -327,7 +327,7 @@ class UploadTicket:
         return self.raw.temporaryDownloadUrl
 
     @classmethod
-    def from_dict(cls, data: dict) -> UploadTicket:  # type: ignore[type-arg]
+    def from_dict(cls, data: dict[str, Any]) -> UploadTicket:
         """Legge la risposta di ``upload-new-attachment``."""
         return cls(generated.GetTemporaryImageUploadUrlBaseResponseDTO.model_validate(data))
 

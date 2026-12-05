@@ -6,7 +6,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any, NoReturn
+from typing import Annotated, Any, NoReturn, cast
 
 import typer
 from rich.console import Console
@@ -433,7 +433,8 @@ def whoami(  # noqa: PLR0913
         def _curated_me(obj: object) -> dict[str, object]:
             ud = getattr(obj, "user_data_typed", None)
             if ud is not None:
-                return ud.model_dump(mode="json", exclude_none=True)  # type: ignore[no-any-return]
+                # ``ud`` viene da ``getattr``: il modello pydantic dà un dict con chiavi stringa.
+                return cast("dict[str, object]", ud.model_dump(mode="json", exclude_none=True))
             return {
                 "has_google_credentials": getattr(obj, "has_google_credentials", None),
                 "has_microsoft_credentials": getattr(obj, "has_microsoft_credentials", None),

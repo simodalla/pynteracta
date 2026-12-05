@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import builtins
 from datetime import datetime
 from typing import Any
 
@@ -59,9 +60,9 @@ class UsersAPI(ResourceClient):
         calculate_total_items_count: bool | None = None,
         # --- curated filters ---
         full_text_filter: str | None = None,
-        status_filter: list[int] | None = None,
-        workspace_ids: list[int] | None = None,
-        community_ids: list[int] | None = None,
+        status_filter: builtins.list[int] | None = None,
+        workspace_ids: builtins.list[int] | None = None,
+        community_ids: builtins.list[int] | None = None,
         creation_timestamp_from: int | float | str | datetime | None = None,
         creation_timestamp_to: int | float | str | datetime | None = None,
         last_access_timestamp_from: int | float | str | datetime | None = None,

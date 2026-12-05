@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Protocol, cast, runtime_checkable
 from uuid import uuid4
 
 import jwt
@@ -132,8 +132,9 @@ def load_service_account_key(path: Path) -> ServiceAccountKey:
         )
 
     return ServiceAccountKey(
-        client_id=int(client_id),  # type: ignore[arg-type]
-        private_key_id=int(private_key_id),  # type: ignore[arg-type]
+        # Letti con l'indice: il controllo qui sopra garantisce che ci sono e non sono None.
+        client_id=int(raw["client_id"]),
+        private_key_id=int(raw["private_key_id"]),
         private_key_pem=str(private_key),
     )
 
@@ -548,7 +549,11 @@ def _encode_rs512(header: dict[str, Any], payload: dict[str, Any], pem: str) -> 
     header_b64 = _b64url(json.dumps(header, separators=(",", ":")).encode())
     payload_b64 = _b64url(json.dumps(payload, separators=(",", ":")).encode())
     signing_input = f"{header_b64}.{payload_b64}".encode()
-    private_key: RSAPrivateKey = serialization.load_pem_private_key(pem.encode(), password=None)  # type: ignore[assignment]
+    # La chiave del service account Interacta è RSA: il cast lo dice al verificatore senza un
+    # controllo nuovo, che cambierebbe l'errore su una chiave di altro tipo.
+    private_key = cast(
+        "RSAPrivateKey", serialization.load_pem_private_key(pem.encode(), password=None)
+    )
     signature = private_key.sign(signing_input, asym_padding.PKCS1v15(), hashes.SHA512())
     return f"{header_b64}.{payload_b64}.{_b64url(signature)}"
 
