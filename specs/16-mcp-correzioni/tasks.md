@@ -30,7 +30,7 @@ copertura ≥ 85 %; messaggi Conventional Commits in italiano, con l'id del task
   3. commit `fix(mcp): …` (16-T01) di `delta.py`, `results.py`, dei test, della guida, della nota
      di ADR 0007, della nota della spec 15 e di RF-031d nel PRD, così come sono nel working tree.
 
-### [ ] T02 – Merge degli errori di validazione
+### [x] T02 – Merge degli errori di validazione
 
 - Criteri: 16-C12, 16-C13
 - Dipende da: T01 (working tree pulito)

@@ -412,7 +412,11 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     dipende dal trasporto: su stdio rieseguire `pynteracta auth login`, in rete rifare il login
     dal client MCP. *(Precisato dalla spec 14, 2026-12-01.)* Categorie `write_not_allowed` e
     `write_limit_reached`; i suggerimenti di `conflict` e `unknown_outcome` sono propri di ogni
-    strumento (RF-031e). *(Precisato dalla spec 15, 2026-12-02.)*
+    strumento (RF-031e). *(Precisato dalla spec 15, 2026-12-02.)* Un rifiuto `400` di
+    Interacta con `validationErrors` riporta, per le prime cinque voci, solo il codice
+    (`REQUIRED_FIELD`…) e il campo (`customFieldId`, altrimenti `field`), così il modello sa
+    cosa correggere; mai valori, `defaultMessage`, `args` o il resto del body. *(Precisato dal
+    branch `bugfix_errori_validazione_campi`, 2026-12-05.)*
   - RF-027e. Funzione pubblica di libreria `pynteracta.mcp_server.serve()` che avvia il server
     su stdio con profilo e abilitazione delle scritture. *(Spec 11, 2026-11-28.)* Accetta anche
     il trasporto (`transport="http"`) e le impostazioni del server di rete, e senza argomenti
@@ -869,3 +873,6 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   `bugfix_revisione_delta`): titoli in elenchi e citazioni, `header` letto fino al sesto
   livello, rientro tolto come formattazione persa; RF-031d precisato. La decisione 2 di
   ADR 0007 è precisata con una nota.
+- 2026-12-05: errori di validazione di Interacta con codice e campo (branch
+  `bugfix_errori_validazione_campi`; un campo obbligatorio solo per il valore di un altro
+  arrivava al modello senza nome): RF-027d precisato; nessun requisito nuovo.

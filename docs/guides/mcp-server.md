@@ -393,7 +393,10 @@ file in the working directory, has no effect.
 
 Errors come back as tool results the model can read, with a category, a message, what to do
 and, when available, the HTTP status and the request id (useful for support). They never
-contain response bodies, full URLs, stack traces or tokens.
+contain response bodies, full URLs, stack traces or tokens. When Interacta rejects a write with
+field errors, the message names the code and the field of the first five, for example
+`Validation failed: REQUIRED_FIELD on field 1908` (a field required only by the value of
+another one), never the values or Interacta's own messages.
 
 | Category | When | What to do |
 |---|---|---|
