@@ -480,6 +480,49 @@ class TestCreatePost:
         assert body_of(route)["clientUid"] in text
         assert route.call_count == 1
 
+    # criterio: 17-C12
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_interacta_rejection_names_the_field(self, tmp_path: Path) -> None:
+        # Un obbligo condizionato (il campo serve solo per il valore di un altro) lo conosce
+        # solo Interacta: l'errore dice codice e campo, così il modello può correggersi.
+        mock_sa_token()
+        _mock_definition()
+        _mock_catalog([5])
+        route = respx.post(_CREATE_URL).mock(
+            return_value=httpx.Response(
+                400,
+                json={
+                    "validationErrors": {
+                        "list": [
+                            {
+                                "code": "REQUIRED_FIELD",
+                                "args": None,
+                                "defaultMessage": _SECRET_TITLE,
+                                "field": "column_1908",
+                                "validationId": 348,
+                                "validationTypeId": 1,
+                                "customFieldId": 1908,
+                                "externalId": "tipoattivitàsistemstica",
+                            }
+                        ]
+                    }
+                },
+            )
+        )
+        async with _connect(tmp_path, groups="posts") as client:
+            result = await call(
+                client,
+                "create_post",
+                {"community_id": _ALLOWED, "title": "t", "custom_fields": _VALID_FIELDS},
+            )
+        text = text_of(result)
+        assert text.startswith("[validation] Validation failed: REQUIRED_FIELD on field 1908 — ")
+        assert text.endswith("(HTTP 400)")
+        for forbidden in ("tipoattivit", "column_1908", _SECRET_TITLE):
+            assert forbidden not in text
+        assert route.call_count == 1
+
 
 class TestFindPostByClientUid:
     # criterio: 15-C24

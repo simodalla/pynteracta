@@ -2331,3 +2331,41 @@ la parte delle scritture dell'ADR 0003. Minor **0.19.0**.
 
 - Rileggere le sezioni 2, 6 e 7 del PRD cambiate da T21 e le pagine della guida (15-C44).
 - Eliminare dal tenant i post di prova di T01.
+
+## M41 — Correzioni del server MCP del 2026-12-05 — completata 2026-12-05
+
+Diciassettesima spec del metodo: [`specs/17-mcp-correzioni/`](specs/17-mcp-correzioni/)
+(`spec.md`, `plan.md`, `tasks.md`, `verifica.md`), branch `m41_mcp_correzioni`. Spec
+retroattiva e cumulativa: porta nel metodo quattro correzioni nate fuori da una spec
+(`bugfix_nome_persona`, `bugfix_delta_mcp`, `bugfix_errori_validazione_campi`,
+`bugfix_revisione_delta`). Patch **0.19.1**.
+
+### Fatto
+
+- Nome delle persone da nome e cognome, la caption solo come ripiego: strumenti MCP, colonna
+  `creator` dei commenti della CLI, invitati dei post evento (già su `main`; test e marker in
+  17-T04).
+- Titoli Markdown come righe in grassetto (ADR 0007), righe vuote coerenti, post collegati
+  ridotti nei campi custom (già su `main`); correzioni della revisione: `header` letto fino al
+  sesto livello, titoli in elenchi e citazioni, riga vuota prima del codice indentato, rientro
+  tolto come formattazione persa, post collegati senza `customId` né `communityId` con stato ed
+  eliminazione (17-T01).
+- Errori di validazione di Interacta con codice e campo, al massimo cinque voci (merge di
+  `cf30df0`, 17-T02).
+- `header` valido in lettura solo da 1 a 6, non booleano (17-T03).
+- PRD: RF-027b, RF-021 e RF-021e precisati; RF-027d e RF-031d attribuiti alla spec 17 (17-T05).
+- Prova del test prima del codice sul `src/` di prima di ogni correzione, registrata in
+  `verifica.md`. 46 unit test nuovi (2833 → 2879); copertura totale 96,81 % → 96,85 %.
+
+### Decisioni oltre la spec
+
+- `header: 0` è un attributo assente, come ogni attributo falsy (convenzione di Quill), non
+  formattazione persa: piano e task precisati con il maintainer durante 17-T03.
+- Il valore di `cli` nella linea di partenza era fermo alla spec 14: corretto con quello misurato
+  prima della spec 17.
+
+### Follow-up
+
+- Il branch `bugfix_errori_validazione_campi` e il suo worktree restano finché il maintainer non
+  conferma di eliminarli.
+- Il post di prova 24337 resta sul tenant, per decisione del maintainer.

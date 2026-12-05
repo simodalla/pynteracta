@@ -202,6 +202,27 @@ def post_summary(item: Any, web_urls: WebUrls) -> dict[str, Any]:
     }
 
 
+_POST_KEYS = frozenset({"communityId", "customId", "currentWorkflowState"})
+
+
+def _is_post_reference(value: dict[str, Any]) -> bool:
+    """Un post collegato: ha un titolo e almeno uno dei campi propri di un post."""
+    return "title" in value and not _POST_KEYS.isdisjoint(value)
+
+
+def _post_reference(value: dict[str, Any]) -> dict[str, Any]:
+    """Un post collegato come id, titolo, id leggibile, stato del workflow ed eliminazione."""
+    post: dict[str, Any] = {"id": value.get("id"), "title": value.get("title")}
+    if value.get("customId"):
+        post["custom_id"] = value["customId"]
+    state = as_dict(value.get("currentWorkflowState"))
+    if state:
+        post["state"] = {"id": state.get("id"), "name": state.get("name")}
+    if value.get("deleted") is True:
+        post["deleted"] = True
+    return post
+
+
 def _custom_value(value: Any) -> Any:
     """Il valore di un campo custom, ridotto: persone, voci con etichetta, post, niente link."""
     if isinstance(value, list):
@@ -211,11 +232,8 @@ def _custom_value(value: Any) -> Any:
             return person(value)
         if "label" in value:
             return {"id": value.get("id"), "label": value.get("label")}
-        if "title" in value and "communityId" in value:  # un post collegato
-            post = {"id": value.get("id"), "title": value.get("title")}
-            if value.get("customId"):
-                post["custom_id"] = value["customId"]
-            return post
+        if _is_post_reference(value):
+            return _post_reference(value)
         return {
             key: _custom_value(item) for key, item in value.items() if "link" not in key.lower()
         }

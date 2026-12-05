@@ -9,7 +9,8 @@ resto resta testo letterale, senza errori.
 I titoli, di ogni livello, diventano righe in grassetto e non l'attributo ``header``, che
 l'editor web di Interacta perde alla prima modifica (ADR 0007); una riga vuota subito dopo un
 titolo non diventa una riga vuota del delta, come quella dopo un elenco, che il Markdown non
-conserva. In lettura ``header`` 1 e 2 tornano come ``#`` e ``##``.
+conserva, tranne davanti al codice rientrato. In lettura ``header`` dal primo al sesto livello
+torna come ``#`` … ``######``.
 
 Nel delta una riga è il testo fino a un ``\\n``; gli attributi di riga (titolo, elenco,
 citazione) stanno su quel ``\\n``. Un a capo nel Markdown è un ``\\n`` semplice; una riga vuota
@@ -31,7 +32,12 @@ from typing import Any
 Attributes = dict[str, Any]
 Op = dict[str, Any]
 
-_MAX_HEADER = 2  # in lettura, ``header`` dal terzo livello in giù: formattazione persa
+_MAX_HEADER = 6  # in lettura, ``header`` oltre il sesto livello: formattazione persa
+
+
+def _valid_header(header: object) -> bool:
+    """Un ``header`` valido in lettura: un intero da 1 a ``_MAX_HEADER``, non un booleano."""
+    return isinstance(header, int) and not isinstance(header, bool) and 1 <= header <= _MAX_HEADER
 
 
 class _DeltaBuilder:
@@ -105,6 +111,14 @@ def _inline(
             _inline(builder, children, attributes, line_attributes)
 
 
+def _heading(
+    builder: _DeltaBuilder, node: dict[str, Any], line_attributes: Attributes | None
+) -> None:
+    """Un titolo come riga in grassetto, con gli attributi della riga che lo contiene (ADR 0007)."""
+    _inline(builder, node.get("children", []), {"bold": True}, line_attributes)
+    builder.newline(line_attributes)
+
+
 def _list_attributes(ordered: bool, depth: int) -> Attributes:
     attributes: Attributes = {"list": "ordered" if ordered else "bullet"}
     if depth:
@@ -125,6 +139,8 @@ def _list(builder: _DeltaBuilder, node: dict[str, Any], depth: int) -> None:
             elif kind in {"block_text", "paragraph"}:
                 _inline(builder, child.get("children", []), {}, line_attributes)
                 builder.newline(line_attributes)
+            elif kind == "heading":  # il titolo resta una voce dell'elenco
+                _heading(builder, child, line_attributes)
             elif kind != "blank_line":
                 _block(builder, child)
 
@@ -140,8 +156,7 @@ def _block(builder: _DeltaBuilder, node: dict[str, Any]) -> None:  # noqa: PLR09
         _inline(builder, children, {}, None)
         builder.newline()
     elif kind == "heading":  # riga in grassetto, a ogni livello (ADR 0007)
-        _inline(builder, children, {"bold": True}, None)
-        builder.newline()
+        _heading(builder, node, None)
     elif kind == "blank_line":
         builder.newline()
     elif kind == "list":
@@ -154,6 +169,8 @@ def _block(builder: _DeltaBuilder, node: dict[str, Any]) -> None:  # noqa: PLR09
                 builder.newline(quote)
             elif child.get("type") == "blank_line":  # riga vuota della citazione
                 builder.newline(quote)
+            elif child.get("type") == "heading":  # il titolo resta nella citazione
+                _heading(builder, child, quote)
             else:
                 _block(builder, child)
     elif kind == "block_code" and node.get("style") == "indent":
@@ -186,6 +203,20 @@ def _strip_blank_lines(nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return nodes[start:end]
 
 
+def _blank_after_heading(blocks: list[dict[str, Any]], index: int) -> bool:
+    """Dice se il blocco è una riga vuota subito dopo un titolo, da non scrivere.
+
+    Resta davanti al codice rientrato, che senza la riga vuota si leggerebbe come il seguito
+    della riga in grassetto.
+    """
+    if blocks[index].get("type") != "blank_line" or index == 0:
+        return False
+    if blocks[index - 1].get("type") != "heading":
+        return False
+    following = blocks[index + 1] if index + 1 < len(blocks) else {}
+    return not (following.get("type") == "block_code" and following.get("style") == "indent")
+
+
 @functools.cache
 def _parser() -> Callable[[str], Any]:
     import mistune  # noqa: PLC0415 - extra ``mcp``, importato solo quando serve
@@ -202,12 +233,10 @@ def markdown_to_delta(text: str) -> str:
     """
     nodes: list[dict[str, Any]] = _parser()(text.strip("\n") if text.strip() else "")
     builder = _DeltaBuilder()
-    previous: str | None = None
-    for node in _strip_blank_lines(nodes):
-        kind = node.get("type")
-        if not (kind == "blank_line" and previous == "heading"):
+    blocks = _strip_blank_lines(nodes)
+    for index, node in enumerate(blocks):
+        if not _blank_after_heading(blocks, index):
             _block(builder, node)
-        previous = kind
     if not builder.ends_with_newline():
         builder.newline()
     return json.dumps({"ops": builder.ops}, ensure_ascii=False)
@@ -290,8 +319,7 @@ class _Reader:
 
     def _line(self, attributes: Attributes) -> Attributes:
         line = {key: value for key, value in attributes.items() if key in _LINE_KEYS}
-        header = line.get("header")
-        if header is not None and (not isinstance(header, int) or header > _MAX_HEADER):
+        if "header" in line and not _valid_header(line["header"]):
             self.lost = True
             del line["header"]
         if "list" in line and line["list"] not in _LIST_KINDS:
@@ -430,10 +458,12 @@ def _render_content(runs: list[Run]) -> tuple[str, bool]:
     accanto alla punteggiatura, dentro una parola) si toglie l'enfasi invece di scrivere
     asterischi nel testo.
     """
-    runs = _lstrip(runs)
+    stripped = _lstrip(runs)
+    indented = stripped != runs and any(text for text, _ in stripped)
+    runs = stripped
     markdown = _escape_line_start(_render_runs(runs))
     if _reads_back(markdown, runs):
-        return markdown, False
+        return markdown, indented
     for edges_only in (True, False):
         plain = _without_emphasis(runs, edges_only=edges_only)
         candidate = _escape_line_start(_render_runs(plain))

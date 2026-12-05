@@ -82,3 +82,13 @@ caso normale dei post di lavoro, che il modello crea e le persone poi aggiornano
 - Diventa più facile: il testo scritto dal modello sopravvive alle modifiche delle persone
   nel web. Diventa più difficile: rileggendo, il modello non distingue un titolo scritto via
   MCP da un paragrafo tutto in grassetto.
+
+## Nota
+
+2026-12-05, dalla revisione del codice del branch `bugfix_delta_mcp`, ricondotta con la
+realizzazione di questo ADR nella [spec 17](../17-mcp-correzioni/spec.md): la decisione 2 è
+precisata. In lettura un `header` dal primo al
+sesto livello torna come `#` … `######` senza `formatting_lost`, perché riscritto diventa la
+stessa riga in grassetto dei titoli di primo e secondo livello; solo un `header` non valido
+(non intero, fuori dall'intervallo da 1 a 6, o booleano) resta formattazione persa. Un titolo dentro una voce di elenco
+o una citazione diventa una riga in grassetto che resta nella voce o nella citazione.

@@ -7,7 +7,8 @@ Ogni errore torna al client MCP come ``ToolError`` con un testo a forma fissa::
 
 Nel testo non entrano mai il body della risposta, l'URL completo, la traccia dello stack, token
 o segreti: solo la categoria, il messaggio della libreria (già redatto, qui ripulito dagli URL),
-cosa fare, lo stato HTTP e il ``request_id``.
+cosa fare, lo stato HTTP e il ``request_id``. Di un ``400`` con ``validationErrors`` entrano
+solo il codice e il campo di ogni voce (le prime cinque), mai valori o messaggi.
 """
 
 from __future__ import annotations
@@ -222,6 +223,57 @@ def _safe_message(error: Exception) -> str:
     return _URL_RE.sub(_origin, message) or type(error).__name__
 
 
+# Voci di ``validationErrors`` riportate al modello; le altre sono solo contate.
+_MAX_VALIDATION_ENTRIES = 5
+# Codici e nomi di campo passano solo se hanno forma di identificatore: il resto delle voci
+# (``defaultMessage``, ``args``, ``externalId``) può contenere dati e non entra mai nel testo.
+_CODE_RE = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
+_FIELD_RE = re.compile(r"[A-Za-z][A-Za-z0-9_.]{0,63}")
+
+
+def _validation_entry(entry: Any) -> str | None:
+    """Una voce di ``validationErrors`` come ``<CODE> on field <rif>``, o ``None``.
+
+    Il riferimento è ``customFieldId`` (l'id che il modello usa in ``custom_fields`` e
+    ``screen_fields``) se c'è, altrimenti ``field`` (per esempio ``description``).
+    """
+    if not isinstance(entry, dict):
+        return None
+    code = entry.get("code")
+    code = code if isinstance(code, str) and _CODE_RE.fullmatch(code) else None
+    field_id = entry.get("customFieldId")
+    field = entry.get("field")
+    if isinstance(field_id, int) and not isinstance(field_id, bool):
+        reference: str | None = str(field_id)
+    elif isinstance(field, str) and _FIELD_RE.fullmatch(field):
+        reference = field
+    else:
+        reference = None
+    if reference is None:
+        return code
+    return f"{code or 'REJECTED'} on field {reference}"
+
+
+def _validation_details(body: Any) -> str:
+    """Codici e campi delle voci di ``validationErrors``, o stringa vuota (RF-027d).
+
+    Il body di Interacta è ``{"validationErrors": {"list": [...]}}``; si accetta anche la lista
+    senza involucro. Un body diverso o senza voci utili non aggiunge nulla al messaggio.
+    """
+    errors = body.get("validationErrors") if isinstance(body, dict) else None
+    if isinstance(errors, dict):
+        errors = errors.get("list")
+    if not isinstance(errors, list):
+        return ""
+    parts = [part for part in map(_validation_entry, errors) if part]
+    if not parts:
+        return ""
+    text = "; ".join(parts[:_MAX_VALIDATION_ENTRIES])
+    if len(parts) > _MAX_VALIDATION_ENTRIES:
+        text += f"; and {len(parts) - _MAX_VALIDATION_ENTRIES} more"
+    return text
+
+
 def _hint(category: str, message: str, mode: Mode, write: WritePhase | None = None) -> str:
     if write is not None and category == CONFLICT:
         return write.conflict_hint
@@ -280,6 +332,12 @@ def tool_error(
         # non collegato a un utente Interacta) si risolve rifacendo il login (RF-028f).
         category = AUTHENTICATION
     message = _safe_message(error)
+    if isinstance(error, exc.ValidationError):
+        # Il modello deve sapere quale campo correggere: per esempio un campo obbligatorio solo
+        # per il valore di un altro, che il server non conosce e Interacta sì.
+        details = _validation_details(error.response_body)
+        if details:
+            message = f"{message}: {details}"
     status = error.status_code if isinstance(error, exc.InteractaError) else None
     request_id = error.request_id if isinstance(error, exc.InteractaError) else None
     return ToolError(

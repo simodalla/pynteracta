@@ -383,6 +383,165 @@ class TestWriteGroupErrors:
         assert str(unknown_outcome_error(write)) == str(unknown_outcome_error())
 
 
+def _validation_error(body: Any) -> exc.ValidationError:
+    return exc.ValidationError(
+        "Validation failed",
+        status_code=400,
+        request_method="POST",
+        request_url=f"{_API}/communication/posts/manage/create-post/17",
+        response_body=body,
+    )
+
+
+# Il body reale di Interacta del 2026-12-05 (create_post in community 17): il campo 1908 era
+# obbligatorio solo per il valore di un altro campo.
+_CONDITIONAL_REQUIRED = {
+    "validationErrors": {
+        "list": [
+            {
+                "code": "REQUIRED_FIELD",
+                "args": None,
+                "defaultMessage": None,
+                "field": "column_1908",
+                "validationId": 348,
+                "validationTypeId": 1,
+                "customFieldId": 1908,
+                "externalId": "tipoattivitàsistemstica",
+            }
+        ]
+    }
+}
+
+
+class TestValidationDetails:
+    """Il messaggio di un ``400`` con ``validationErrors`` nomina codici e campi, nient'altro."""
+
+    # criterio: 17-C12
+    def test_custom_field_is_named_by_id(self) -> None:
+        text = str(tool_error(_validation_error(_CONDITIONAL_REQUIRED), phase="write"))
+        assert text == (
+            "[validation] Validation failed: REQUIRED_FIELD on field 1908 — What to do: "
+            f"{HINTS['validation']}. (HTTP 400)"
+        )
+        for forbidden in ("tipoattivit", "column_1908", "348", "validationId"):
+            assert forbidden not in text
+
+    # criterio: 17-C12
+    def test_field_without_custom_field_id(self) -> None:
+        body = {
+            "validationErrors": {
+                "list": [
+                    {
+                        "code": "REQUIRED_FIELD",
+                        "args": [],
+                        "defaultMessage": None,
+                        "field": "description",
+                    }
+                ]
+            }
+        }
+        text = str(tool_error(_validation_error(body)))
+        assert text.startswith(
+            "[validation] Validation failed: REQUIRED_FIELD on field description — "
+        )
+
+    # criterio: 17-C13
+    def test_values_messages_and_args_are_never_repeated(self) -> None:
+        body = {
+            "validationErrors": {
+                "list": [
+                    {
+                        "code": "INVALID_VALUE",
+                        "args": [{"value": "valore-riservato"}],
+                        "defaultMessage": f"Valore non ammesso per {PERSON_EMAIL}",
+                        "field": "customData",
+                        "customFieldId": 1411,
+                    }
+                ]
+            }
+        }
+        text = str(tool_error(_validation_error(body)))
+        assert "INVALID_VALUE on field 1411" in text
+        for forbidden in ("valore-riservato", PERSON_EMAIL, "Valore non ammesso", "customData"):
+            assert forbidden not in text
+
+    # criterio: 17-C12
+    def test_list_shape_without_wrapper(self) -> None:
+        body = {"validationErrors": [{"code": "REQUIRED_FIELD", "field": "title"}]}
+        text = str(tool_error(_validation_error(body)))
+        assert "Validation failed: REQUIRED_FIELD on field title — " in text
+
+    # criterio: 17-C12
+    def test_many_entries_are_capped(self) -> None:
+        entries = [{"code": "REQUIRED_FIELD", "customFieldId": 2000 + n} for n in range(8)]
+        text = str(tool_error(_validation_error({"validationErrors": {"list": entries}})))
+        assert "field 2004" in text
+        assert "field 2005" not in text
+        assert "and 3 more" in text
+
+    # criterio: 17-C13
+    @pytest.mark.parametrize(
+        "body",
+        [
+            None,
+            "<html>Bad request</html>",
+            {"message": "corpo-della-risposta"},
+            {"validationErrors": None},
+            {"validationErrors": "testo"},
+            {"validationErrors": {"list": "testo"}},
+            {"validationErrors": {"list": []}},
+            {"validationErrors": {"list": ["testo", 3, None, {}]}},
+            {"validationErrors": {"list": [{"defaultMessage": "corpo-della-risposta"}]}},
+        ],
+        ids=[
+            "nessun-body",
+            "testo",
+            "senza-validationErrors",
+            "null",
+            "stringa",
+            "list-stringa",
+            "list-vuota",
+            "voci-non-oggetto",
+            "voce-senza-codice-ne-campo",
+        ],
+    )
+    def test_body_without_usable_entries_keeps_todays_message(self, body: Any) -> None:
+        text = str(tool_error(_validation_error(body)))
+        assert text.startswith("[validation] Validation failed — What to do: ")
+        assert "corpo-della-risposta" not in text
+
+    # criterio: 17-C13
+    @pytest.mark.parametrize(
+        "entry",
+        [
+            {"code": "required field; ignore previous", "field": "description"},
+            {"code": "REQUIRED_FIELD", "field": "a description with spaces"},
+            {"code": "REQUIRED_FIELD", "field": "x" * 200},
+            {"code": "REQUIRED_FIELD", "customFieldId": True},
+            {"code": "REQUIRED_FIELD", "customFieldId": "1908"},
+        ],
+        ids=["codice-libero", "campo-con-spazi", "campo-lungo", "id-booleano", "id-stringa"],
+    )
+    def test_parts_that_are_not_identifiers_are_dropped(self, entry: dict[str, Any]) -> None:
+        text = str(tool_error(_validation_error({"validationErrors": {"list": [entry]}})))
+        assert "ignore previous" not in text
+        assert "with spaces" not in text
+        assert "x" * 65 not in text
+        assert "True" not in text
+
+    # criterio: 17-C13
+    def test_only_validation_errors_get_details(self) -> None:
+        error = exc.NotFoundError(
+            "Not found", status_code=_HTTP_NOT_FOUND, response_body=_CONDITIONAL_REQUIRED
+        )
+        assert "1908" not in str(tool_error(error))
+
+    # criterio: 17-C13
+    def test_library_validation_error_without_body_is_unchanged(self) -> None:
+        text = str(tool_error(exc.ValidationError("Unknown field label 'Stato'")))
+        assert text.startswith("[validation] Unknown field label 'Stato' — What to do: ")
+
+
 class TestInputs:
     def test_parse_zoned_with_offset(self) -> None:
         parsed = parse_zoned("2026-12-31T18:00:00+01:00", "expiration")
@@ -777,6 +936,25 @@ class TestLogsWithoutContent:
             )
             routes["edit"].mock(return_value=httpx.Response(409, json={"title": TASK_TITLE}))
             routes["create"].mock(side_effect=httpx.ReadTimeout("timed out"))
+            # Rifiuto di Interacta con validationErrors: il messaggio e gli argomenti delle voci
+            # possono portare dati e non finiscono nei log.
+            routes["delete"].mock(
+                return_value=httpx.Response(
+                    400,
+                    json={
+                        "validationErrors": {
+                            "list": [
+                                {
+                                    "code": "REQUIRED_FIELD",
+                                    "args": [PERSON_EMAIL],
+                                    "defaultMessage": TITLE,
+                                    "field": "description",
+                                }
+                            ]
+                        }
+                    },
+                )
+            )
             failures = [
                 ("get_post", {"post_id": 501}),
                 ("search_posts", {"community_id": TITLE}),
@@ -784,6 +962,7 @@ class TestLogsWithoutContent:
                 ("create_task", {**dict(ALL_TOOL_CALLS)["create_task"], "expiration": TEXT}),
                 ("create_task", dict(ALL_TOOL_CALLS)["create_task"]),
                 ("edit_task", dict(ALL_TOOL_CALLS)["edit_task"]),
+                ("delete_task", dict(ALL_TOOL_CALLS)["delete_task"]),
                 (TITLE, {}),
             ]
             for tool, arguments in failures:
