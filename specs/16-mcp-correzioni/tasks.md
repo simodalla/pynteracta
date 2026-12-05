@@ -78,7 +78,7 @@ copertura ≥ 85 %; messaggi Conventional Commits in italiano, con l'id del task
      validazione;
   3. commit `test: …` (16-T04).
 
-### [ ] T05 – Chiusura
+### [x] T05 – Chiusura
 
 - Criteri: tutti
 - Dipende da: T04

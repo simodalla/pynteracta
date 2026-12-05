@@ -85,9 +85,10 @@ caso normale dei post di lavoro, che il modello crea e le persone poi aggiornano
 
 ## Nota
 
-2026-12-05, dalla revisione del codice del branch `bugfix_delta_mcp` (branch
-`bugfix_revisione_delta`): la decisione 2 è precisata. In lettura un `header` dal primo al
+2026-12-05, dalla revisione del codice del branch `bugfix_delta_mcp`, ricondotta con la
+realizzazione di questo ADR nella [spec 16](../16-mcp-correzioni/spec.md): la decisione 2 è
+precisata. In lettura un `header` dal primo al
 sesto livello torna come `#` … `######` senza `formatting_lost`, perché riscritto diventa la
 stessa riga in grassetto dei titoli di primo e secondo livello; solo un `header` non valido
-(non intero, o oltre il sesto) resta formattazione persa. Un titolo dentro una voce di elenco
+(non intero, fuori dall'intervallo da 1 a 6, o booleano) resta formattazione persa. Un titolo dentro una voce di elenco
 o una citazione diventa una riga in grassetto che resta nella voce o nella citazione.

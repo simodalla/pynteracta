@@ -63,8 +63,9 @@ reads, extended to the writes by ADR 0001 on 2026-10-08).
 | **0.17.1** | `auth logout --revoke` no longer prints "Token cache cleared" after a failed revocation when no token was cached (patch) | — | ✅ Shipped 2026-11-28 | [specs/13-revoke-cache-message/spec.md](specs/13-revoke-cache-message/spec.md) |
 | **0.18.0** | Network MCP server over HTTP, read-only: per-person Google identity through the server's OAuth proxy, encrypted state, TLS or reverse proxy; local `pynteracta mcp bridge` for Claude Desktop (ADR 0003, ADR 0004) | M38 | ✅ Shipped 2026-12-01 | [specs/14-mcp-rete/spec.md](specs/14-mcp-rete/spec.md) |
 | **0.19.0** | MCP server write groups: comments, custom posts and workflow alongside tasks, switched on per group on stdio and over the network, with server-side defences (community allowlist, per-session write cap, dry run, custom-field validation) and Markdown text converted to delta (ADR 0003) | M39 | ✅ Shipped 2026-12-02 | [specs/15-mcp-scritture-gruppi/spec.md](specs/15-mcp-scritture-gruppi/spec.md) |
+| **0.19.1** | MCP server fixes: person names from first and last name, Markdown headings as bold lines, linked posts reduced in custom fields, Interacta validation errors with code and field (patch, ADR 0007) | M40 | ⏳ In progress | [specs/16-mcp-correzioni/spec.md](specs/16-mcp-correzioni/spec.md) |
 
-> Milestone numbers continue the `PROGRESS.md` sequence (last used: M39). The gap M11–M13 is
+> Milestone numbers continue the `PROGRESS.md` sequence (last used: M40). The gap M11–M13 is
 > unused legacy numbering and is intentionally skipped.
 
 ## Read-surface inventory (target for the 0.2–0.6 line, all shipped)
