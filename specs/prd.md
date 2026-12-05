@@ -171,7 +171,7 @@ più `*_raw`, comando CLI, test unit e contract).
   `post-workflow-screen-data-for-edit`). La spec 03 realizza i post custom, i commenti e il
   workflow; la spec 08 i post evento. *(Confermato dal maintainer il 2026-10-10, spec 03, e il
   2026-10-13, spec 08.)* Nella tabella dei commenti della CLI l'autore (`creator`) è nome e
-  cognome, la `caption` solo se mancano entrambi. *(Precisato dalla spec 16, 2026-12-05.)*
+  cognome, la `caption` solo se mancano entrambi. *(Precisato dalla spec 17, 2026-12-05.)*
   - RF-021a. Le letture propedeutiche `get_for_create`, `get_for_edit`, `get_for_copy` sono
     esposte come letture e restituiscono `occ_token` (dove il server lo dà) e i dati editabili;
     `edit`, `edit_custom_data` e `copy` ricevono l'`occ_token` dal chiamante. *(Spec 03.)*
@@ -204,7 +204,7 @@ più `*_raw`, comando CLI, test unit e contract).
     (`typeId` 0 o omesso) e la lettura propedeutica non li restituisce. La libreria non aggiunge
     nulla da sola: lo dice la documentazione. *(Spec 08, verificato sul tenant il 2026-10-13.)*
     Il nome di un invitato utente è nome e cognome, la `caption` solo se mancano entrambi.
-    *(Precisato dalla spec 16, 2026-12-05.)*
+    *(Precisato dalla spec 17, 2026-12-05.)*
   - RF-021f. In CLI: `posts create-event|edit-event|copy-event|participate|
     get-event-for-create|get-event-for-edit|get-event-for-copy`. `edit-event` e `copy-event`
     sono patch che rileggono il form evento e rimandano titolo, descrizione, visibilità,
@@ -401,7 +401,7 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     mostrata sotto il nome (spesso l'ufficio), vale solo se mancano entrambi. Un post collegato
     in un campo custom torna con `id`, `title`, `custom_id`, `state` (`id`, `name`) e
     `deleted` quando Interacta li dà, senza altri metadati del workflow né link. *(Precisato
-    dalla spec 16, 2026-12-05.)*
+    dalla spec 17, 2026-12-05.)*
   - RF-027c. Scritture dei task solo con `--enable-task-writes`, mai da variabile d'ambiente o
     profilo: `create_task` (titolo, scadenza con fuso e assegnatario obbligatori),
     `edit_task` come patch con rilettura e token di concorrenza del modello, `delete_task`
@@ -423,7 +423,7 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     Interacta con `validationErrors` riporta, per le prime cinque voci, solo il codice
     (`REQUIRED_FIELD`…) e il campo (`customFieldId`, altrimenti `field`), così il modello sa
     cosa correggere; mai valori, `defaultMessage`, `args` o il resto del body. *(Precisato dalla
-    spec 16, 2026-12-05.)*
+    spec 17, 2026-12-05.)*
   - RF-027e. Funzione pubblica di libreria `pynteracta.mcp_server.serve()` che avvia il server
     su stdio con profilo e abilitazione delle scritture. *(Spec 11, 2026-11-28.)* Accetta anche
     il trasporto (`transport="http"`) e le impostazioni del server di rete, e senza argomenti
@@ -568,7 +568,7 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     [ADR 0007](adr/0007-titoli-markdown-delle-scritture-mcp-in-grassetto.md), 2026-12-05.)* Un
     titolo dentro una voce di elenco o una citazione resta nella voce o nella citazione; una
     riga di cui la lettura toglie il rientro iniziale dà `formatting_lost`. *(Precisato dalla
-    spec 16, 2026-12-05.)*
+    spec 17, 2026-12-05.)*
   - RF-031e. Errori delle scritture a gruppi: `write_not_allowed`, `write_limit_reached`, mai
     esito sconosciuto; suggerimenti di `conflict` e `unknown_outcome` propri di ogni
     strumento, con il `client_uid` dove c'è. *(Spec 15, 2026-12-02.)*
@@ -876,7 +876,7 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
 - 2026-12-05: titoli Markdown delle scritture MCP in grassetto, vedi
   [ADR 0007](adr/0007-titoli-markdown-delle-scritture-mcp-in-grassetto.md) (prove sul tenant:
   l'editor web perde l'attributo `header`): RF-031d precisato.
-- 2026-12-05: [spec 16](16-mcp-correzioni/spec.md) (correzioni del server MCP, nate fuori da
+- 2026-12-05: [spec 17](17-mcp-correzioni/spec.md) (correzioni del server MCP, nate fuori da
   una spec sui branch `bugfix_nome_persona`, `bugfix_delta_mcp`,
   `bugfix_errori_validazione_campi` e `bugfix_revisione_delta`): RF-027b precisato (nome delle
   persone da nome e cognome, forma dei post collegati), RF-021 e RF-021e precisati (stessa

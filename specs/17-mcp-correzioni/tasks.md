@@ -1,4 +1,4 @@
-# Task 16 – Correzioni del server MCP del 2026-12-05
+# Task 17 – Correzioni del server MCP del 2026-12-05
 
 Stato: approvati
 Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
@@ -6,7 +6,7 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
 Regola comune: un test nuovo si scrive prima del codice e fallisce per il motivo giusto. Fanno
 eccezione i test delle correzioni già scritte, cioè quelle su `main`, nel working tree e in
 `cf30df0`: per loro la prova che falliscono senza la correzione si fa in `verifica`, sul `src/` di
-prima di ogni correzione (piano, "Flussi"). Ogni test porta `# criterio: 16-Cmm` sulla riga sopra,
+prima di ogni correzione (piano, "Flussi"). Ogni test porta `# criterio: 17-Cmm` sulla riga sopra,
 in aggiunta ai marker che ha già. Si committa con i cinque controlli bloccanti verdi e la
 copertura ≥ 85 %; messaggi Conventional Commits in italiano, con l'id del task.
 
@@ -14,7 +14,7 @@ copertura ≥ 85 %; messaggi Conventional Commits in italiano, con l'id del task
 
 ### [x] T01 – Correzioni della revisione del delta e dei post collegati
 
-- Criteri: 16-C07 (livelli 3–6), 16-C08 (codice indentato), 16-C09, 16-C10, 16-C11 (senza
+- Criteri: 17-C07 (livelli 3–6), 17-C08 (codice indentato), 17-C09, 17-C10, 17-C11 (senza
   `customId` né `communityId`, con stato ed eliminazione)
 - Dipende da: nessuno
 - Test: `tests/unit/test_mcp_delta.py::test_header_of_any_level_reads_as_a_heading`,
@@ -26,26 +26,26 @@ copertura ≥ 85 %; messaggi Conventional Commits in italiano, con l'id del task
   senza le chiavi con "link"
 - Passi:
   1. test di caratterizzazione dell'oggetto con `title` senza i campi di un post, verde;
-  2. marker 16-Cxx sui test della revisione già nel working tree;
-  3. commit `fix(mcp): …` (16-T01) di `delta.py`, `results.py`, dei test, della guida, della nota
+  2. marker 17-Cxx sui test della revisione già nel working tree;
+  3. commit `fix(mcp): …` (17-T01) di `delta.py`, `results.py`, dei test, della guida, della nota
      di ADR 0007, della nota della spec 15 e di RF-031d nel PRD, così come sono nel working tree.
 
 ### [x] T02 – Merge degli errori di validazione
 
-- Criteri: 16-C12, 16-C13
+- Criteri: 17-C12, 17-C13
 - Dipende da: T01 (working tree pulito)
 - Test: quelli di `cf30df0` in `tests/unit/test_mcp_server_errors.py` e
   `tests/unit/test_mcp_server_posts.py`
 - Passi:
   1. `git merge --no-ff bugfix_errori_validazione_campi`;
   2. conflitti su `specs/prd.md` e `docs/guides/mcp-server.md`: si tengono le due parti;
-  3. controlli bloccanti, `mkdocs build --strict` e pre-commit verdi; commit del merge (16-T02);
+  3. controlli bloccanti, `mkdocs build --strict` e pre-commit verdi; commit del merge (17-T02);
   4. con la conferma del maintainer, si eliminano il branch e il suo worktree
      (`.claude/worktrees/bugfix-errori-validazione-campi-842e95`).
 
 ### [x] T03 – `header` valido in lettura solo da 1 a 6
 
-- Criteri: 16-C07
+- Criteri: 17-C07
 - Dipende da: T01
 - Test: `tests/unit/test_mcp_delta.py::test_formatting_outside_the_subset_is_lost`, casi nuovi in
   `_LOSING`: `header` stringa, negativo e booleano danno il testo della riga con
@@ -55,28 +55,28 @@ copertura ≥ 85 %; messaggi Conventional Commits in italiano, con l'id del task
   1. test rossi: oggi `-1` scrive `" Titolo"` e `true` scrive `# Titolo` (il caso stringa e
      `header: 0` sono già verdi);
   2. in `delta.py` un `header` è valido solo se è un intero, non booleano, da 1 a `_MAX_HEADER`;
-  3. commit `fix(mcp): …` (16-T03).
+  3. commit `fix(mcp): …` (17-T03).
 
-### [x] T04 – Test mancanti e marker della spec 16
+### [x] T04 – Test mancanti e marker della spec 17
 
-- Criteri: 16-C01, 16-C02, 16-C03, 16-C04, 16-C05, 16-C06, 16-C07 (livelli 1–2 e oltre il
-  sesto), 16-C08, 16-C11 (forma), 16-C12, 16-C13
+- Criteri: 17-C01, 17-C02, 17-C03, 17-C04, 17-C05, 17-C06, 17-C07 (livelli 1–2 e oltre il
+  sesto), 17-C08, 17-C11 (forma), 17-C12, 17-C13
 - Dipende da: T02, T03
 - Test: nuovi
   - `tests/unit/test_facade_posts_event.py`: invitato con nome, cognome e caption diversa →
-    "Nome Cognome"; con la sola caption → la caption (16-C04, caratterizzazione: verde anche
+    "Nome Cognome"; con la sola caption → la caption (17-C04, caratterizzazione: verde anche
     prima);
   - `tests/unit/test_mcp_delta.py`: due titoli separati da una riga vuota → nessuna riga vuota tra
-    le due righe in grassetto (16-C08).
+    le due righe in grassetto (17-C08).
 - Passi:
   1. i due test nuovi; se uno è rosso, ci si ferma e si dice al maintainer: è un difetto da
      decidere, non da correggere nel task;
-  2. marker 16-Cxx sui test esistenti, come nella "Strategia di test" del piano:
+  2. marker 17-Cxx sui test esistenti, come nella "Strategia di test" del piano:
      `TestPersonName`, `TestIdentity.test_personal_identity`,
      `TestPostsComment.test_table_output`, i test dei titoli e delle righe vuote,
      `test_header_read_from_interacta_is_still_a_heading`, `test_get_post`, i test degli errori di
      validazione;
-  3. commit `test: …` (16-T04).
+  3. commit `test: …` (17-T04).
 
 ### [x] T05 – Chiusura
 
@@ -89,28 +89,28 @@ copertura ≥ 85 %; messaggi Conventional Commits in italiano, con l'id del task
      - RF-027b precisato: nome = nome e cognome, la caption come ripiego; forma del post
        collegato;
      - RF-021 e RF-021e: la stessa regola del nome;
-     - RF-027d e RF-031d: "precisato dalla spec 16" al posto dei branch;
-     - nella storia, una riga per la spec 16 al posto delle due righe dei branch;
-  2. nota di ADR 0007: cita la spec 16 al posto di `bugfix_revisione_delta`;
-  3. `ROADMAP.md`: riga ⏳ 0.19.1, M40, con il link alla spec 16;
-  4. commit `docs: …` (16-T05);
+     - RF-027d e RF-031d: "precisato dalla spec 17" al posto dei branch;
+     - nella storia, una riga per la spec 17 al posto delle due righe dei branch;
+  2. nota di ADR 0007: cita la spec 17 al posto di `bugfix_revisione_delta`;
+  3. `ROADMAP.md`: riga ⏳ 0.19.1, M41, con il link alla spec 17;
+  4. commit `docs: …` (17-T05);
   5. `/sddpa:verifica 16`: comprende la prova sul codice di prima di ogni correzione e la sezione
-     M40 in `PROGRESS.md`.
+     M41 in `PROGRESS.md`.
 
 ## Copertura dei criteri
 
 | Criterio | Task |
 |---|---|
-| 16-C01 | T04 |
-| 16-C02 | T04 |
-| 16-C03 | T04 |
-| 16-C04 | T04 |
-| 16-C05 | T04 |
-| 16-C06 | T04 |
-| 16-C07 | T01, T03, T04 |
-| 16-C08 | T01, T04 |
-| 16-C09 | T01 |
-| 16-C10 | T01 |
-| 16-C11 | T01, T04 |
-| 16-C12 | T02, T04 |
-| 16-C13 | T02, T04 |
+| 17-C01 | T04 |
+| 17-C02 | T04 |
+| 17-C03 | T04 |
+| 17-C04 | T04 |
+| 17-C05 | T04 |
+| 17-C06 | T04 |
+| 17-C07 | T01, T03, T04 |
+| 17-C08 | T01, T04 |
+| 17-C09 | T01 |
+| 17-C10 | T01 |
+| 17-C11 | T01, T04 |
+| 17-C12 | T02, T04 |
+| 17-C13 | T02, T04 |

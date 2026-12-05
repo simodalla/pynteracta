@@ -295,7 +295,7 @@ class TestPostsComment:
         }
 
     # criterio: 03-C25
-    # criterio: 16-C03
+    # criterio: 17-C03
     @respx.mock
     def test_table_output(self, runner: CliRunner, snapshot: object) -> None:
         mock_json("POST", _COMMENT_PATH, load_payload("create_post_comment_response.json"))

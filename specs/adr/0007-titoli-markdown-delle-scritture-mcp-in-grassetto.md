@@ -86,7 +86,7 @@ caso normale dei post di lavoro, che il modello crea e le persone poi aggiornano
 ## Nota
 
 2026-12-05, dalla revisione del codice del branch `bugfix_delta_mcp`, ricondotta con la
-realizzazione di questo ADR nella [spec 16](../16-mcp-correzioni/spec.md): la decisione 2 è
+realizzazione di questo ADR nella [spec 17](../17-mcp-correzioni/spec.md): la decisione 2 è
 precisata. In lettura un `header` dal primo al
 sesto livello torna come `#` … `######` senza `formatting_lost`, perché riscritto diventa la
 stessa riga in grassetto dei titoli di primo e secondo livello; solo un `header` non valido

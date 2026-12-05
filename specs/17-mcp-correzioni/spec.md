@@ -1,7 +1,7 @@
-# 16 – Correzioni del server MCP del 2026-12-05
+# 17 – Correzioni del server MCP del 2026-12-05
 
 Stato: chiusa
-Branch: `m40_mcp_correzioni`
+Branch: `m41_mcp_correzioni`
 Requisiti del PRD: RF-027b, RF-027d, RF-031d, RF-021, RF-021e
 Dipende da: 11, 15; [ADR 0007](../adr/0007-titoli-markdown-delle-scritture-mcp-in-grassetto.md)
 
@@ -82,33 +82,33 @@ suggerimento, stato, `request_id`) non cambia.
 
 | Id | Criterio | Requisiti |
 |---|---|---|
-| 16-C01 | Quando una persona ha nome, cognome e una caption diversa, gli strumenti MCP che la restituiscono (`get_current_identity`, autori e assegnatari) producono `name` = "Nome Cognome", non la caption. | RF-027b |
-| 16-C02 | Quando una persona ha solo la caption, lo strumento MCP produce `name` = la caption; quando non ha nome, cognome né caption, produce `name: null`. | RF-027b |
-| 16-C03 | Quando l'autore di un commento ha nome, cognome e una caption diversa, la tabella dei commenti della CLI mostra nella colonna `creator` nome e cognome. | RF-021 |
-| 16-C04 | Quando un invitato utente di un post evento ha nome, cognome e caption, il suo nome è "Nome Cognome"; con la sola caption è la caption. | RF-021e |
-| 16-C05 | Quando il Markdown contiene un titolo di livello da 1 a 6, il delta prodotto ha una riga a sé con ogni tratto in grassetto, nessun attributo `header` e la formattazione in linea del titolo conservata. | RF-031d |
-| 16-C06 | Quando un titolo scritto in Markdown viene convertito in delta e riletto, il Markdown è `**titolo**` senza `formatting_lost`; convertito di nuovo, dà lo stesso delta. | RF-031d |
-| 16-C07 | Quando un delta ha `header` da 1 a 6, la lettura dà `#` … `######` senza `formatting_lost`; con `header` 7 o non intero dà il testo della riga con `formatting_lost: true`. | RF-031d |
-| 16-C08 | Quando una riga vuota segue un titolo, il delta non ha una riga vuota in più. Quando il blocco successivo è codice indentato, la riga vuota resta. Due paragrafi separati da una riga vuota restano separati da una riga vuota. | RF-031d |
-| 16-C09 | Quando un titolo sta in una voce di elenco o in una citazione, il delta ha una riga in grassetto con l'attributo di riga della voce o della citazione. | RF-031d |
-| 16-C10 | Quando la lettura toglie il rientro iniziale di una riga del delta, il risultato ha `formatting_lost: true`. | RF-031d |
-| 16-C11 | Quando un campo custom di un post contiene un post collegato, `get_post` lo restituisce con `id` e `title`, con `custom_id` se c'è, `state` `{id, name}` se c'è uno stato e `deleted: true` se è eliminato, senza altri campi. Lo stesso vale per un post collegato senza `customId` né `communityId`. | RF-027b |
-| 16-C12 | Quando Interacta rifiuta una scrittura con `400` e `validationErrors`, l'errore al modello contiene `<CODICE> on field <customFieldId>`, oppure `<CODICE> on field <field>` senza `customFieldId`, per le prime cinque voci, seguite da `; and <N> more` se sono di più. Vale anche per `create_post`. | RF-027d |
-| 16-C13 | Quando le voci di `validationErrors` contengono valori, `defaultMessage`, `args` o parti senza forma di identificatore, queste non compaiono nell'errore. Quando il body non ha voci utili, o l'errore non è di validazione, il messaggio è quello di prima della correzione. | RF-027d |
+| 17-C01 | Quando una persona ha nome, cognome e una caption diversa, gli strumenti MCP che la restituiscono (`get_current_identity`, autori e assegnatari) producono `name` = "Nome Cognome", non la caption. | RF-027b |
+| 17-C02 | Quando una persona ha solo la caption, lo strumento MCP produce `name` = la caption; quando non ha nome, cognome né caption, produce `name: null`. | RF-027b |
+| 17-C03 | Quando l'autore di un commento ha nome, cognome e una caption diversa, la tabella dei commenti della CLI mostra nella colonna `creator` nome e cognome. | RF-021 |
+| 17-C04 | Quando un invitato utente di un post evento ha nome, cognome e caption, il suo nome è "Nome Cognome"; con la sola caption è la caption. | RF-021e |
+| 17-C05 | Quando il Markdown contiene un titolo di livello da 1 a 6, il delta prodotto ha una riga a sé con ogni tratto in grassetto, nessun attributo `header` e la formattazione in linea del titolo conservata. | RF-031d |
+| 17-C06 | Quando un titolo scritto in Markdown viene convertito in delta e riletto, il Markdown è `**titolo**` senza `formatting_lost`; convertito di nuovo, dà lo stesso delta. | RF-031d |
+| 17-C07 | Quando un delta ha `header` da 1 a 6, la lettura dà `#` … `######` senza `formatting_lost`; con `header` 7 o non intero dà il testo della riga con `formatting_lost: true`. | RF-031d |
+| 17-C08 | Quando una riga vuota segue un titolo, il delta non ha una riga vuota in più. Quando il blocco successivo è codice indentato, la riga vuota resta. Due paragrafi separati da una riga vuota restano separati da una riga vuota. | RF-031d |
+| 17-C09 | Quando un titolo sta in una voce di elenco o in una citazione, il delta ha una riga in grassetto con l'attributo di riga della voce o della citazione. | RF-031d |
+| 17-C10 | Quando la lettura toglie il rientro iniziale di una riga del delta, il risultato ha `formatting_lost: true`. | RF-031d |
+| 17-C11 | Quando un campo custom di un post contiene un post collegato, `get_post` lo restituisce con `id` e `title`, con `custom_id` se c'è, `state` `{id, name}` se c'è uno stato e `deleted: true` se è eliminato, senza altri campi. Lo stesso vale per un post collegato senza `customId` né `communityId`. | RF-027b |
+| 17-C12 | Quando Interacta rifiuta una scrittura con `400` e `validationErrors`, l'errore al modello contiene `<CODICE> on field <customFieldId>`, oppure `<CODICE> on field <field>` senza `customFieldId`, per le prime cinque voci, seguite da `; and <N> more` se sono di più. Vale anche per `create_post`. | RF-027d |
+| 17-C13 | Quando le voci di `validationErrors` contengono valori, `defaultMessage`, `args` o parti senza forma di identificatore, queste non compaiono nell'errore. Quando il body non ha voci utili, o l'errore non è di validazione, il messaggio è quello di prima della correzione. | RF-027d |
 
 ## Casi limite
 
-- Persona senza nome, cognome né caption → `name: null` (16-C02).
-- Invitato gruppo di un post evento → nome del gruppo, invariato (16-C04).
-- Titolo con link o corsivo → link e corsivo restano, con il grassetto in più (16-C05).
-- Titolo seguito da codice indentato → la riga vuota resta (16-C08).
-- Due titoli consecutivi separati da una riga vuota → nessuna riga vuota tra le due righe in grassetto (16-C08).
-- `header` 7, `header` stringa → formattazione persa (16-C07).
-- Post collegato con solo `id`, `title` e `currentWorkflowState` → riconosciuto, con `state` (16-C11).
-- Oggetto con `title` ma senza i campi propri di un post → ridotto come oggi, senza link (16-C11).
-- Body di validazione come lista senza involucro → stesse voci (16-C12).
-- Voce con `customFieldId` booleano o `field` con spazi o caratteri non ammessi → la parte è scartata (16-C13).
-- Più di cinque voci → cinque più `; and <N> more` (16-C12).
+- Persona senza nome, cognome né caption → `name: null` (17-C02).
+- Invitato gruppo di un post evento → nome del gruppo, invariato (17-C04).
+- Titolo con link o corsivo → link e corsivo restano, con il grassetto in più (17-C05).
+- Titolo seguito da codice indentato → la riga vuota resta (17-C08).
+- Due titoli consecutivi separati da una riga vuota → nessuna riga vuota tra le due righe in grassetto (17-C08).
+- `header` 7, `header` stringa → formattazione persa (17-C07).
+- Post collegato con solo `id`, `title` e `currentWorkflowState` → riconosciuto, con `state` (17-C11).
+- Oggetto con `title` ma senza i campi propri di un post → ridotto come oggi, senza link (17-C11).
+- Body di validazione come lista senza involucro → stesse voci (17-C12).
+- Voce con `customFieldId` booleano o `field` con spazi o caratteri non ammessi → la parte è scartata (17-C13).
+- Più di cinque voci → cinque più `; and <N> more` (17-C12).
 
 ## Dati personali e segreti
 
@@ -122,13 +122,13 @@ meno campi di prima. Nessun log, audit o segreto toccato.
 Nessuno. Il task di chiusura precisa nel PRD:
 
 - RF-027b: il nome di una persona è nome e cognome, con la caption come ripiego; la forma del post
-  collegato in un campo custom (16-C01, 16-C02, 16-C11);
+  collegato in un campo custom (17-C01, 17-C02, 17-C11);
 - RF-021 e RF-021e: la stessa regola del nome per l'autore dei commenti nella CLI e per gli invitati
-  dei post evento (16-C03, 16-C04);
-- RF-027d e RF-031d: le precisazioni già scritte, attribuite alla spec 16 al posto dei branch
+  dei post evento (17-C03, 17-C04);
+- RF-027d e RF-031d: le precisazioni già scritte, attribuite alla spec 17 al posto dei branch
   `bugfix_errori_validazione_campi` e `bugfix_revisione_delta`.
 
-Nella storia del PRD una sola riga per la spec 16 sostituisce le due righe dei branch; la riga di
+Nella storia del PRD una sola riga per la spec 17 sostituisce le due righe dei branch; la riga di
 ADR 0007 resta.
 
 ## Fuori ambito
@@ -144,13 +144,13 @@ ADR 0007 resta.
 
 | Decisione | Alternative scartate | Motivo |
 |---|---|---|
-| Una spec cumulativa per le quattro correzioni | Una spec per correzione (16–19) | Stessa area (server MCP), stessa giornata, nessun rilascio in mezzo: quattro cicli completi costerebbero più delle correzioni. |
-| Il PRD e la nota di ADR 0007 citano la spec 16 | Lasciare i nomi dei branch | La spec è il riferimento tracciabile del metodo; i branch spariscono dopo il merge. |
+| Una spec cumulativa per le quattro correzioni | Una spec per correzione (17–20) | Stessa area (server MCP), stessa giornata, nessun rilascio in mezzo: quattro cicli completi costerebbero più delle correzioni. |
+| Il PRD e la nota di ADR 0007 citano la spec 17 | Lasciare i nomi dei branch | La spec è il riferimento tracciabile del metodo; i branch spariscono dopo il merge. |
 | La prova del "test prima del codice" si fa in verifica: i test dei criteri girano sul codice precedente a ogni correzione (`54d0faa` per i nomi, `0f6a2bc` per titoli e post collegati, `9aaed7f` per errori di validazione e revisione) e l'esito va in `verifica.md` | Dichiarare nelle Decisioni che i test sono stati scritti prima, sui branch | Una prova eseguita vale più di una dichiarazione, e costa una sola esecuzione per correzione. |
-| CLI e post evento entrano con criteri e test propri (16-C03, 16-C04) | Limitare la spec agli strumenti MCP | La correzione li ha cambiati senza test: è codice toccato senza copertura del comportamento. |
+| CLI e post evento entrano con criteri e test propri (17-C03, 17-C04) | Limitare la spec agli strumenti MCP | La correzione li ha cambiati senza test: è codice toccato senza copertura del comportamento. |
 | `bugfix_errori_validazione_campi` entra con un merge `--no-ff` | Cherry-pick di `cf30df0` | Conserva il commit `fix:` e la sua storia; il branch si elimina dopo. |
 | RF-027b, RF-021 e RF-021e precisati, nessun requisito nuovo | Lasciare le regole solo nella spec | Il PRD prometteva "nome" senza dire quale dato; la correzione lo rende esplicito. |
-| Riga ⏳ 0.19.1 in `ROADMAP.md`, milestone M40 | Riga senza versione | Le correzioni sono commit `fix:`: semantic-release taglia una patch. |
+| Riga ⏳ 0.19.1 in `ROADMAP.md`, milestone M41 | Riga senza versione | Le correzioni sono commit `fix:`: semantic-release taglia una patch. |
 
 ## Verifica manuale
 
