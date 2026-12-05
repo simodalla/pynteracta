@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import builtins
+
 from pynteracta.api._base import ResourceClient
 from pynteracta.api._utils import build_query_params
 from pynteracta.models.facade.communities import (
@@ -67,7 +69,7 @@ class CommunitiesAPI(ResourceClient):
         path = _DETAILS_SINGLE_PATH.format(community_id=community_id)
         return CommunityDetail.from_dict(self._get(path))
 
-    def details_bulk(self, community_ids: list[int]) -> CommunityList:  # type: ignore[valid-type]
+    def details_bulk(self, community_ids: builtins.list[int]) -> CommunityList:
         """POST ``/communication/settings/communities/details``.
 
         Retrieve details for multiple communities in a single call.
@@ -97,7 +99,7 @@ class CommunitiesAPI(ResourceClient):
         typed = generated.GetPostDefinitionResponseDTOModel.model_validate(raw)
         return PostDefinition(typed)
 
-    def post_definitions(self, community_ids: list[int]) -> PostDefinitionMap:  # type: ignore[valid-type]
+    def post_definitions(self, community_ids: builtins.list[int]) -> PostDefinitionMap:
         """POST ``/communication/settings/communities/post-definitions``.
 
         Retrieve post definitions for multiple communities in a single call.

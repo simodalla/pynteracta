@@ -52,7 +52,7 @@ class CatalogsAPI(ResourceClient):
 
     def list(
         self,
-        catalog_ids: list[int] | None = None,
+        catalog_ids: builtins.list[int] | None = None,
         *,
         load_entries: bool = False,
     ) -> CatalogList:

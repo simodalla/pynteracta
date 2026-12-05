@@ -85,7 +85,7 @@ Regole comuni a ogni task:
      commento `type-arg` tolto.
   3. Commit: `refactor: generici annotati con i parametri al posto di type: ignore[type-arg] (16-T04)`.
 
-### [ ] T05 – Annotazioni `list` ambigue e `@contextmanager`
+### [x] T05 – Annotazioni `list` ambigue e `@contextmanager`
 
 - Criteri: 16-C01 (parziale), 16-C09 (parziale), 16-C12
 - Dipende da: T02
