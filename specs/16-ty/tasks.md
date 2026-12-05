@@ -191,7 +191,7 @@ Regole comuni a ogni task:
   4. `uv run pre-commit run --all-files` verde con l'hook nuovo; controlli bloccanti verdi.
   5. Commit: `ci: hook pre-commit e job della CI con ty in matrice (16-T09)`.
 
-### [ ] T10 – Documentazione per chi contribuisce
+### [x] T10 – Documentazione per chi contribuisce
 
 - Criteri: 16-C13
 - Dipende da: T09

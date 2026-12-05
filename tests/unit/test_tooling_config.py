@@ -125,3 +125,22 @@ def test_ci_runs_ty_on_every_supported_python() -> None:
         return {str(version) for version in matrix.get("python-version", [])}
 
     assert any(runs_ty(job) and matrix_versions(job) >= SUPPORTED_PYTHONS for job in jobs)
+
+
+CONTRIBUTOR_DOCS = [
+    REPO_ROOT / "CLAUDE.md",
+    REPO_ROOT / "CONTRIBUTING.md",
+    REPO_ROOT / "WORKFLOW.md",
+    *sorted((REPO_ROOT / "docs").rglob("*.md")),
+]
+
+
+# criterio: 16-C13
+@pytest.mark.parametrize(
+    "path", CONTRIBUTOR_DOCS, ids=lambda path: str(path.relative_to(REPO_ROOT))
+)
+def test_contributor_docs_do_not_name_the_mypy_check(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+
+    assert "mypy src" not in text
+    assert "mypy --strict" not in text
