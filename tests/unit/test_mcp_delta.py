@@ -139,13 +139,6 @@ _SUBSET: list[tuple[str, str, list[dict[str, Any]]]] = [
             _line({"list": "bullet"}),
         ],
     ),
-    ("titolo-1", "# Titolo", [{"insert": "Titolo"}, _line({"header": 1})]),
-    ("titolo-2", "## Titolo", [{"insert": "Titolo"}, _line({"header": 2})]),
-    (
-        "titolo-e-paragrafo",
-        "# Titolo\n\nTesto.",
-        [{"insert": "Titolo"}, _line({"header": 1}), {"insert": "\nTesto.\n"}],
-    ),
     ("citazione", "> Citazione", [{"insert": "Citazione"}, _line({"blockquote": True})]),
     (
         "citazione-due-righe",
@@ -172,8 +165,6 @@ def test_subset_becomes_the_expected_delta(markdown: str, expected: list[dict[st
 
 # Ciò che il sottoinsieme non converte resta testo letterale, senza errori.
 _LITERAL: list[tuple[str, str, str]] = [
-    ("titolo-3", "### Titolo", "### Titolo\n"),
-    ("titolo-4", "#### Titolo", "#### Titolo\n"),
     ("blocco-di-codice", "```\nx = 1\n```", "```\nx = 1\n```\n"),
     ("blocco-di-codice-con-lingua", "```python\nx = 1\n```", "```python\nx = 1\n```\n"),
     ("tabella", "| a | b |\n|---|---|\n| 1 | 2 |", "| a | b |\n|---|---|\n| 1 | 2 |\n"),
@@ -233,11 +224,10 @@ def test_whole_sample_of_the_field_checks() -> None:
         "> Citazione"
     )
     ops = _ops(markdown)
-    assert ops[0:4] == [
-        {"insert": "Titolo di primo livello"},
-        _line({"header": 1}),
-        {"insert": "Titolo di secondo livello"},
-        _line({"header": 2}),
+    assert ops[0:3] == [
+        {"insert": "Titolo di primo livello", "attributes": {"bold": True}},
+        _NL,
+        {"insert": "Titolo di secondo livello", "attributes": {"bold": True}},
     ]
     assert _line({"list": "ordered", "indent": 1}) in ops
     assert ops[-2:] == [{"insert": "Citazione"}, _line({"blockquote": True})]
@@ -282,7 +272,12 @@ def test_round_trip_of_the_whole_sample() -> None:
         "> Citazione"
     )
     text, lost = delta_to_markdown(markdown_to_delta(markdown))
-    assert text == markdown
+    # I titoli tornano come righe in grassetto (ADR 0007).
+    expected = markdown.replace(
+        "# Titolo di primo livello\n## Titolo di secondo livello",
+        "**Titolo di primo livello**\n**Titolo di secondo livello**",
+    )
+    assert text == expected
     assert lost is False
 
 
@@ -297,7 +292,10 @@ _LOSING: list[tuple[str, list[dict[str, Any]], str]] = [
         [{"insert": "rosso", "attributes": {"color": "#ff0000"}}, _NL],
         "rosso",
     ),
-    ("titolo-3", [{"insert": "Terzo"}, _line({"header": 3}), _NL], "Terzo"),
+    ("titolo-oltre-il-sesto", [{"insert": "Settimo"}, _line({"header": 7}), _NL], "Settimo"),
+    ("titolo-stringa", [{"insert": "Titolo"}, _line({"header": "2"}), _NL], "Titolo"),
+    ("titolo-negativo", [{"insert": "Titolo"}, _line({"header": -1}), _NL], "Titolo"),
+    ("titolo-booleano", [{"insert": "Titolo"}, _line({"header": True}), _NL], "Titolo"),
     (
         "menzione",
         [
@@ -318,6 +316,7 @@ _LOSING: list[tuple[str, list[dict[str, Any]], str]] = [
 
 
 # criterio: 15-C37
+# criterio: 17-C07
 @pytest.mark.parametrize(
     ("ops", "expected"),
     [(ops, expected) for _, ops, expected in _LOSING],
@@ -476,3 +475,184 @@ def test_blank_line_between_list_items_is_lost() -> None:
     ops.append(_line({"list": "ordered"}))
     _, lost = delta_to_markdown(json.dumps(ops))
     assert lost is True
+
+
+# --- titoli in grassetto (ADR 0007) ------------------------------------------------------
+
+_BOLD = {"bold": True}
+
+# Markdown → ops attese → Markdown riletto.
+_HEADINGS: list[tuple[str, str, list[dict[str, Any]], str]] = [
+    ("titolo-1", "# Titolo", [{"insert": "Titolo", "attributes": _BOLD}, _NL], "**Titolo**"),
+    ("titolo-2", "## Titolo", [{"insert": "Titolo", "attributes": _BOLD}, _NL], "**Titolo**"),
+    ("titolo-3", "### Titolo", [{"insert": "Titolo", "attributes": _BOLD}, _NL], "**Titolo**"),
+    ("titolo-6", "###### Titolo", [{"insert": "Titolo", "attributes": _BOLD}, _NL], "**Titolo**"),
+    (
+        "titolo-con-formattazione",
+        "## Un *corsivo* e `codice`",
+        [
+            {"insert": "Un ", "attributes": _BOLD},
+            {"insert": "corsivo", "attributes": {"bold": True, "italic": True}},
+            {"insert": " e ", "attributes": _BOLD},
+            {"insert": "codice", "attributes": {"bold": True, "code": True}},
+            _NL,
+        ],
+        "**Un *corsivo* e `codice`**",
+    ),
+    (
+        "titolo-e-paragrafo",
+        "# Titolo\nTesto.",
+        [{"insert": "Titolo", "attributes": _BOLD}, {"insert": "\nTesto.\n"}],
+        "**Titolo**\nTesto.",
+    ),
+]
+
+
+# criterio: 15-C36
+# criterio: 17-C05
+@pytest.mark.parametrize(
+    ("markdown", "expected"),
+    [(markdown, ops) for _, markdown, ops, _ in _HEADINGS],
+    ids=[case_id for case_id, _, _, _ in _HEADINGS],
+)
+def test_headings_become_bold_lines(markdown: str, expected: list[dict[str, Any]]) -> None:
+    ops = _ops(markdown)
+    assert ops == expected
+    assert all("header" not in (op.get("attributes") or {}) for op in ops)
+
+
+# criterio: 15-C37
+# criterio: 17-C06
+@pytest.mark.parametrize(
+    ("markdown", "back"),
+    [(markdown, back) for _, markdown, _, back in _HEADINGS],
+    ids=[case_id for case_id, _, _, _ in _HEADINGS],
+)
+def test_headings_come_back_as_bold_lines_and_stay_stable(markdown: str, back: str) -> None:
+    delta = markdown_to_delta(markdown)
+    text, lost = delta_to_markdown(delta)
+    assert text == back
+    assert lost is False
+    assert markdown_to_delta(text) == delta
+
+
+# criterio: 15-C36
+# criterio: 17-C08
+def test_blank_line_after_a_heading_adds_no_empty_line() -> None:
+    # Il testo del post 24334: righe vuote dopo i titoli e dopo gli elenchi, resa uguale.
+    markdown = (
+        "## Cosa è stato fatto\n\n- uno\n- due\n\n## Da fare\n\n- tre\n\n## Riferimenti\n\nTesto."
+    )
+    assert _ops(markdown) == [
+        {"insert": "Cosa è stato fatto", "attributes": _BOLD},
+        {"insert": "\nuno"},
+        _line({"list": "bullet"}),
+        {"insert": "due"},
+        _line({"list": "bullet"}),
+        {"insert": "Da fare", "attributes": _BOLD},
+        {"insert": "\ntre"},
+        _line({"list": "bullet"}),
+        {"insert": "Riferimenti", "attributes": _BOLD},
+        {"insert": "\nTesto.\n"},
+    ]
+
+
+# criterio: 17-C08
+def test_blank_line_between_two_headings_adds_no_empty_line() -> None:
+    assert _ops("# Uno\n\n## Due") == [
+        {"insert": "Uno", "attributes": _BOLD},
+        _NL,
+        {"insert": "Due", "attributes": _BOLD},
+        _NL,
+    ]
+
+
+# criterio: 15-C36
+# criterio: 17-C08
+def test_blank_lines_between_paragraphs_stay() -> None:
+    assert _ops("**Grassetto**\n\nTesto.") == [
+        {"insert": "Grassetto", "attributes": _BOLD},
+        {"insert": "\n\nTesto.\n"},
+    ]
+
+
+# criterio: 15-C37
+# criterio: 17-C07
+@pytest.mark.parametrize(("level", "marker"), [(1, "#"), (2, "##")])
+def test_header_read_from_interacta_is_still_a_heading(level: int, marker: str) -> None:
+    ops = [{"insert": "Titolo"}, _line({"header": level}), {"insert": "Testo.\n"}]
+    text, lost = delta_to_markdown(json.dumps(ops))
+    assert text == f"{marker} Titolo\nTesto."
+    assert lost is False
+
+
+# --- correzioni della revisione del codice (ADR 0007) ------------------------------------
+
+
+# criterio: 15-C36
+# criterio: 17-C09
+@pytest.mark.parametrize(
+    ("markdown", "expected"),
+    [
+        (
+            "- # Urgente",
+            [{"insert": "Urgente", "attributes": _BOLD}, _line({"list": "bullet"})],
+        ),
+        (
+            "- uno\n  - ## Due",
+            [
+                {"insert": "uno"},
+                _line({"list": "bullet"}),
+                {"insert": "Due", "attributes": _BOLD},
+                _line({"list": "bullet", "indent": 1}),
+            ],
+        ),
+        (
+            "> # Titolo",
+            [{"insert": "Titolo", "attributes": _BOLD}, _line({"blockquote": True})],
+        ),
+    ],
+    ids=["in-voce", "in-voce-annidata", "in-citazione"],
+)
+def test_heading_inside_a_list_or_quote_keeps_its_line(
+    markdown: str, expected: list[dict[str, Any]]
+) -> None:
+    assert _ops(markdown) == expected
+    text, lost = delta_to_markdown(json.dumps(expected))
+    assert lost is False
+    assert _ops(text) == expected
+
+
+# criterio: 15-C36
+# criterio: 17-C08
+def test_blank_line_after_a_heading_stays_before_indented_code() -> None:
+    assert _ops("## Titolo\n\n    codice") == [
+        {"insert": "Titolo", "attributes": _BOLD},
+        {"insert": "\n\n    codice\n"},
+    ]
+
+
+# criterio: 15-C37
+# criterio: 17-C10
+def test_stripped_indentation_is_lost_formatting() -> None:
+    ops = [{"insert": "intro\n\n    rientrato\n"}]
+    text, lost = delta_to_markdown(json.dumps(ops))
+    assert text == "intro\n\nrientrato"
+    assert lost is True
+
+
+# criterio: 17-C07
+def test_header_zero_is_an_absent_attribute() -> None:
+    """Un attributo falsy è un attributo tolto (convenzione di Quill): nessuna perdita."""
+    ops = [{"insert": "Titolo"}, _line({"header": 0}), _NL]
+    assert delta_to_markdown(json.dumps(ops)) == ("Titolo", False)
+
+
+# criterio: 15-C37
+# criterio: 17-C07
+@pytest.mark.parametrize("level", [3, 4, 6])
+def test_header_of_any_level_reads_as_a_heading(level: int) -> None:
+    ops = [{"insert": "Titolo"}, _line({"header": level}), {"insert": "Testo.\n"}]
+    text, lost = delta_to_markdown(json.dumps(ops))
+    assert text == f"{'#' * level} Titolo\nTesto."
+    assert lost is False

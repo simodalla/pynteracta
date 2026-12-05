@@ -211,9 +211,13 @@ written.
 Post descriptions, comments and `DELTA_AREA` field values are written in Markdown and sent to
 Interacta in its own rich text format. The server converts paragraphs and line breaks,
 `**bold**`, `*italic*` and `_italic_`, `[links](url)`, bullet and numbered lists (also nested),
-`#` and `##` headings, `>` quotes and `` `inline code` ``. Everything else (smaller headings,
-code blocks, tables, images, strikethrough, HTML) stays as literal text. The web interface of
-Interacta shows a quote as a normal paragraph. Task descriptions stay plain text.
+`>` quotes and `` `inline code` ``. Headings (`#`, `##` and smaller) become bold lines: the
+editor of the Interacta web interface has no headings and drops them at the first edit, while
+it keeps bold text, also inside a list item or a quote. A blank line right after a heading adds
+no empty line, as after a list, except before indented code.
+Everything else (code blocks, tables, images, strikethrough, HTML) stays as literal text. The
+web interface of Interacta shows a quote as a normal paragraph. Task descriptions stay plain
+text.
 
 Text read back for editing comes as Markdown. When it had formatting Markdown cannot express
 (underline, colours, mentions, images…) the tools answer `formatting_lost: true`: writing that
@@ -389,7 +393,10 @@ file in the working directory, has no effect.
 
 Errors come back as tool results the model can read, with a category, a message, what to do
 and, when available, the HTTP status and the request id (useful for support). They never
-contain response bodies, full URLs, stack traces or tokens.
+contain response bodies, full URLs, stack traces or tokens. When Interacta rejects a write with
+field errors, the message names the code and the field of the first five, for example
+`Validation failed: REQUIRED_FIELD on field 1908` (a field required only by the value of
+another one), never the values or Interacta's own messages.
 
 | Category | When | What to do |
 |---|---|---|

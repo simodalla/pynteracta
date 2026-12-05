@@ -28,6 +28,7 @@ from pynteracta.models.facade.posts_write import (
     WorkflowOperationResult,
 )
 from pynteracta.models.facade.tasks import Task, TaskWriteResult
+from pynteracta.models.facade.users import display_name
 from pynteracta.urls import WebUrls
 
 
@@ -75,14 +76,16 @@ def local_iso(value: Any) -> str | None:
 
 
 def person(value: Any) -> dict[str, Any] | None:
-    """Una persona come id, nome ed email; ``None`` se manca."""
+    """Una persona come id, nome ed email; ``None`` se manca.
+
+    Il nome è nome e cognome: la ``caption`` di Interacta è la riga mostrata sotto il nome
+    (spesso l'ufficio) e vale come nome solo se nome e cognome mancano entrambi.
+    """
     data = as_dict(value)
     if not data:
         return None
-    name = data.get("caption") or " ".join(
-        part for part in (data.get("firstName"), data.get("lastName")) if part
-    )
-    return {"id": data.get("id"), "name": name or None, "email": data.get("contactEmail")}
+    name = display_name(data.get("firstName"), data.get("lastName"), data.get("caption"))
+    return {"id": data.get("id"), "name": name, "email": data.get("contactEmail")}
 
 
 def identity(me: CurrentUserResponse, *, tenant: str, fields: dict[str, Any]) -> dict[str, Any]:
@@ -199,8 +202,29 @@ def post_summary(item: Any, web_urls: WebUrls) -> dict[str, Any]:
     }
 
 
+_POST_KEYS = frozenset({"communityId", "customId", "currentWorkflowState"})
+
+
+def _is_post_reference(value: dict[str, Any]) -> bool:
+    """Un post collegato: ha un titolo e almeno uno dei campi propri di un post."""
+    return "title" in value and not _POST_KEYS.isdisjoint(value)
+
+
+def _post_reference(value: dict[str, Any]) -> dict[str, Any]:
+    """Un post collegato come id, titolo, id leggibile, stato del workflow ed eliminazione."""
+    post: dict[str, Any] = {"id": value.get("id"), "title": value.get("title")}
+    if value.get("customId"):
+        post["custom_id"] = value["customId"]
+    state = as_dict(value.get("currentWorkflowState"))
+    if state:
+        post["state"] = {"id": state.get("id"), "name": state.get("name")}
+    if value.get("deleted") is True:
+        post["deleted"] = True
+    return post
+
+
 def _custom_value(value: Any) -> Any:
-    """Il valore di un campo custom, ridotto: persone, voci con etichetta, niente link."""
+    """Il valore di un campo custom, ridotto: persone, voci con etichetta, post, niente link."""
     if isinstance(value, list):
         return [_custom_value(item) for item in value]
     if isinstance(value, dict):
@@ -208,6 +232,8 @@ def _custom_value(value: Any) -> Any:
             return person(value)
         if "label" in value:
             return {"id": value.get("id"), "label": value.get("label")}
+        if _is_post_reference(value):
+            return _post_reference(value)
         return {
             key: _custom_value(item) for key, item in value.items() if "link" not in key.lower()
         }

@@ -69,6 +69,7 @@ from pynteracta.models.facade.posts_write import (
     WorkflowScreen,
     WorkflowScreenWriteResult,
 )
+from pynteracta.models.facade.users import display_name
 from pynteracta.models.generated.external_v2 import (
     CopyCustomPostRequestDTO,
     CreateCustomPostRequest,
@@ -265,7 +266,11 @@ def comment_row(obj: object) -> dict[str, object]:
     ts = comment.creation_timestamp
     return {
         "id": comment.id,
-        "creator": creator.caption if creator is not None else None,
+        "creator": (
+            display_name(creator.firstName, creator.lastName, creator.caption)
+            if creator is not None
+            else None
+        ),
         "text": comment.comment_plain_text,
         "creation_ts": EpochMs(ts) if ts is not None else None,
     }

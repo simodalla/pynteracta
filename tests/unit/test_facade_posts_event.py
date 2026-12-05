@@ -127,6 +127,20 @@ class TestEventData:
         assert event.invited_groups == []
         assert event.send_edit_post_notifications is None
 
+    # criterio: 17-C04
+    def test_user_name_is_first_and_last_name_not_the_caption(self) -> None:
+        invitee = EventInvitee(
+            generated.InvitationUserDTO1(
+                id=9, firstName="Bea", lastName="Neri", caption="Ufficio Tributi"
+            )
+        )
+        assert invitee.name == "Bea Neri"
+
+    # criterio: 17-C04
+    def test_user_name_is_the_caption_only_without_names(self) -> None:
+        invitee = EventInvitee(generated.InvitationUserDTO1(id=10, caption="Ufficio Tributi"))
+        assert invitee.name == "Ufficio Tributi"
+
     def test_user_name_falls_back_to_caption_parts(self) -> None:
         invitee = EventInvitee(generated.InvitationUserDTO1(id=9, firstName="Bea"))
         assert invitee.name == "Bea"

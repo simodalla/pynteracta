@@ -1,6 +1,34 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.19.1] - 2026-12-05
+
+### Chores
+
+- Test mancanti e marker della spec 16 (16-T04)
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.19.0
+- ADR 0006, ty al posto di mypy come verificatore dei tipi
+- ADR 0007, titoli Markdown delle scritture MCP in grassetto
+- Spec 16, correzioni del server MCP del 2026-12-05
+- Piano 16, correzioni del server MCP del 2026-12-05
+- Task 16, correzioni del server MCP del 2026-12-05
+- Chiusura della spec 16 (16-T05)
+- Verifica 16, correzioni del server MCP del 2026-12-05
+- Spec delle correzioni MCP rinumerata in 17, milestone M41
+- Release v0.19.1, riga di ROADMAP a shipped
+
+### Fixes
+
+- **test**: Fuso orario fisso nel test di find_post_by_client_uid
+- **mcp**: Nome delle persone da nome e cognome, non dalla caption
+- **mcp**: Titoli in grassetto, righe vuote coerenti e post collegati ridotti
+- **mcp**: Correzioni della revisione del delta e dei post collegati (16-T01)
+- **mcp**: Errori di validazione di Interacta con codice e campo
+- **mcp**: Header valido in lettura solo da 1 a 6 (16-T03)
+
 ## [0.19.0] - 2026-12-02
 
 ### Build
