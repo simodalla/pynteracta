@@ -301,7 +301,7 @@ class UploadTicket:
 
     def __init__(self, raw: generated.GetTemporaryImageUploadUrlBaseResponseDTO) -> None:
         self.raw = raw
-        self._form_params = dict(raw.uploadMultipartRequestBodyParams or {})
+        self._form_params: dict[str, str] = dict(raw.uploadMultipartRequestBodyParams or {})
 
     @property
     def content_ref(self) -> str | None:

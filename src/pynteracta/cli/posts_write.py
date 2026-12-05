@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import pathlib
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 
 import typer
 
@@ -235,9 +235,10 @@ def _flatten(prefix: str, values: dict[str, Any] | None) -> dict[str, object]:
 
 def _state_name(state: Any) -> str | None:
     root = _root(state)
+    # Il nome dello stato del workflow, letto dal dict o dal DTO: una stringa o niente.
     if isinstance(root, dict):
-        return root.get("name")
-    return getattr(root, "name", None)
+        return cast("str | None", root.get("name"))
+    return cast("str | None", getattr(root, "name", None))
 
 
 # --- righe curate -------------------------------------------------------------------------

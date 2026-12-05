@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import pathlib
 from enum import StrEnum
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, cast
 
 import typer
 
@@ -323,7 +323,8 @@ def read_timezone(form: EventPostForEdit | EventPostForCopy) -> str:
 
 
 def _iso(value: Any) -> str | None:
-    return value.isoformat() if value is not None else None
+    # ``value`` è una data letta dal DTO: ``isoformat()`` dà una stringa.
+    return cast("str", value.isoformat()) if value is not None else None
 
 
 def _event_columns(event: EventData | None) -> dict[str, object]:

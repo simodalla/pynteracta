@@ -121,7 +121,7 @@ Regole comuni a ogni task:
      `cast(_Server, self.server)` e `do_GET` la usa.
   5. Commit: `refactor: tipi espliciti nei punti zittiti per mypy e nel listener di loopback (16-T06)`.
 
-### [ ] T07 – Ritorni `Any` tipati
+### [x] T07 – Ritorni `Any` tipati
 
 - Criteri: 16-C01 (parziale), 16-C09 (parziale), 16-C12
 - Dipende da: T02
@@ -139,7 +139,8 @@ Regole comuni a ogni task:
      in modo che `bool`, `str` e `dict[str, str]` si vedano; per il ponte, un `cast` motivato
      dopo l'`isinstance`.
   3. `models/facade/attachments.py` e `models/facade/posts_write.py`: `_form_params` annotato
-     `dict[str, str]`, `creationTimestamp` con `cast("int | None", ...)` motivato.
+     `dict[str, str]`; in `posts_write.py` la segnalazione è su `parent_comment_id` (non su
+     `creationTimestamp`, già `int | None` nel DTO): `_parent_id` annotato `int | None`.
   4. Nessun comportamento cambia: nessun `isinstance` nuovo che apra un ramo raggiungibile.
   5. Commit: `refactor: ritorni tipati al posto dei valori Any (16-T07)`.
 

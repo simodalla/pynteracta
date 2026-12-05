@@ -78,7 +78,8 @@ def read_secret(
     if not stdin_only and _common._stdin_is_interactive():
         value = str(typer.prompt(prompt, hide_input=True, confirmation_prompt=confirm))
     else:
-        value = sys.stdin.readline().rstrip("\r\n")
+        # ``str()``: typeshed tipizza ``sys.stdin`` anche come ``Any``, che il ritorno copre.
+        value = str(sys.stdin.readline()).rstrip("\r\n")
     if not value:
         typer.echo(f"{option}: no {label} read from stdin.", err=True)
         raise typer.Exit(EXIT_CONFIG)

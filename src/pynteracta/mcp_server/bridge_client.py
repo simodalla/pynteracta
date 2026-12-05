@@ -235,7 +235,8 @@ def load_bridge_data(kc: Keychain, entry: str) -> dict[str, str]:
         payload = "".join(chunk or "" for chunk in chunks)
         complete = parts > 0 and all(chunks) and _digest(payload) == head.get("sha256")
         data = _parse(payload) if complete else None
-    return data if isinstance(data, dict) else {}
+    # Il contenuto della voce è JSON scritto dal ponte stesso: un dict di stringhe.
+    return cast("dict[str, str]", data) if isinstance(data, dict) else {}
 
 
 def _stored_parts(kc: Keychain, entry: str) -> int:
