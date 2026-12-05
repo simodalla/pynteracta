@@ -24,7 +24,7 @@ import threading
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlsplit, urlunsplit
 
 import anyio.to_thread
@@ -422,8 +422,10 @@ class BridgeOAuth(OAuth):
                 response: httpx2.Response | None = None
                 while True:
                     try:
-                        # Come fa fastmcp: la prima volta ``None``, poi la risposta.
-                        next_request = await flow.asend(response)  # type: ignore[arg-type]
+                        # Come fa fastmcp: la prima volta ``None``, poi la risposta. Il
+                        # protocollo del generatore vuole ``None`` al primo passo, che il tipo
+                        # dichiarato di ``asend`` non prevede: il cast lo dice al verificatore.
+                        next_request = await flow.asend(cast("httpx2.Response", response))
                     except StopAsyncIteration:
                         break
                     response = yield next_request

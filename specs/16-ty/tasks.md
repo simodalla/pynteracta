@@ -100,7 +100,7 @@ Regole comuni a ogni task:
      `-> Generator[...]`.
   3. Commit: `refactor: annotazioni list non ambigue e contextmanager con Generator (16-T05)`.
 
-### [ ] T06 – Punti zittiti per mypy e override del listener
+### [x] T06 – Punti zittiti per mypy e override del listener
 
 - Criteri: 16-C01 (parziale), 16-C12
 - Dipende da: T02

@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import TracebackType
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import structlog
@@ -104,7 +104,15 @@ class _Server(HTTPServer):
 
 
 class _Handler(BaseHTTPRequestHandler):
-    server: _Server
+    @property
+    def _receiver(self) -> _Server:
+        """Il server che ha accettato la connessione, con il suo tipo.
+
+        ``BaseHTTPRequestHandler`` dichiara ``server`` come ``BaseServer``; ridefinirlo nella
+        sottoclasse con un tipo più stretto sarebbe un override non sicuro. Il listener crea
+        sempre l'handler da un ``_Server``: il cast lo dice al verificatore.
+        """
+        return cast(_Server, self.server)
 
     def do_GET(self) -> None:
         query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
@@ -118,9 +126,9 @@ class _Handler(BaseHTTPRequestHandler):
         outcome = _Outcome(
             code=code,
             error=error,
-            state_ok=secrets.compare_digest(state, self.server.expected_state),
+            state_ok=secrets.compare_digest(state, self._receiver.expected_state),
         )
-        self.server.outcome = outcome
+        self._receiver.outcome = outcome
         ok = outcome.code is not None and outcome.error is None and outcome.state_ok
         self._reply(200, _PAGE_OK if ok else _PAGE_FAILED)
 
