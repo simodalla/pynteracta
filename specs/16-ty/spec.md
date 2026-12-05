@@ -30,7 +30,8 @@ Chi usa la libreria e la CLI non vede nulla di questo ambito. Per chi ci lavora:
 - ruff non controlla le annotazioni: le funzioni senza annotazioni le segnala mypy strict.
 
 Prova del 2026-12-03 con ty 1.1.0 su `src/`, generati esclusi. Il risultato è identico
-con Python 3.12, 3.13, 3.14 e 3.15.
+con Python 3.12, 3.13, 3.14 e 3.15. Ripetuta il 2026-12-05 con ty 1.2.0 e la configurazione
+del piano: stesse 71 segnalazioni, su tutte e quattro le versioni.
 
 - **Con le regole predefinite: 15 errori e 3 avvisi.**
   - 6 `invalid-type-form`: annotazioni `list[...]` dentro classi che hanno un metodo `list`,
@@ -79,14 +80,14 @@ senza modifiche.
    - Annotazioni `list[...]` ambigue: forma che non si confonde con il metodo `list`.
    - Override di `google_oauth.py`: senza ridefinire l'attributo della classe base.
 5. **Pre-commit:** l'hook dei tipi è quello ufficiale di ty (`astral-sh/ty-pre-commit`),
-   bloccato alla minore 1.1, senza elenco di dipendenze.
+   bloccato alla minore 1.2, senza elenco di dipendenze.
 6. **CI:** il job dei tipi esegue `uv run ty check --python-version <v>` in una matrice
    3.12, 3.13, 3.14 e 3.15, come quella degli unit test. Il codice deve passare pulito su
    tutte le versioni, senza soppressioni valide su una versione sola. Dove serve davvero un
    ramo per versione si usa `sys.version_info`.
-7. **Versione di ty:** `ty~=1.1` nel gruppo dev e la stessa minore nell'hook. Passare a una
-   minore nuova è un cambiamento deliberato, con le correzioni nello stesso branch (ADR 0006,
-   decisione 5).
+7. **Versione di ty:** `ty~=1.2.0` nel gruppo dev (cioè `>=1.2.0,<1.3`) e la stessa minore
+   nell'hook. Passare a una minore nuova è un cambiamento deliberato, con le correzioni nello
+   stesso branch (ADR 0006, decisione 5).
 8. **Uscita di mypy:** spariscono la dipendenza di sviluppo, `[tool.mypy]`, l'hook
    `mirrors-mypy` e il job della CI. Non resta nessun controllo mypy.
 9. **Transizione:** finché il task che sostituisce il controllo non è fatto, `uv run mypy src`
@@ -116,7 +117,7 @@ futura della configurazione che allenta il rigore fa fallire un test.
 | 16-C08 | Un errore di tipo in un file sotto `src/pynteracta/models/generated/` non fa fallire ty. Un'import non risolta di un modulo `pyarrow` non fa fallire ty. Lo stesso errore di tipo fuori dai generati fa fallire ty. | RNF-003 |
 | 16-C09 | In `src/`, generati esclusi, nessuna riga contiene `type: ignore`. Ogni commento di soppressione ha la forma `# ty: ignore[<regola>]`, con almeno una regola nominata. | RNF-003 |
 | 16-C10 | La parola `mypy` non compare in `pyproject.toml`, `uv.lock`, `.pre-commit-config.yaml` e nei file di `.github/workflows/`. | RNF-003, RNF-006 |
-| 16-C11 | Il gruppo dev di `pyproject.toml` richiede `ty~=1.1`. `.pre-commit-config.yaml` ha l'hook `astral-sh/ty-pre-commit` con un `rev` della minore 1.1. Il workflow della CI ha un job che esegue `ty check` con `--python-version` su una matrice che contiene 3.12, 3.13, 3.14 e 3.15. | RNF-003, RNF-006 |
+| 16-C11 | Il gruppo dev di `pyproject.toml` richiede `ty~=1.2.0`. `.pre-commit-config.yaml` ha l'hook `astral-sh/ty-pre-commit` con un `rev` della minore 1.2. Il workflow della CI ha un job che esegue `ty check` con `--python-version` su una matrice che contiene 3.12, 3.13, 3.14 e 3.15. | RNF-003, RNF-006 |
 | 16-C12 | Sul codice della spec chiusa, i test unit e contract esistenti all'apertura della spec passano senza modifiche ai loro file, compresi quelli del listener di loopback (RF-026a). La copertura totale non scende sotto la linea di partenza (96,81 %). | RNF-006, RF-026a |
 | 16-C13 | Le stringhe `mypy src` e `mypy --strict` non compaiono in `CLAUDE.md`, `CONTRIBUTING.md`, `WORKFLOW.md` e nei file di `docs/`; `uv run mkdocs build --strict` finisce senza errori. | RNF-006 |
 
@@ -128,7 +129,7 @@ futura della configurazione che allenta il rigore fa fallire un test.
 - Una versione della matrice segnala qualcosa che le altre non segnalano: il job di quella
   versione fallisce. Si corregge con codice valido per tutte, o con `sys.version_info`, mai
   con una soppressione che sulle altre versioni risulterebbe inutile (16-C01, 16-C06).
-- Una minore nuova di ty (1.2) esce con regole nuove: non entra da sola, perché la versione è
+- Una minore nuova di ty (1.3) esce con regole nuove: non entra da sola, perché la versione è
   bloccata (16-C11).
 - `pyarrow` non è installato (pre-commit senza extra, ambiente minimo): le import non risolte
   di `pyarrow` non fanno fallire il controllo (16-C08).
@@ -164,7 +165,7 @@ dal maintainer il 2026-12-03:
 - `tests/` e `scripts/` sotto ty, e `tests/` e `scripts/` sotto `ANN`: restano fuori, come
   decide l'ADR 0006. Eventualmente in una spec futura, con una riga di backlog in `ROADMAP.md`
   aggiunta alla chiusura.
-- Passare a minori di ty successive alla 1.1.
+- Passare a minori di ty successive alla 1.2.
 - pyright o basedpyright.
 - Qualunque cambiamento di comportamento della libreria, della CLI o del server MCP.
 - Un controllo mypy informativo per chi usa la libreria con mypy (escluso dall'ADR 0006).
@@ -185,6 +186,7 @@ dal maintainer il 2026-12-03:
 | Il rigore si dimostra con unit test che eseguono ty e ruff su file campione con la configurazione del progetto | Verifica manuale in `verifica.md` | Un test protegge dalle modifiche future di `[tool.ty]` e da una minore nuova di ty |
 | L'uscita di mypy e il blocco della versione di ty si dimostrano con un unit test sui file di configurazione | Grep manuale alla verifica | Lo stesso motivo: una regressione fa fallire un test |
 | `tests/` resta fuori da ty; RNF-006 si allinea a 3.12–3.15 anche per gli unit test | Lasciare RNF-006 com'è | RNF-006 si riscrive comunque in questa spec: la frase sulle versioni è sbagliata già oggi |
+| ty 1.2 al posto di 1.1, con il vincolo `ty~=1.2.0` e l'hook a `v1.2.0` (decisione del maintainer del 2026-12-05, durante T02) | `ty~=1.1.0`, che blocca la 1.1; `ty~=1.1` come scritto all'approvazione | Per PEP 440 `~=1.1` vuol dire `>=1.1,<2` e non blocca la minore: `uv add` ha preso la 1.2.0, uscita il 2026-12-04. Sul codice di oggi la 1.2.0 dà le stesse 71 segnalazioni della 1.1.0. È il passaggio deliberato a una minore nuova previsto da ADR 0006 (decisione 5), che resta invariato; la forma `~=X.Y.0` è quella che blocca davvero la minore |
 
 ## Verifica manuale
 

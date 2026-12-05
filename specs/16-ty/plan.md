@@ -7,7 +7,7 @@ Spec: [spec.md](spec.md)
 
 Il lavoro procede in tre fasi.
 
-1. **Fondamenta.** Entrano `ty~=1.1` nel gruppo dev, la configurazione completa in
+1. **Fondamenta.** Entrano `ty~=1.2.0` nel gruppo dev, la configurazione completa in
    `[tool.ty]` di `pyproject.toml` e la regola `ANN` di ruff. ty non è ancora un controllo
    bloccante. Con la configurazione arrivano i test che ne fissano il rigore su file
    campione (16-C02…16-C08).
@@ -30,9 +30,9 @@ un test riceve prima un test di caratterizzazione.
 
 | File | Nuovo o modificato | Responsabilità |
 |---|---|---|
-| `pyproject.toml` | modificato | Fondamenta: `ty~=1.1` nel gruppo dev; `[tool.ty]` (vedi "Configurazione"); `ANN` aggiunta a `select` di ruff, con `ANN401` in `ignore` e `ANN` in `per-file-ignores` per `tests/**` e `scripts/**`. Sostituzione: via `mypy` dal gruppo dev e via `[tool.mypy]` con i suoi `overrides` |
-| `uv.lock` | modificato | `uv add --dev "ty~=1.1"`, poi `uv remove --dev mypy` |
-| `.pre-commit-config.yaml` | modificato | Sostituzione: al posto del blocco `mirrors-mypy` entra `astral-sh/ty-pre-commit` con `rev: v1.1.0` e l'hook `ty`. L'hook esegue `uv check` sul progetto con la configurazione di `[tool.ty]` e non ha dipendenze da elencare |
+| `pyproject.toml` | modificato | Fondamenta: `ty~=1.2.0` nel gruppo dev; `[tool.ty]` (vedi "Configurazione"); `ANN` aggiunta a `select` di ruff, con `ANN401` in `ignore` e `ANN` in `per-file-ignores` per `tests/**` e `scripts/**`. Sostituzione: via `mypy` dal gruppo dev e via `[tool.mypy]` con i suoi `overrides` |
+| `uv.lock` | modificato | `uv add --dev "ty~=1.2.0"`, poi `uv remove --dev mypy` |
+| `.pre-commit-config.yaml` | modificato | Sostituzione: al posto del blocco `mirrors-mypy` entra `astral-sh/ty-pre-commit` con `rev: v1.2.0` e l'hook `ty`. L'hook esegue `uv check` sul progetto con la configurazione di `[tool.ty]` e non ha dipendenze da elencare |
 | `.github/workflows/ci.yml` | modificato | Sostituzione: il job `type-check` diventa una matrice `python-version: ["3.12", "3.13", "3.14", "3.15"]` con `fail-fast: false`. I passi sono `uv sync --frozen` sul Python predefinito, poi `uv run ty check --python-version ${{ matrix.python-version }}`. `needs` del job finale invariato (`type-check`) |
 | `src/pynteracta/models/facade/*.py` (10 file) | modificato | 40 `data: dict  # type: ignore[type-arg]` → `data: dict[str, Any]`, senza commento; `Any` importato dove manca |
 | `src/pynteracta/mcp_server/server.py` | modificato | `logging.StreamHandler` → `logging.StreamHandler[TextIO]` (commento `type-arg` tolto). Righe 192 e 194: si aggiunge `# ty: ignore[invalid-assignment]` con il motivo ("riempito da `__post_init__`"); il `# type: ignore[assignment]` resta fino alla sostituzione. `@contextmanager` di `session()`: `-> Generator[InteractaClient]` |
@@ -94,7 +94,7 @@ test → legge pyproject.toml del repository (tomllib)
 ```
 
 Nessuna shell e nessun argomento costruito da input esterni. Il binario viene dal pacchetto
-installato nel gruppo dev, quindi è la stessa versione bloccata (`~=1.1`). Il test di 16-C01
+installato nel gruppo dev, quindi è la stessa versione bloccata (`~=1.2.0`). Il test di 16-C01
 esegue lo stesso binario con `cwd` sulla radice del repository, una volta per versione
 (`--python-version`).
 
@@ -175,7 +175,7 @@ seconda connessione e pagina senza segreti. Il nuovo test sta in un file a parte
 | 16-C08 | `x: int = "a"` in `src/pynteracta/models/generated/` → codice 0; `import pyarrow.not_a_module` in `src/pynteracta/` → codice 0; `x: int = "a"` in `src/pynteracta/` → codice ≠ 0 (`invalid-assignment`) | unitario |
 | 16-C09 | `test_tooling_config.py`: scansione dei `.py` di `src/` esclusi i generati. Nessuna riga contiene `type: ignore`; ogni `ty: ignore` ha la forma `# ty: ignore[<regola>[, <regola>]]`, con almeno una regola | unitario |
 | 16-C10 | `test_tooling_config.py`: `mypy`, senza distinzione tra maiuscole e minuscole, non compare nel testo di `pyproject.toml`, `uv.lock`, `.pre-commit-config.yaml` e `.github/workflows/*.yml` | unitario |
-| 16-C11 | `test_tooling_config.py`. Il gruppo dev (`tomllib`) contiene esattamente `ty~=1.1`. In `.pre-commit-config.yaml` (lettura YAML) c'è il repository `https://github.com/astral-sh/ty-pre-commit` con `rev` che inizia per `v1.1.` e l'hook `ty`. In `ci.yml` un job ha una matrice `python-version` che contiene le quattro versioni e un passo `run` con `ty check` e `--python-version` | unitario |
+| 16-C11 | `test_tooling_config.py`. Il gruppo dev (`tomllib`) contiene esattamente `ty~=1.2.0`. In `.pre-commit-config.yaml` (lettura YAML) c'è il repository `https://github.com/astral-sh/ty-pre-commit` con `rev` che inizia per `v1.2.` e l'hook `ty`. In `ci.yml` un job ha una matrice `python-version` che contiene le quattro versioni e un passo `run` con `ty check` e `--python-version` | unitario |
 | 16-C12 | Suite unit e contract verdi; copertura totale ≥ 96,81 %. `git diff --name-status main...m40_ty -- tests/` mostra solo file aggiunti (`A`): nessun file di test esistente modificato | unitario (la suite) + manuale (il diff, in `verifica`) |
 | 16-C13 | `test_tooling_config.py`: `mypy src` e `mypy --strict` non compaiono in `CLAUDE.md`, `CONTRIBUTING.md`, `WORKFLOW.md` e nei `.md` di `docs/`; `uv run mkdocs build --strict` tra i controlli di verifica aggiuntivi | unitario + controllo di verifica |
 
@@ -195,7 +195,7 @@ c'è. Quello di 16-C01 entra con la sostituzione, quando ty è pulito.
 | `cast` motivato dove un `isinstance` cambierebbe un ramo raggiungibile (`auth.py:551`, `_curated_me`, `bridge_client.py:426`) | `isinstance` con un errore nuovo | La spec vieta cambiamenti di comportamento; il `cast` dice al verificatore ciò che il codice già garantisce |
 | Il `cast` di `google_oauth.py` sta in una proprietà privata di `_Handler` | `isinstance` in `do_GET`; annotazione di `server` sul server con `ClassVar` | Nessun ramo nuovo nel listener; la classe base resta com'è |
 | I commenti e i `cast` che servono solo a mypy (`no-untyped-call` ×2, `return-value` ×1, `redundant-cast` ×2, `assignment` ×2) cadono nella sostituzione | Toglierli prima | Fino alla sostituzione mypy è bloccante e li richiede |
-| Hook `astral-sh/ty-pre-commit` a `rev: v1.1.0` (ty 1.1.0 esatto) | Hook locale `uv run ty check` | È l'hook ufficiale indicato dall'ADR. Esegue `uv check` con la configurazione del progetto e l'ambiente sincronizzato dal lock, senza dipendenze da elencare. La patch dell'hook e quella del gruppo dev possono differire, ma la minore resta la stessa (16-C11) |
+| Hook `astral-sh/ty-pre-commit` a `rev: v1.2.0` (ty 1.2.0 esatto) | Hook locale `uv run ty check` | È l'hook ufficiale indicato dall'ADR. Esegue `uv check` con la configurazione del progetto e l'ambiente sincronizzato dal lock, senza dipendenze da elencare. La patch dell'hook e quella del gruppo dev possono differire, ma la minore resta la stessa (16-C11) |
 | Commit: `build:` per dipendenze e configurazione, `refactor:` per le correzioni dei tipi, `test:` per la caratterizzazione, `ci:` per il workflow, `docs:` per i documenti | `fix:` | Nessuna versione nuova (decisione della spec) |
 
 ## Rischi
@@ -211,8 +211,8 @@ c'è. Quello di 16-C01 entra con la sostituzione, quando ty è pulito.
   `uv sync --all-extras`. Va detto in `docs/development-workflow.md`.
 - **La copertura del job ty in CI si vede solo sulla pull request.** Mitigazione: test locale di
   16-C01 sulle quattro versioni; `verifica` riporta il link alla run (spec, "Verifica manuale").
-- **La patch di ty nel lock (1.1.x) differisce da quella dell'hook (1.1.0).** Le patch di ty
-  possono correggere falsi positivi. Se il lock prende una 1.1.y con risultati diversi, si
+- **La patch di ty nel lock (1.2.x) differisce da quella dell'hook (1.2.0).** Le patch di ty
+  possono correggere falsi positivi. Se il lock prende una 1.2.y con risultati diversi, si
   allinea il `rev` dell'hook alla stessa patch nello stesso branch.
 - **I test che eseguono ty rallentano la suite.** Misura: ty su `src/` ~0,7 s per versione e
   sui campioni pochi millisecondi. Sono una decina di secondi in tutto su una suite di 220 s.

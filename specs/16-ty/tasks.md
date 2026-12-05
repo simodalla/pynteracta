@@ -32,7 +32,7 @@ Regole comuni a ogni task:
   2. Verificare che `cli/__init__.py:176` ora è coperta (`--cov-report=term-missing`).
   3. Commit: `test: caratterizzazione di --token-cache (16-T01)`.
 
-### [ ] T02 – ty nel gruppo dev e configurazione `[tool.ty]`
+### [x] T02 – ty nel gruppo dev e configurazione `[tool.ty]`
 
 - Criteri: 16-C02, 16-C03, 16-C04, 16-C05, 16-C06, 16-C08
 - Dipende da: nessuno
@@ -48,7 +48,8 @@ Regole comuni a ogni task:
 - Passi:
   1. Scrivere i test e verificare che sono rossi: il pacchetto `ty` non è installato, poi le
      regole non sono configurate.
-  2. `uv add --dev "ty~=1.1"`.
+  2. `uv add --dev "ty~=1.2.0"` (la forma `~=1.1` scritta all'approvazione non bloccava la
+     minore: vedi le Decisioni della spec).
   3. Aggiungere `[tool.ty]` a `pyproject.toml` come nella sezione "Configurazione" del piano,
      con il commento su `pyarrow`.
   4. Test verdi. `uv run ty check` gira e riporta le 71 segnalazioni di oggi, ma non è
@@ -174,14 +175,14 @@ Regole comuni a ogni task:
 - Test: in `tests/unit/test_tooling_config.py`:
   - 16-C10: nessun `mypy` in `pyproject.toml`, `uv.lock`, `.pre-commit-config.yaml` e
     `.github/workflows/*.yml`;
-  - 16-C11: `ty~=1.1` nel gruppo dev, l'hook `astral-sh/ty-pre-commit` a `v1.1.*` con id `ty`,
+  - 16-C11: `ty~=1.2.0` nel gruppo dev, l'hook `astral-sh/ty-pre-commit` a `v1.2.*` con id `ty`,
     il job della CI con la matrice delle 4 versioni e `ty check --python-version`.
   Tutti e due rossi prima dei passi 2-3.
 - Passi:
   1. Scrivere i test e verificare che sono rossi: c'è ancora l'hook `mirrors-mypy` e il job
      `uv run mypy src`.
   2. `.pre-commit-config.yaml`: il blocco `mirrors-mypy` diventa `astral-sh/ty-pre-commit` con
-     `rev: v1.1.0` e l'hook `ty`. Se il lock ha preso una patch diversa dalla 1.1.0, si
+     `rev: v1.2.0` e l'hook `ty`. Se il lock ha preso una patch diversa dalla 1.2.0, si
      allinea il `rev` a quella patch.
   3. `.github/workflows/ci.yml`: il job `type-check` in matrice 3.12–3.15 (`fail-fast: false`)
      con `uv sync --frozen` e `uv run ty check --python-version ${{ matrix.python-version }}`.

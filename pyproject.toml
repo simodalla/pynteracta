@@ -76,6 +76,7 @@ dev = [
     "fastmcp>=4.2.4,<4.3",
     "pytest-asyncio>=1.5.0",
     "mistune>=3.1,<4",
+    "ty~=1.2.0",
 ]
 
 [tool.hatch.version]
@@ -121,6 +122,28 @@ ignore_errors = true
 [[tool.mypy.overrides]]
 module = ["pyarrow.*"]
 ignore_missing_imports = true
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.src]
+include = ["src"]
+exclude = ["src/pynteracta/models/generated"]
+
+[tool.ty.rules]
+missing-type-argument = "error"
+unsound-return = "error"
+dynamic-function-decorator-return = "error"
+unused-ignore-comment = "error"
+unused-type-ignore-comment = "error"
+
+[tool.ty.terminal]
+error-on-warning = true
+
+# pyarrow non ha un marcatore py.typed (dalla v25) ed è un extra opzionale, importato in modo
+# lazy nel solo export parquet.
+[tool.ty.analysis]
+allowed-unresolved-imports = ["pyarrow", "pyarrow.**"]
 
 [tool.coverage.run]
 source = ["src/pynteracta"]
