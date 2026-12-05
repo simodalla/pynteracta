@@ -165,6 +165,11 @@ Interacta conserva tutti gli attributi del sottoinsieme; l'interfaccia web li mo
 tranne la citazione, che appare come un paragrafo normale (15-C40): resta nel sottoinsieme
 perché va e torna senza perdite, e la guida lo dice.
 
+> Precisato da [ADR 0007](../adr/0007-titoli-markdown-delle-scritture-mcp-in-grassetto.md)
+> (2026-12-05): l'editor web di Interacta perde l'attributo `header` alla prima modifica, quindi
+> i titoli di ogni livello si scrivono come righe in grassetto; in lettura `header` 1 e 2
+> tornano come `#` e `##`. Vale per 15-C36 e 15-C37.
+
 Tutto il resto (titoli dal terzo livello in giù, blocchi di codice, tabelle, immagini, barrato,
 HTML) resta testo letterale: nessun errore. Le descrizioni dei task restano in testo semplice,
 come oggi.

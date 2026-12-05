@@ -60,8 +60,8 @@ EDIT_SCREEN_PATH = (
 
 MARKDOWN = (
     "Text is Markdown: blank lines and line breaks, **bold**, *italic*, [links](url), bullet "
-    "and numbered lists (also nested), `#` and `##` headings, `>` quotes and `inline code` are "
-    "converted; anything else stays literal text."
+    "and numbered lists (also nested), `>` quotes and `inline code` are converted; `#` headings "
+    "of any level become bold lines; anything else stays literal text."
 )
 CONFIRM = "Ask the person to confirm before writing."
 LIMIT = (
