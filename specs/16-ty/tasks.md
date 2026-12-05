@@ -169,7 +169,7 @@ Regole comuni a ogni task:
   5. Controlli bloccanti verdi con `uv run ty check`. Commit:
      `build: ty al posto di mypy come controllo bloccante (16-T08)`.
 
-### [ ] T09 – Pre-commit e CI con ty
+### [x] T09 – Pre-commit e CI con ty
 
 - Criteri: 16-C10, 16-C11
 - Dipende da: T08

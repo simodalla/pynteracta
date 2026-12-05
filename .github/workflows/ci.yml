@@ -31,15 +31,20 @@ jobs:
       - run: uv run ruff format --check .
 
   type-check:
-    name: Type check
+    name: Type check (py${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
+      # Un solo ambiente, col Python predefinito: ty controlla la versione della matrice.
       - run: uv sync --frozen
-      - run: uv run mypy src
+      - run: uv run ty check --python-version ${{ matrix.python-version }}
 
   test-unit:
     name: Unit tests (py${{ matrix.python-version }})
