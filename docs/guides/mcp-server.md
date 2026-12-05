@@ -211,9 +211,12 @@ written.
 Post descriptions, comments and `DELTA_AREA` field values are written in Markdown and sent to
 Interacta in its own rich text format. The server converts paragraphs and line breaks,
 `**bold**`, `*italic*` and `_italic_`, `[links](url)`, bullet and numbered lists (also nested),
-`#` and `##` headings, `>` quotes and `` `inline code` ``. Everything else (smaller headings,
-code blocks, tables, images, strikethrough, HTML) stays as literal text. The web interface of
-Interacta shows a quote as a normal paragraph. Task descriptions stay plain text.
+`>` quotes and `` `inline code` ``. Headings (`#`, `##` and smaller) become bold lines: the
+editor of the Interacta web interface has no headings and drops them at the first edit, while
+it keeps bold text. A blank line right after a heading adds no empty line, as after a list.
+Everything else (code blocks, tables, images, strikethrough, HTML) stays as literal text. The
+web interface of Interacta shows a quote as a normal paragraph. Task descriptions stay plain
+text.
 
 Text read back for editing comes as Markdown. When it had formatting Markdown cannot express
 (underline, colours, mentions, images…) the tools answer `formatting_lost: true`: writing that

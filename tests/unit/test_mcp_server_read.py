@@ -434,6 +434,22 @@ class TestStreamAndDetail:
                     }
                 ],
                 "1501": person_payload(8),
+                "1502": [
+                    {
+                        "id": 14930,
+                        "communityId": 21,
+                        "customId": "SRV-190",
+                        "type": 1,
+                        "title": "ventogrigio",
+                        "clientUid": None,
+                        "currentWorkflowState": {
+                            "id": 3067,
+                            "name": "Attivo",
+                            "metadata": {"wfDesigner_posX": "118.4", "style_color": "#3FC51E"},
+                        },
+                        "deleted": False,
+                    }
+                ],
                 "9999": "senza definizione",
             },
             "watchers": [person_payload(9)],
@@ -445,6 +461,7 @@ class TestStreamAndDetail:
         definition["fieldDefinitions"] += [
             {"id": 1500, "label": "Ufficio", "type": 15},
             {"id": 1501, "label": "Referente", "type": 15},
+            {"id": 1502, "label": "Server", "type": 15},
         ]
         respx.get(_DEFINITION_URL).mock(return_value=httpx.Response(200, json=definition))
         async with connect(tmp_path) as client:
@@ -471,6 +488,11 @@ class TestStreamAndDetail:
                     "label": "Referente",
                     "value": {"id": 8, "name": PERSON_NAME, "email": PERSON_EMAIL},
                 },
+                {
+                    "field_id": 1502,
+                    "label": "Server",
+                    "value": [{"id": 14930, "title": "ventogrigio", "custom_id": "SRV-190"}],
+                },
                 {"field_id": 9999, "label": None, "value": "senza definizione"},
             ],
             "hashtags": [{"id": 11, "name": "bilancio"}, {"id": 12, "name": "x"}],
@@ -479,6 +501,7 @@ class TestStreamAndDetail:
             "web_url": f"{TENANT}/portal/post/{_POST_ID}",
         }
         assert "secret-link" not in text_of(result)
+        assert "wfDesigner" not in text_of(result)
 
     # criterio: 11-C19
     @pytest.mark.asyncio

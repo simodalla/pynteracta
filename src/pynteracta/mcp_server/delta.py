@@ -3,8 +3,13 @@
 
 Il modello scrive descrizioni, commenti e campi ``DELTA_AREA`` in Markdown; Interacta li vuole
 come delta. Il sottoinsieme convertito è quello della spec 15: paragrafi e a capo, grassetto,
-corsivo, link, elenchi puntati e numerati annidati, titoli di primo e secondo livello,
-citazione, codice in linea. Tutto il resto resta testo letterale, senza errori.
+corsivo, link, elenchi puntati e numerati annidati, titoli, citazione, codice in linea. Tutto il
+resto resta testo letterale, senza errori.
+
+I titoli, di ogni livello, diventano righe in grassetto e non l'attributo ``header``, che
+l'editor web di Interacta perde alla prima modifica (ADR 0007); una riga vuota subito dopo un
+titolo non diventa una riga vuota del delta, come quella dopo un elenco, che il Markdown non
+conserva. In lettura ``header`` 1 e 2 tornano come ``#`` e ``##``.
 
 Nel delta una riga è il testo fino a un ``\\n``; gli attributi di riga (titolo, elenco,
 citazione) stanno su quel ``\\n``. Un a capo nel Markdown è un ``\\n`` semplice; una riga vuota
@@ -26,7 +31,7 @@ from typing import Any
 Attributes = dict[str, Any]
 Op = dict[str, Any]
 
-_MAX_HEADER = 2  # titoli dal terzo livello in giù: testo letterale
+_MAX_HEADER = 2  # in lettura, ``header`` dal terzo livello in giù: formattazione persa
 
 
 class _DeltaBuilder:
@@ -134,14 +139,9 @@ def _block(builder: _DeltaBuilder, node: dict[str, Any]) -> None:  # noqa: PLR09
     if kind == "paragraph":
         _inline(builder, children, {}, None)
         builder.newline()
-    elif kind == "heading":
-        level = int(node.get("attrs", {}).get("level", 1))
-        if level <= _MAX_HEADER:
-            header = {"header": level}
-            _inline(builder, children, {}, header)
-            builder.newline(header)
-        else:
-            _literal_lines(builder, "#" * level + " " + _plain_text(children))
+    elif kind == "heading":  # riga in grassetto, a ogni livello (ADR 0007)
+        _inline(builder, children, {"bold": True}, None)
+        builder.newline()
     elif kind == "blank_line":
         builder.newline()
     elif kind == "list":
@@ -202,8 +202,12 @@ def markdown_to_delta(text: str) -> str:
     """
     nodes: list[dict[str, Any]] = _parser()(text.strip("\n") if text.strip() else "")
     builder = _DeltaBuilder()
+    previous: str | None = None
     for node in _strip_blank_lines(nodes):
-        _block(builder, node)
+        kind = node.get("type")
+        if not (kind == "blank_line" and previous == "heading"):
+            _block(builder, node)
+        previous = kind
     if not builder.ends_with_newline():
         builder.newline()
     return json.dumps({"ops": builder.ops}, ensure_ascii=False)

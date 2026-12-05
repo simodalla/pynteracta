@@ -203,7 +203,7 @@ def post_summary(item: Any, web_urls: WebUrls) -> dict[str, Any]:
 
 
 def _custom_value(value: Any) -> Any:
-    """Il valore di un campo custom, ridotto: persone, voci con etichetta, niente link."""
+    """Il valore di un campo custom, ridotto: persone, voci con etichetta, post, niente link."""
     if isinstance(value, list):
         return [_custom_value(item) for item in value]
     if isinstance(value, dict):
@@ -211,6 +211,11 @@ def _custom_value(value: Any) -> Any:
             return person(value)
         if "label" in value:
             return {"id": value.get("id"), "label": value.get("label")}
+        if "title" in value and "communityId" in value:  # un post collegato
+            post = {"id": value.get("id"), "title": value.get("title")}
+            if value.get("customId"):
+                post["custom_id"] = value["customId"]
+            return post
         return {
             key: _custom_value(item) for key, item in value.items() if "link" not in key.lower()
         }
