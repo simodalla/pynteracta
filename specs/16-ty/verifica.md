@@ -3,8 +3,8 @@
 Data: 2026-12-05
 Commit verificato: `80a95c6` sul branch `m40_ty` (gli 11 task fatti, dopo il merge di `main`
 `23fee5c`)
-Esito: **nessun problema bloccante**; resta da registrare la run della CI sulla pull request o
-su `main` (vedi "Verifica manuale")
+Esito: **nessun problema**; la run della CI su `main` dopo il merge è verde (vedi "Verifica
+manuale", registrata il 2026-12-07)
 
 ## Task
 
@@ -162,9 +162,11 @@ file toccati sono rami esistenti, non toccati.
 
 ## Verifica manuale
 
-- **Job ty della CI su GitHub Actions** (16-C01, 16-C11): non ancora eseguito, perché il branch
-  è solo locale. I test locali coprono le quattro versioni e la forma del job. L'esito della
-  run va riportato qui con il link dopo il push (pull request o `main`).
+- **Job ty della CI su GitHub Actions** (16-C01, 16-C11): verde. Run
+  [47570358581](https://github.com/simodalla/pynteracta/actions/runs/47570358581) sul merge
+  `abb5c15` in `main`, dopo il push del 2026-12-05: `Type check` su 3.12, 3.13, 3.14 e 3.15
+  con esito positivo, come gli altri job (lint, unit test sulle quattro versioni, contract test,
+  sito, distribuzione). Registrata il 2026-12-07.
 - **Velocità:** 0,3–0,4 s (vedi "Controlli automatici").
 
 ## Debiti aperti della linea di partenza
