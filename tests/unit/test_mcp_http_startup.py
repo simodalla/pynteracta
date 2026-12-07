@@ -94,12 +94,14 @@ class TestSettings:
             _resolve(options)
 
     # criterio: 14-C13
+    # criterio: 18-C17
     @pytest.mark.parametrize(
         ("name", "table_value", "env_value", "option_value"),
         [
             ("public_url", "https://t.example", "https://e.example", "https://o.example"),
             ("port", 1111, "2222", 3333),
             ("rate_limit", 10, "20", 30),
+            ("client_registration_ttl", 100, "200", 300),
             ("profile", "da-tabella", "da-variabile", "da-opzione"),
         ],
     )
@@ -137,6 +139,28 @@ class TestSettings:
         assert settings.state_dir.name == "mcp-server"
         assert settings.state_dir.parent.name == "pynteracta"
         assert DEFAULTS["port"] == 8765  # noqa: PLR2004
+
+    # criterio: 18-C17
+    def test_client_registration_ttl_defaults_to_thirty_days(self, tmp_path: Path) -> None:
+        settings = _resolve(_required(tmp_path))
+        assert settings.client_registration_ttl == 30 * 24 * 3600
+        assert isinstance(settings.client_registration_ttl, int)
+
+    # criterio: 18-C17
+    @pytest.mark.parametrize("value", ["abc", 0, -1, "0", 1.5, "1.5", True, "nan"])
+    @pytest.mark.parametrize("origin", ["option", "env", "file"])
+    def test_invalid_client_registration_ttl_is_named(
+        self, tmp_path: Path, value: Any, origin: str
+    ) -> None:
+        options, environ, table = _required(tmp_path), {}, {}
+        if origin == "option":
+            options["client_registration_ttl"] = value
+        elif origin == "env":
+            environ["PYNTERACTA_MCP_CLIENT_REGISTRATION_TTL"] = str(value)
+        else:
+            table["client_registration_ttl"] = value
+        with pytest.raises(ConfigurationError, match="client_registration_ttl"):
+            resolve_http_settings(options, environ, table)
 
     def test_empty_env_var_is_ignored(self, tmp_path: Path) -> None:
         settings = _resolve(_required(tmp_path), {"PYNTERACTA_MCP_PORT": ""})

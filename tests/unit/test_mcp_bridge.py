@@ -36,6 +36,8 @@ from mcp_http_helpers import (
     forget_registrations,
     http_client,
     network_server,
+    registration_files,
+    shift_state_clock,
 )
 
 from pynteracta import keychain, mcp_server
@@ -456,6 +458,35 @@ class TestRegistrationGone:
             _tools, result = await _use_bridge(kc, RESOURCE, net.app)
         assert len(browser.opened) == 2  # noqa: PLR2004
         assert result.structured_content["user"]["id"] == USER_IDS["A"]
+
+
+class TestRegistrationExpired:
+    # criterio: 18-C22
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_bridge_registers_and_signs_in_again(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        FakeInteracta().install()
+        kc = MemoryKeychain()
+        google = FakeGoogle(token_expires_in=_SHORT_LIFE)
+        net = network_server(tmp_path, google=google, client_registration_ttl=600)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            browser = HeadlessBrowser(http, PERSON_A)
+            monkeypatch.setattr(webbrowser, "open", browser)
+            await _use_bridge(kc, RESOURCE, net.app)
+            assert len(browser.opened) == 1
+            before = registration_files(net.settings.state_dir)
+            # Il token del ponte scade e la registrazione supera la sua durata.
+            await asyncio.sleep(_UNTIL_EXPIRED)
+            shift_state_clock(monkeypatch, 601)
+            _tools, result = await _use_bridge(kc, RESOURCE, net.app)
+            after = registration_files(net.settings.state_dir)
+        assert len(browser.opened) == 2  # noqa: PLR2004
+        assert result.is_error is False
+        assert result.structured_content["user"]["id"] == USER_IDS["A"]
+        # Una registrazione nuova, non quella scaduta.
+        assert set(after) - set(before)
 
 
 class TestLockHeldElsewhere:

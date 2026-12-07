@@ -196,6 +196,7 @@ _NETWORK_OPTIONS: list[tuple[str, str]] = [
     ("--session-idle-timeout", "60"),
     ("--max-sessions", "5"),
     ("--rate-limit", "10"),
+    ("--client-registration-ttl", "86400"),
 ]
 
 
@@ -250,6 +251,48 @@ class TestMcpServeNetwork:
         assert call["transport"] == "http"
         assert call["http"] == {"public_url": "https://mcp.example.org", "port": 9000}
 
+    # criterio: 18-C17
+    def test_client_registration_ttl_reaches_serve(
+        self, runner: CliRunner, tmp_path: Path, fake_serve: list[dict[str, Any]]
+    ) -> None:
+        result = runner.invoke(
+            app,
+            [
+                "--config-file",
+                str(write_config(tmp_path)),
+                "mcp",
+                "serve",
+                "--transport",
+                "http",
+                "--client-registration-ttl",
+                "86400",
+            ],
+        )
+        assert result.exit_code == 0, result.stderr
+        assert fake_serve[0]["http"] == {"client_registration_ttl": 86400}
+
+    # criterio: 18-C17
+    @pytest.mark.parametrize("value", ["abc", "1.5"])
+    def test_client_registration_ttl_must_be_a_whole_number(
+        self, runner: CliRunner, tmp_path: Path, fake_serve: list[dict[str, Any]], value: str
+    ) -> None:
+        result = runner.invoke(
+            app,
+            [
+                "--config-file",
+                str(write_config(tmp_path)),
+                "mcp",
+                "serve",
+                "--transport",
+                "http",
+                "--client-registration-ttl",
+                value,
+            ],
+        )
+        assert result.exit_code == EXIT_CONFIG
+        assert "--client-registration-ttl" in result.stderr
+        assert fake_serve == []
+
     def test_stdio_call_is_unchanged(
         self, runner: CliRunner, tmp_path: Path, fake_serve: list[dict[str, Any]]
     ) -> None:
@@ -268,8 +311,17 @@ class TestMcpServeNetwork:
             (["--profile", SA_PROFILE], "personal identity"),
             (["--profile", GOOGLE_PROFILE, "--enable-writes", "comments"], "--write-communities"),
             (["--profile", GOOGLE_PROFILE], "public_url"),
+            # criterio: 18-C17
+            (
+                ["--profile", GOOGLE_PROFILE, "--client-registration-ttl", "0"],
+                "client_registration_ttl",
+            ),
+            (
+                ["--profile", GOOGLE_PROFILE, "--client-registration-ttl", "-5"],
+                "client_registration_ttl",
+            ),
         ],
-        ids=["service_account", "writes", "missing_setting"],
+        ids=["service_account", "writes", "missing_setting", "ttl_zero", "ttl_negative"],
     )
     def test_network_refusals_exit_2(
         self,

@@ -178,6 +178,17 @@ def mcp_serve(  # noqa: PLR0913
             rich_help_panel=_NETWORK,
         ),
     ] = None,
+    client_registration_ttl: Annotated[
+        int | None,
+        typer.Option(
+            "--client-registration-ttl",
+            help=(
+                "Seconds an MCP client registration lasts after its last token "
+                "(default 2592000, 30 days)."
+            ),
+            rich_help_panel=_NETWORK,
+        ),
+    ] = None,
 ) -> None:
     """Start the MCP server: locally on stdio, or as a network server over HTTP.
 
@@ -208,6 +219,7 @@ def mcp_serve(  # noqa: PLR0913
         "session_idle_timeout": session_idle_timeout,
         "max_sessions": max_sessions,
         "rate_limit": rate_limit,
+        "client_registration_ttl": client_registration_ttl,
     }
     http = {name: value for name, value in given.items() if value is not None}
     if transport is Transport.stdio and http:

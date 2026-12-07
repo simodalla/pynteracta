@@ -60,6 +60,7 @@ DEFAULTS: dict[str, Any] = {
     "session_idle_timeout": 3600.0,
     "max_sessions": 200,
     "rate_limit": 60,
+    "client_registration_ttl": 30 * 24 * 3600,
     "enable_writes": frozenset(),
     "write_communities": frozenset(),
     "max_writes": DEFAULT_MAX_WRITES,
@@ -103,6 +104,8 @@ class HttpSettings:
     session_idle_timeout: float
     max_sessions: int
     rate_limit: int
+    # Durata in secondi della registrazione di un client MCP dall'ultimo token ottenuto.
+    client_registration_ttl: int = 30 * 24 * 3600
     enable_writes: frozenset[WriteGroup] = frozenset()
     write_communities: frozenset[int] = frozenset()
     max_writes: int = DEFAULT_MAX_WRITES
@@ -300,6 +303,9 @@ def resolve_http_settings(
         ),
         max_sessions=_number("max_sessions", pick("max_sessions"), int, 1),
         rate_limit=_number("rate_limit", pick("rate_limit"), int, 1),
+        client_registration_ttl=_number(
+            "client_registration_ttl", pick("client_registration_ttl"), int, 1
+        ),
         **_write_settings(options, environ, table),
     )
     # Gruppi oltre ``tasks`` senza allowlist: errore che nomina ``--write-communities``.

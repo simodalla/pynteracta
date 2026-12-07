@@ -121,7 +121,7 @@ di soli documenti `docs:`.
      quando la sorgente lo dà;
   4. commit `fix(mcp): …` (18-T07).
 
-### [ ] T08 – Scadenza delle registrazioni dei client
+### [x] T08 – Scadenza delle registrazioni dei client
 
 - Criteri: 18-C15, 18-C16, 18-C17, 18-C22
 - Dipende da: T01, T02

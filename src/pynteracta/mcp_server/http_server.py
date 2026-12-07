@@ -95,7 +95,11 @@ class PynteractaGoogleProvider(GoogleProvider):
     """
 
     def __init__(
-        self, *, google_transport: httpx2.AsyncBaseTransport | None = None, **kwargs: Any
+        self,
+        *,
+        google_transport: httpx2.AsyncBaseTransport | None = None,
+        client_registration_ttl: int | None = None,
+        **kwargs: Any,
     ) -> None:
         self._google_transport = google_transport
         # In produzione nessun trasporto esplicito: httpx2 rispetta i proxy dell'ambiente.
@@ -105,6 +109,10 @@ class PynteractaGoogleProvider(GoogleProvider):
         kwargs["http_client"] = OutageMarkingClient(timeout=_VERIFY_TIMEOUT_SECONDS, **options)
         kwargs.setdefault("cache_ttl_seconds", VERIFY_CACHE_SECONDS)
         super().__init__(**kwargs)
+        # ``GoogleProvider`` non accetta la durata delle registrazioni che ``OAuthProxy``
+        # conosce: si imposta l'attributo che il proxy legge quando salva e rinnova una
+        # registrazione (contratto fissato in ``test_mcp_fastmcp_contract.py``).
+        self._client_registration_ttl_seconds = client_registration_ttl
 
     def _create_upstream_oauth_client(self) -> AsyncOAuth2Client:
         client = super()._create_upstream_oauth_client()
@@ -215,6 +223,7 @@ def build_http_server(
     keys = ServerKeys.derive(secrets.server_key.reveal())
     provider = PynteractaGoogleProvider(
         google_transport=google_transport,
+        client_registration_ttl=settings.client_registration_ttl,
         client_id=settings.web_client_id,
         client_secret=secrets.client_secret.reveal().decode(),
         base_url=settings.public_url,
