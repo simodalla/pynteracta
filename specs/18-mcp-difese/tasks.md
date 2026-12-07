@@ -158,7 +158,7 @@ di soli documenti `docs:`.
   4. `server.py`: `key_value` in `THIRD_PARTY_LOGGERS`;
   5. commit `fix(mcp): …` (18-T09).
 
-### [ ] T10 – Scadenza alle registrazioni già salvate
+### [x] T10 – Scadenza alle registrazioni già salvate
 
 - Criteri: 18-C21
 - Dipende da: T08, T09

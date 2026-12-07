@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +14,7 @@ import pytest
 import respx
 from key_value.aio.stores.filetree import FileTreeStore
 from mcp_http_helpers import (
+    OTHER_SERVER_KEY,
     PERSON_A,
     PUBLIC_URL,
     RESOURCE,
@@ -275,3 +278,152 @@ class TestStoreLogger:
         assert "Traceback" not in err
         assert "Contenuto-riservato" not in err
         assert "S_chiave" not in err
+
+
+def _without_expiry(path: Path) -> None:
+    """Riscrive una registrazione come la salvava il server prima della spec 18: senza scadenza."""
+    entry = json.loads(path.read_text(encoding="utf-8"))
+    assert "expires_at" in entry
+    del entry["expires_at"]
+    path.write_text(json.dumps(entry), encoding="utf-8")
+
+
+def _expiry(path: Path) -> datetime | None:
+    value = json.loads(path.read_text(encoding="utf-8")).get("expires_at")
+    return None if value is None else datetime.fromisoformat(value)
+
+
+async def _legacy_registration(tmp_path: Path, **overrides: Any) -> tuple[str, Path]:
+    """Una registrazione senza scadenza nella cartella dello stato, e il suo ``client_id``."""
+    net = network_server(tmp_path, **overrides)
+    async with http_client(net.app, PUBLIC_URL) as http:
+        client_id = (await register(http)).json()["client_id"]
+    (path,) = registration_files(net.settings.state_dir)
+    _without_expiry(path)
+    assert _expiry(path) is None
+    return client_id, path
+
+
+@pytest.mark.usefixtures("fresh_loggers")
+class TestLegacyRegistrations:
+    # criterio: 18-C21
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_registration_without_expiry_gets_one_at_startup(self, tmp_path: Path) -> None:
+        FakeInteracta().install()
+        client_id, path = await _legacy_registration(tmp_path)
+        started = datetime.now(tz=UTC)
+        net = network_server(tmp_path, client_registration_ttl=_SHORT_TTL)
+        with capture_logs() as logs:
+            async with http_client(net.app, PUBLIC_URL) as http:
+                expiry = _expiry(path)
+                signed = await login(http, PERSON_A, resource=RESOURCE, client_id=client_id)
+        assert expiry is not None
+        lifetime = (expiry - started).total_seconds()
+        assert _SHORT_TTL - 5 <= lifetime <= _SHORT_TTL + 5
+        assert signed.client_id == client_id
+        assert signed.tokens["access_token"]
+        assert registration_files(net.settings.state_dir) == [path]
+        (line,) = [entry for entry in logs if entry["event"] == "mcp.state_registrations_expiring"]
+        assert line["count"] == 1
+        assert client_id not in str(logs)
+
+    # criterio: 18-C21
+    @pytest.mark.asyncio
+    async def test_expiry_then_counts_from_that_startup(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        client_id, _path = await _legacy_registration(tmp_path)
+        net = network_server(tmp_path, client_registration_ttl=_SHORT_TTL)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            shift_state_clock(monkeypatch, _SHORT_TTL + 60)
+            response = await authorize(http, client_id, _pkce()[1], RESOURCE)
+        assert response.status_code != _FOUND
+
+    # criterio: 18-C21
+    @pytest.mark.asyncio
+    async def test_second_startup_does_not_move_the_expiry(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _client_id, path = await _legacy_registration(tmp_path)
+        async with http_client(network_server(tmp_path).app, PUBLIC_URL):
+            first = _expiry(path)
+        shift_state_clock(monkeypatch, 1000)
+        with capture_logs() as logs:
+            async with http_client(network_server(tmp_path).app, PUBLIC_URL):
+                second = _expiry(path)
+        assert first is not None
+        assert second == first
+        assert not [e for e in logs if e["event"] == "mcp.state_registrations_expiring"]
+
+    # criterio: 18-C21
+    @pytest.mark.asyncio
+    async def test_entry_of_another_key_is_left_byte_for_byte(self, tmp_path: Path) -> None:
+        client_id, path = await _legacy_registration(tmp_path, server_key=OTHER_SERVER_KEY)
+        before = path.read_bytes()
+        net = network_server(tmp_path)
+        with capture_logs() as logs:
+            async with http_client(net.app, PUBLIC_URL) as http:
+                response = await authorize(http, client_id, _pkce()[1], RESOURCE)
+        assert path.read_bytes() == before
+        assert response.status_code != _FOUND
+        (line,) = [e for e in logs if e["event"] == "mcp.state_registrations_unreadable"]
+        assert (line["log_level"], line["count"]) == ("warning", 1)
+        assert client_id not in str(logs)
+
+    # criterio: 18-C21
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "Contenuto-riservato che non è JSON",
+            '["Contenuto-riservato"]',
+            '{"value": "Contenuto-riservato"}',
+            '{"value": {"__encrypted_data__": "Contenuto-riservato"}}',
+        ],
+        ids=["non_json", "lista", "valore_testo", "non_cifrato"],
+    )
+    async def test_file_not_understood_is_left_as_it_is(self, tmp_path: Path, content: str) -> None:
+        _client_id, path = await _legacy_registration(tmp_path)
+        odd = path.with_name("S_voce_strana-00000000.json")
+        odd.write_text(content, encoding="utf-8")
+        with capture_logs() as logs:
+            async with http_client(network_server(tmp_path).app, PUBLIC_URL):
+                pass
+        assert odd.read_text(encoding="utf-8") == content
+        assert _expiry(path) is not None
+        (line,) = [e for e in logs if e["event"] == "mcp.state_registrations_unreadable"]
+        assert line["count"] == 1
+        assert "riservato" not in str(logs)
+
+    # criterio: 18-C21
+    @pytest.mark.asyncio
+    async def test_registrations_with_an_expiry_are_not_rewritten(self, tmp_path: Path) -> None:
+        net = network_server(tmp_path)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            await register(http)
+        (path,) = registration_files(net.settings.state_dir)
+        before = path.read_bytes()
+        async with http_client(network_server(tmp_path).app, PUBLIC_URL):
+            pass
+        assert path.read_bytes() == before
+
+    # criterio: 18-C20
+    @pytest.mark.asyncio
+    async def test_failure_of_the_whole_step_does_not_stop_the_server(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        await _legacy_registration(tmp_path)
+
+        def broken(*_args: Any, **_kwargs: Any) -> Any:
+            raise PermissionError("/percorso/riservato")
+
+        monkeypatch.setattr(Path, "glob", broken)
+        with capture_logs() as logs:
+            async with http_client(network_server(tmp_path).app, PUBLIC_URL) as http:
+                monkeypatch.undo()
+                health = await http.get("/health")
+        assert health.status_code == _OK
+        (line,) = [e for e in logs if e["event"] == "mcp.state_cleanup_failed"]
+        assert line["error"] == "PermissionError"
+        assert "riservato" not in str(logs)

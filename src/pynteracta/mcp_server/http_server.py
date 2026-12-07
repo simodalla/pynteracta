@@ -61,7 +61,11 @@ from pynteracta.mcp_server.server import (
     server_instructions,
 )
 from pynteracta.mcp_server.sources import Person, PersonSessions
-from pynteracta.mcp_server.state_cleanup import CLEANUP_INTERVAL_SECONDS, StateCleaner
+from pynteracta.mcp_server.state_cleanup import (
+    CLEANUP_INTERVAL_SECONDS,
+    LegacyRegistrations,
+    StateCleaner,
+)
 from pynteracta.mcp_server.writes import WriteBudget
 
 # Lo scope minimo che il tenant accetta allo scambio del token Google (ADR 0002).
@@ -236,6 +240,13 @@ def build_http_server(
         jwt_signing_key=keys.jwt_signing_key,
         require_authorization_consent="remember",
     )
+    # Le registrazioni salvate senza scadenza la ricevono al primo avvio (18-C21).
+    legacy = LegacyRegistrations(
+        state_dir=settings.state_dir,
+        store=store,
+        fernet=Fernet(keys.storage_fernet_key),
+        ttl=settings.client_registration_ttl,
+    )
     sessions = PersonSessions(
         base_url=str(profile.base_url),
         base_path=profile.base_path,
@@ -264,7 +275,9 @@ def build_http_server(
         mask_error_details=True,
         auth=provider,
         # Le voci scadute dello stato si cancellano all'avvio e poi ogni ora (RNF-014d).
-        lifespan=StateCleaner(files, interval=CLEANUP_INTERVAL_SECONDS).lifespan,
+        lifespan=StateCleaner(
+            files, interval=CLEANUP_INTERVAL_SECONDS, prepare=legacy.expire
+        ).lifespan,
     )
     _register(mcp, context, rate_limit=settings.rate_limit)
     return mcp
