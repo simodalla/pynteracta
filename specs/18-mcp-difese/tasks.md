@@ -26,7 +26,7 @@ di soli documenti `docs:`.
      reale e T08 comprende la correzione di `bridge_client.py`;
   3. commit `test: …` (18-T01).
 
-### [ ] T02 – Contratti su fastmcp e py-key-value
+### [x] T02 – Contratti su fastmcp e py-key-value
 
 - Criteri: nessuno (protegge 18-C15, 18-C16, 18-C18, 18-C19, 18-C21)
 - Dipende da: nessuno
