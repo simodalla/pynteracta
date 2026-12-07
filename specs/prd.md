@@ -532,7 +532,10 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
   restituisce la richiesta senza inviarla, validazione dei campi custom contro la definizione
   dei post. Valgono RF-025 e RNF-009. Mai via MCP senza un nuovo ADR: eliminazione dei post,
   marcatura per cancellazione, scritture dell'area admin. *(ADR 0003, 2026-11-29; realizzato
-  dalla spec 15, 2026-12-02, su stdio e in rete.)*
+  dalla spec 15, 2026-12-02, su stdio e in rete.)* Il tetto vale per tutti i gruppi, task
+  compresi. *(Precisato da
+  [ADR 0008](adr/0008-scritture-dei-task-nel-tetto-del-server-mcp.md), 2026-12-07; da
+  realizzare con la spec 18.)*
   - RF-031a. Accensione: gruppi `tasks`, `comments`, `posts`, `workflow` con `--enable-writes`
     (elenco con virgole, opzione ripetibile), `--enable-task-writes` alias di `tasks`; su stdio
     solo da riga di comando o argomenti di `serve()` e `build_server()`; in rete con opzione >
@@ -548,7 +551,11 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     riletture vere, che restituisce metodo, percorso e corpo senza inviarli; validazione dei
     campi custom e di screen contro la definizione o lo screen prima dell'invio (campo
     sconosciuto, tipo, voce, obbligatori salvo le bozze), senza ripetere il valore; nessuna
-    difesa dipende dalla conferma del client. *(Spec 15, 2026-12-02.)*
+    difesa dipende dalla conferma del client. *(Spec 15, 2026-12-02.)* Il tetto conta le
+    scritture partite di tutti i gruppi, `tasks` compreso, con un contatore unico; ha
+    effetto anche con i soli task accesi; l'allowlist resta facoltativa con i soli task.
+    *(Precisato da [ADR 0008](adr/0008-scritture-dei-task-nel-tetto-del-server-mcp.md),
+    2026-12-07; da realizzare con la spec 18.)*
   - RF-031c. Strumenti: `get_post_capabilities` sempre attivo; `add_comment`; `create_post`
     (titolo, descrizione, campi custom, bozza; visibilità, annuncio e stato iniziale quelli
     predefiniti di Interacta), `edit_post` come patch con rilettura e token del modello, che non
@@ -888,3 +895,6 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   RNF-003 precisato (la sostituzione è realizzata; tipi verificati su 3.12 in locale e su
   3.12–3.15 in CI), RNF-006 precisato (verifica dei tipi e unit test su 3.12–3.15). Nessun
   requisito nuovo.
+- 2026-12-07: [ADR 0008](adr/0008-scritture-dei-task-nel-tetto-del-server-mcp.md) (le
+  scritture dei task contano nel tetto del server MCP; precisa la decisione 8 di ADR 0003):
+  RF-031 e RF-031b precisati. Da realizzare con la spec 18. Nessun requisito nuovo.
