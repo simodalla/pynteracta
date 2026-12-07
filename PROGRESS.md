@@ -2418,3 +2418,48 @@ Chiusa dopo la spec 17 (M41), che era già su `main`.
   predefinite: i test di 16-C05 e 16-C06 potrebbero controllare anche il livello della
   segnalazione, per proteggere da soli le righe della configurazione.
 - Gli hook pre-commit non sono installati in questo clone (`uv run pre-commit install`).
+
+## M42 — Difese del server MCP — completata 2026-12-07
+
+Diciottesima spec del metodo: [`specs/18-mcp-difese/`](specs/18-mcp-difese/) (`spec.md`,
+`plan.md`, `tasks.md`, `verifica.md`), branch `m42_mcp_difese`, con
+[ADR 0008](specs/adr/0008-scritture-dei-task-nel-tetto-del-server-mcp.md). Nasce dall'analisi
+di sicurezza del server MCP del 2026-12-07. Patch **0.19.3**.
+
+### Fatto
+
+- Le scritture dei task contano nel tetto (`--max-writes`), con un contatore unico per tutti i
+  gruppi: per processo su stdio, per persona in rete; le descrizioni dei tre strumenti dei task
+  nominano il limite e `writes_remaining` è un numero anche con i soli task (18-T03, 18-T04).
+- Traccia delle scritture: una riga `mcp.write` al livello `INFO` per ogni scrittura inviata,
+  rifiutata da allowlist o tetto, o fatta in prova, con strumento, gruppo, esito e id tecnici;
+  in rete l'identificativo opaco della riga di accesso; mai contenuti (18-T05…18-T07).
+- Stato del server di rete limitato nel tempo: `client_registration_ttl` (30 giorni,
+  rinnovati a ogni token ottenuto), pulizia dei file scaduti all'avvio e ogni ora, scadenza
+  data alle registrazioni già salvate (18-T08…18-T10).
+- Caratterizzazione del ponte e contratti su fastmcp e py-key-value prima di toccare il codice
+  (18-T01, 18-T02); guide, `docs/cli.md`, `docs/logging.md`, PRD (RNF-014c, RNF-014d) e
+  `CLAUDE.md` (18-T11, 18-T12).
+- 168 unit test nuovi (2945 → 3113); copertura totale 96,89 % → 96,91 %.
+
+### Decisioni oltre la spec
+
+- `GoogleProvider` di fastmcp non accetta la durata delle registrazioni che `OAuthProxy`
+  conosce: il server imposta l'attributo `_client_registration_ttl_seconds`, fissato da un
+  test di contratto. Va ricontrollato a ogni aggiornamento di fastmcp.
+- Il ponte riconosceva già una registrazione sparita dal server: nessuna modifica a
+  `bridge_client.py`.
+- La riga della traccia porta anche `comment_id`; le registrazioni già salvate lasciano due
+  eventi di log con il solo conteggio (`mcp.state_registrations_expiring`,
+  `mcp.state_registrations_unreadable`).
+- `trace.py` importa `mcp_server.errors` e quindi fastmcp, diversamente dal piano.
+
+### Follow-up
+
+- Le voci dello stato scritte con una chiave del server diversa non scadono e non si
+  cancellano da sole: restano finché chi gestisce il server non svuota la cartella.
+- Fuori ambito e ancora aperti dall'analisi di sicurezza: limite di frequenza sugli endpoint
+  OAuth non autenticati, rifiuto dell'HTTP in chiaro fuori da loopback, revoca di una singola
+  persona, rotazione della chiave del server.
+- Note di rilascio della 0.19.3: chi usa i soli task trova il tetto di 20 scritture per
+  sessione (`--max-writes` per alzarlo).

@@ -1,6 +1,6 @@
 # 18 – Difese del server MCP: task nel tetto, traccia delle scritture, pulizia dello stato
 
-Stato: approvata
+Stato: chiusa
 Branch: `m42_mcp_difese`
 Requisiti del PRD: RF-031, RF-031b, RF-027b, RF-027c, RF-028a, RF-028c, RF-029, RNF-001, RNF-009, RNF-013, RNF-014, RNF-014a, RNF-014b
 Dipende da: 11, 14, 15; [ADR 0008](../adr/0008-scritture-dei-task-nel-tetto-del-server-mcp.md)
