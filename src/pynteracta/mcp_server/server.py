@@ -218,7 +218,7 @@ class ServerContext:
     def write_identity(self) -> dict[str, Any]:
         """I campi delle scritture di ``get_current_identity``, uguali nei due trasporti.
 
-        ``writes_remaining`` è ``None`` se nessun gruppo con tetto è acceso.
+        ``writes_remaining`` è ``None`` se nessun gruppo è acceso.
         """
         policy = self.policy
         remaining = self.budget.remaining(self.source.budget_key()) if policy.budgeted else None
@@ -244,8 +244,8 @@ class ServerContext:
         return WriteLimitReachedError(self.policy.max_writes, idle_timeout=self.budget.idle_timeout)
 
     def require_budget(self, group: WriteGroup) -> None:
-        """Rifiuta una scrittura di un gruppo con tetto se il tetto è raggiunto (anche in prova)."""
-        if group.budgeted and self.budget.remaining(self.source.budget_key()) == 0:
+        """Rifiuta una scrittura se il tetto è raggiunto (anche in prova), per ogni gruppo."""
+        if self.budget.remaining(self.source.budget_key()) == 0:
             raise self._limit_reached()
 
     def send_write[T](  # noqa: PLR0913
@@ -262,12 +262,12 @@ class ServerContext:
         """L'unico punto da cui parte una scrittura degli strumenti.
 
         In prova restituisce metodo, percorso e corpo senza inviare e senza toccare il tetto.
-        Altrimenti conta la scrittura nel tetto (gruppi diversi da ``tasks``), segna l'inizio
+        Altrimenti conta la scrittura nel tetto (tutti i gruppi, ADR 0008), segna l'inizio
         della richiesta nella ``WritePhase`` e invia; ``result`` riduce la risposta.
         """
         if self.policy.dry_run:
             return {"dry_run": True, "method": method, "path": path, "body": body}
-        if group.budgeted and not self.budget.consume(self.source.budget_key()):
+        if not self.budget.consume(self.source.budget_key()):
             raise self._limit_reached()
         write.begin(method, path)
         response = send()

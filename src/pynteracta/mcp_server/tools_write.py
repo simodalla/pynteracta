@@ -133,6 +133,7 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
                 "assignee_group_id": assignee_group_id,
                 "watcher_user_ids": watcher_user_ids or None,
             }
+            ctx.require_budget(WriteGroup.TASKS)
             check_post_community(ctx, client, post_id)
             # Lo stesso corpo che ``tasks.create`` costruisce, per la prova.
             body = build_write_body(
@@ -187,6 +188,7 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             if not changes:
                 msg = "pass at least one field to change"
                 raise ArgumentError(msg)
+            ctx.require_budget(WriteGroup.TASKS)
             # Il server sostituisce il task intero: ciò che non cambia si rimanda come riletto.
             read = client.tasks.get(task_id)
             check_post_community(ctx, client, read.post_id)
@@ -213,6 +215,7 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
     def delete_task(task_id: TaskId) -> dict[str, Any]:
         write = WritePhase()
         with ctx.session(write) as client:
+            ctx.require_budget(WriteGroup.TASKS)
             if ctx.policy.communities:
                 check_post_community(ctx, client, client.tasks.get(task_id).post_id)
             return ctx.send_write(

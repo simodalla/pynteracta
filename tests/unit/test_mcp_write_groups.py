@@ -243,7 +243,9 @@ class TestContext:
         assert context.budget.consume(LOCAL_KEY)
         with pytest.raises(WriteLimitReachedError):
             context.require_budget(WriteGroup.COMMENTS)
-        context.require_budget(WriteGroup.TASKS)  # i task non hanno tetto
+        # ADR 0008: il tetto vale anche per i task.
+        with pytest.raises(WriteLimitReachedError):
+            context.require_budget(WriteGroup.TASKS)
 
     # criterio: 15-C43
     def test_send_write_counts_and_begins(self) -> None:
@@ -274,11 +276,14 @@ class TestContext:
             )
         assert sent == []
 
-    # criterio: 15-C43
-    def test_send_write_of_tasks_is_not_counted(self) -> None:
+    # criterio: 18-C02
+    def test_send_write_of_tasks_is_counted(self) -> None:
+        """ADR 0008 supera 15-C15: anche i task consumano il tetto."""
         context = _context(_policy(["tasks", "comments"], [12], max_writes=1))
         context.send_write(WritePhase(), WriteGroup.TASKS, "POST", "p", {}, send=lambda: None)
-        assert context.budget.remaining(LOCAL_KEY) == 1
+        assert context.budget.remaining(LOCAL_KEY) == 0
+        with pytest.raises(WriteLimitReachedError):
+            context.require_budget(WriteGroup.TASKS)
 
     # criterio: 15-C15
     # criterio: 15-C17
@@ -318,16 +323,17 @@ class TestIdentity:
         assert data["max_writes"] == 20  # noqa: PLR2004
         assert data["writes_remaining"] is None
 
-    # criterio: 15-C11
+    # criterio: 18-C03
     @pytest.mark.asyncio
     @respx.mock
-    async def test_only_tasks_have_no_remaining_writes(self, tmp_path: Path) -> None:
+    async def test_only_tasks_have_remaining_writes(self, tmp_path: Path) -> None:
+        """ADR 0008 supera 15-C11: con i soli task ``writes_remaining`` è un numero."""
         mock_sa_token()
         mock_identity()
         async with _client(tmp_path, enable_task_writes=True) as client:
             data = data_of(await call(client, "get_current_identity"))
         assert data["write_groups"] == ["tasks"]
-        assert data["writes_remaining"] is None
+        assert data["writes_remaining"] == data["max_writes"] == 20  # noqa: PLR2004
 
     # criterio: 15-C11
     @pytest.mark.asyncio
@@ -705,3 +711,102 @@ class TestLogs:
         assert "http.request" in logs
         for value in (SECRET_TITLE, SECRET_TEXT, SECRET_COMMENT, SECRET_FIELD, "riservato"):
             assert value not in logs, value
+
+
+_TASK_WRITE_TOOLS = ("create_task", "edit_task", "delete_task")
+
+
+async def _remaining(client: Client[Any]) -> int:
+    return data_of(await call(client, "get_current_identity", {}))["writes_remaining"]
+
+
+class TestTaskCap:
+    """Le scritture dei task nel tetto (spec 18, ADR 0008)."""
+
+    # criterio: 18-C01
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("third", _TASK_WRITE_TOOLS)
+    @respx.mock
+    async def test_third_task_write_is_refused_without_a_request(
+        self, tmp_path: Path, third: str
+    ) -> None:
+        mock_sa_token()
+        interacta = WriteInteracta()
+        respx.route().mock(side_effect=interacta)
+        async with _client(tmp_path, enable_writes=["tasks"], max_writes=2) as client:
+            created = await call(client, "create_task", write_calls()["create_task"])
+            interacta.failure = httpx.Response(409, json={})
+            conflict = await call(client, "edit_task", write_calls()["edit_task"])
+            interacta.failure = None
+            sent = len(interacta.requests)
+            refused = await call(client, third, write_calls()[third])
+        assert created.is_error is False, text_of(created)
+        assert text_of(conflict).startswith("[conflict] ")
+        assert text_of(refused).startswith("[write_limit_reached] ")
+        assert len(interacta.writes()) == 2  # noqa: PLR2004
+        assert len(interacta.requests) == sent
+
+    # criterio: 18-C02
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("third", WRITE_TOOLS)
+    @respx.mock
+    async def test_tasks_and_other_groups_share_one_counter(
+        self, tmp_path: Path, third: str
+    ) -> None:
+        mock_sa_token()
+        interacta = WriteInteracta()
+        respx.route().mock(side_effect=interacta)
+        async with _all_groups(tmp_path, max_writes=2) as client:
+            await call(client, "create_task", write_calls()["create_task"])
+            await call(client, "add_comment", write_calls()["add_comment"])
+            refused = await call(client, third, write_calls()[third])
+        assert text_of(refused).startswith("[write_limit_reached] ")
+        assert len(interacta.writes()) == 2  # noqa: PLR2004
+
+    # criterio: 18-C03
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_remaining_writes_go_down_with_task_writes(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        respx.route().mock(side_effect=WriteInteracta())
+        async with _client(tmp_path, enable_writes=["tasks"], max_writes=5) as client:
+            before = await _remaining(client)
+            await call(client, "create_task", write_calls()["create_task"])
+            after = await _remaining(client)
+        assert (before, after) == (5, 4)
+
+    # criterio: 18-C04
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("tool", _TASK_WRITE_TOOLS)
+    @respx.mock
+    async def test_refusals_before_sending_do_not_count(self, tmp_path: Path, tool: str) -> None:
+        mock_sa_token()
+        interacta = WriteInteracta(community_id=OTHER)
+        respx.route().mock(side_effect=interacta)
+        async with _client(
+            tmp_path, enable_writes=["tasks"], write_communities=[str(ALLOWED)], max_writes=5
+        ) as client:
+            outside = await call(client, tool, write_calls()[tool])
+            invalid = await call(client, "create_task", {"post_id": POST, "title": " "})
+            remaining = await _remaining(client)
+        assert text_of(outside).startswith("[write_not_allowed] ")
+        assert text_of(invalid).startswith("[validation] ")
+        assert interacta.writes() == []
+        assert remaining == 5  # noqa: PLR2004
+
+    # criterio: 18-C04
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("tool", _TASK_WRITE_TOOLS)
+    @respx.mock
+    async def test_dry_run_does_not_count(self, tmp_path: Path, tool: str) -> None:
+        mock_sa_token()
+        interacta = WriteInteracta()
+        respx.route().mock(side_effect=interacta)
+        async with _client(
+            tmp_path, enable_writes=["tasks"], dry_run_writes=True, max_writes=5
+        ) as client:
+            data = data_of(await call(client, tool, write_calls()[tool]))
+            remaining = await _remaining(client)
+        assert data["dry_run"] is True
+        assert interacta.writes() == []
+        assert remaining == 5  # noqa: PLR2004

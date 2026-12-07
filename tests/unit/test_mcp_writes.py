@@ -131,11 +131,17 @@ def test_defaults_and_fixed_order() -> None:
 
 
 # criterio: 15-C04
-def test_budgeted_groups() -> None:
-    assert not WritePolicy.from_values(groups=["tasks"]).budgeted
+# criterio: 18-C03
+def test_every_group_counts_in_the_cap() -> None:
+    """ADR 0008: il tetto vale per tutti i gruppi, task compresi."""
+    assert not WritePolicy.from_values().budgeted
+    assert WritePolicy.from_values(groups=["tasks"]).budgeted
     assert WritePolicy.from_values(groups=["comments"], communities=["1"]).budgeted
-    assert WriteGroup.TASKS.budgeted is False
-    assert all(group.budgeted for group in WriteGroup if group is not WriteGroup.TASKS)
+
+
+def test_only_tasks_do_not_need_the_allowlist() -> None:
+    assert WriteGroup.TASKS.needs_allowlist is False
+    assert all(group.needs_allowlist for group in WriteGroup if group is not WriteGroup.TASKS)
 
 
 # criterio: 15-C04

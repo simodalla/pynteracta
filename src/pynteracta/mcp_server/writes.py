@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Politica delle scritture a gruppi e contatore del tetto del server MCP (spec 15).
+"""Politica delle scritture a gruppi e contatore del tetto del server MCP (spec 15, spec 18).
 
 La politica è decisa all'avvio (riga di comando su stdio, impostazioni in rete) ed è immutabile:
 gruppi accesi, allowlist di community, tetto di scritture e modalità di prova. Il contatore
-conta le scritture dei gruppi ``comments``, ``posts`` e ``workflow`` per chiave: ``"local"`` su
+conta le scritture di tutti i gruppi, task compresi (ADR 0008), per chiave: ``"local"`` su
 stdio, che dura quanto il processo; il ``sub`` Google della persona in rete, azzerato dopo
 ``idle_timeout`` secondi senza chiamate di quella persona.
 
@@ -37,8 +37,8 @@ class WriteGroup(StrEnum):
     WORKFLOW = "workflow"
 
     @property
-    def budgeted(self) -> bool:
-        """Se le scritture del gruppo contano nel tetto e ne sono bloccate (non i task)."""
+    def needs_allowlist(self) -> bool:
+        """Se il gruppo si accende solo con un'allowlist di community (non i soli task)."""
         return self is not WriteGroup.TASKS
 
 
@@ -113,7 +113,7 @@ class WritePolicy:
 
     def __post_init__(self) -> None:
         parse_max_writes(self.max_writes)
-        needing = [group.value for group in self.ordered_groups if group.budgeted]
+        needing = [group.value for group in self.ordered_groups if group.needs_allowlist]
         if needing and not self.communities:
             msg = (
                 f"The write groups {', '.join(needing)} need an allowlist of communities: "
@@ -166,8 +166,8 @@ class WritePolicy:
 
     @property
     def budgeted(self) -> bool:
-        """Se almeno un gruppo acceso conta nel tetto."""
-        return any(group.budgeted for group in self.groups)
+        """Se il tetto ha effetto: con qualunque gruppo acceso, task compresi (ADR 0008)."""
+        return bool(self.groups)
 
     def enabled(self, group: WriteGroup) -> bool:
         return group in self.groups

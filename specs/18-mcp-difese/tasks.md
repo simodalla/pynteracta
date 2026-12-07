@@ -40,7 +40,7 @@ di soli documenti `docs:`.
   1. scrivere i quattro test di contratto, verdi su fastmcp 4.2.7;
   2. commit `test: …` (18-T02).
 
-### [ ] T03 – Task nel tetto di scritture
+### [x] T03 – Task nel tetto di scritture
 
 - Criteri: 18-C01, 18-C02, 18-C03, 18-C04
 - Dipende da: nessuno
