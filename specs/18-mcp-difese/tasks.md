@@ -173,7 +173,7 @@ di soli documenti `docs:`.
   3. `http_server.py`: la migrazione parte nel `lifespan` prima della pulizia;
   4. commit `fix(mcp): …` (18-T10).
 
-### [ ] T11 – Documentazione del sito
+### [x] T11 – Documentazione del sito
 
 - Criteri: 18-C23
 - Dipende da: T04, T07, T10

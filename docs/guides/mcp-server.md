@@ -139,7 +139,7 @@ The tools of a group that is not enabled do not exist: the client does not list 
 |---|---|---|
 | `--enable-writes` | groups, comma-separated or repeated: `tasks`, `comments`, `posts`, `workflow` | none |
 | `--write-communities` | ids of the communities where writes are allowed, comma-separated or repeated | none |
-| `--max-writes` | maximum writes of `comments`, `posts` and `workflow` (a whole number, at least 1) | 20 |
+| `--max-writes` | maximum writes of all the groups enabled, tasks included (a whole number, at least 1) | 20 |
 | `--dry-run-writes` | write tools return the request they would send, and send nothing | off |
 
 `--enable-task-writes` is the same as `--enable-writes tasks`. On this local server these
@@ -157,10 +157,18 @@ They hold whatever the client does:
   community (or, for `create_post`, in a listed community); the server reads the post again to
   know its community and answers `write_not_allowed` otherwise, before any write. When the
   allowlist is given, it applies to tasks too.
-- **Write limit.** Every write request of `comments`, `posts` and `workflow` sent to Interacta
-  counts, even when it ends in a conflict or an unknown outcome; rejections before sending
-  (arguments, validation, allowlist) and dry runs do not. When the limit is reached those tools
-  answer `write_limit_reached` until the server is restarted. Task writes are not counted.
+- **Write limit.** Every write request sent to Interacta counts, whatever the group: tasks,
+  comments, posts and workflow share one counter. A request counts even when it ends in a
+  conflict or an unknown outcome; rejections before sending (arguments, validation, allowlist)
+  and dry runs do not. When the limit is reached every write tool answers
+  `write_limit_reached` until the server is restarted, and `get_current_identity` reports
+  what is left in `writes_remaining`.
+
+    !!! note "If you enable only tasks"
+
+        Task writes used to be outside the limit. Now a session that creates, edits or deletes
+        more than 20 tasks is stopped with `write_limit_reached`: raise `--max-writes` if you
+        need more in one session.
 - **Dry run.** With `--dry-run-writes` every write tool, tasks included, does all its reads and
   checks and returns `{"dry_run": true, "method", "path", "body"}` instead of writing.
 - **Field validation.** Custom and screen field values are checked against the post definition
@@ -375,6 +383,34 @@ The [audit log](../logging.md) records the calls made on behalf of the model. En
 profile, or with `--audit-log-file` before `mcp serve`, to keep a trace of what the model did.
 Request and response bodies are recorded only with `audit_log_bodies`, and then they contain
 the contents of posts and tasks.
+
+### Keep a trace: the write trace
+
+Besides the audit log, the server writes one log line, `mcp.write`, for every write of a tool,
+at level `INFO` on standard error, whether or not the audit log is on:
+
+- a write **sent** to Interacta, with its outcome: `ok`, `conflict`, `unknown_outcome` or
+  `error` (with the error category in `category`);
+- a write **refused** by the defences: `write_not_allowed` (community outside the allowlist)
+  or `write_limit_reached`;
+- a write done as a **dry run**: `dry_run`.
+
+| Field | Content |
+|---|---|
+| `tool`, `group` | the tool called and its write group |
+| `outcome` | one of the values above |
+| `category` | only with `outcome: error`: the category of the error, as in [Errors](#errors) |
+| `community_id`, `post_id`, `task_id`, `comment_id` | the Interacta ids the server knows at that point; a successful creation carries the id of what it created |
+
+The line never carries titles, descriptions, comment texts, field values, names, email
+addresses, ids of users or groups, tokens or request and response bodies. Reads, invalid
+arguments and field validation errors leave no line: they are mistakes of the caller, not
+decisions of the defences. With `--log-level WARNING` or higher the trace is not written.
+
+```json
+{"tool": "create_task", "group": "tasks", "outcome": "ok", "post_id": 21269, "task_id": 7001, "level": "info", "logger": "pynteracta.mcp_server.trace", "timestamp": "2026-12-07T10:15:02.151470Z", "event": "mcp.write"}
+{"tool": "add_comment", "group": "comments", "outcome": "write_not_allowed", "community_id": 34, "post_id": 501, "level": "info", "logger": "pynteracta.mcp_server.trace", "timestamp": "2026-12-07T10:15:09.482113Z", "event": "mcp.write"}
+```
 
 ## Logs and standard output
 
