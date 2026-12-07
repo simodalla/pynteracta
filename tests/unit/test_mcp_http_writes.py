@@ -104,6 +104,24 @@ class TestPersonBudget:
         assert remaining == (0, 1)
         assert len(interacta.writes()) == 3  # noqa: PLR2004
 
+    # criterio: 18-C05
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_task_writes_count_per_person(self, tmp_path: Path) -> None:
+        interacta = _install()
+        net = _server(tmp_path, enable_writes=["tasks"], max_writes=1)
+        task = write_calls()["create_task"]
+        async with http_client(net.app, PUBLIC_URL) as http:
+            a = (await login(http, PERSON_A, resource=RESOURCE)).tokens["access_token"]
+            b = (await login(http, PERSON_B, resource=RESOURCE)).tokens["access_token"]
+            first = await _call(net, a, "create_task", task)
+            second = await _call(net, a, "create_task", task)
+            other = await _call(net, b, "create_task", task)
+        assert first.is_error is False, first.content
+        assert str(second.content[0].text).startswith("[write_limit_reached] ")
+        assert other.is_error is False, other.content
+        assert len(interacta.writes()) == 2  # noqa: PLR2004
+
     # criterio: 15-C16
     @pytest.mark.asyncio
     @respx.mock

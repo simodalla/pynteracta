@@ -58,7 +58,7 @@ di soli documenti `docs:`.
      `send_write()` e `write_identity()` senza l'eccezione;
   5. commit `fix(mcp): …` (18-T03).
 
-### [ ] T04 – Descrizioni dei task, aiuto della CLI e tetto in rete
+### [x] T04 – Descrizioni dei task, aiuto della CLI e tetto in rete
 
 - Criteri: 18-C05, 18-C06
 - Dipende da: T03

@@ -74,8 +74,8 @@ def mcp_serve(  # noqa: PLR0913
         typer.Option(
             "--max-writes",
             help=(
-                "Maximum writes of comments, posts and workflow (default 20): per process on "
-                "stdio, per person on the network."
+                "Maximum writes of all the groups enabled, tasks included (default 20): per "
+                "process on stdio, per person on the network."
             ),
         ),
     ] = None,

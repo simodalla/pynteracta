@@ -33,7 +33,7 @@ from pynteracta.mcp_server.fields import (
     validate_values,
 )
 from pynteracta.mcp_server.tools_read import READ_ONLY, THIRD_PARTY_NOTICE
-from pynteracta.mcp_server.tools_write import PEOPLE, WRITE
+from pynteracta.mcp_server.tools_write import LIMIT, PEOPLE, WRITE
 from pynteracta.mcp_server.writes import WriteGroup
 from pynteracta.models.facade.communities import FieldType
 from pynteracta.models.generated.external_v2 import (
@@ -64,10 +64,6 @@ MARKDOWN = (
     "of any level become bold lines; anything else stays literal text."
 )
 CONFIRM = "Ask the person to confirm before writing."
-LIMIT = (
-    "Each write sent counts against the session limit (`writes_remaining` in "
-    "`get_current_identity`)."
-)
 
 _ADD_COMMENT = (
     "Add a comment to a post, optionally as a reply to another comment "

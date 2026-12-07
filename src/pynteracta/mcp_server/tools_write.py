@@ -44,6 +44,11 @@ PEOPLE = (
     "users, assignees and watchers of tasks read with `get_task`, the current identity) or "
     "ask the person: this server cannot search or list users or groups."
 )
+# Il tetto vale per le scritture di tutti i gruppi, task compresi (ADR 0008).
+LIMIT = (
+    "Each write sent counts against the session limit (`writes_remaining` in "
+    "`get_current_identity`)."
+)
 _OUTCOME = (
     "If the result is `unknown_outcome`, do not call again before checking the state of the task."
 )
@@ -51,18 +56,18 @@ _CREATE_TASK = (
     "Create a task on a post. Title, due date and one assignee (a user or a group) are "
     "required; description, priority and watchers are optional. Only the fields you pass are "
     f"sent. Returns the task id, its `occ_token`, title and the web link of the post. {PEOPLE} "
-    f"Ask the person to confirm before creating. {_OUTCOME}"
+    f"{LIMIT} Ask the person to confirm before creating. {_OUTCOME}"
 )
 _EDIT_TASK = (
     "Edit a task. Pass the `occ_token` read with `get_task` and only the fields to change: "
     "the others are kept as they are. If the task changed after you read it the result is a "
     "`conflict`: read it again with `get_task` and decide again. Returns the task id, the "
-    f"next `occ_token`, title and the web link of the post. {PEOPLE} Ask the person to "
-    f"confirm before editing. {_OUTCOME}"
+    f"next `occ_token`, title and the web link of the post. {PEOPLE} {LIMIT} Ask the person "
+    f"to confirm before editing. {_OUTCOME}"
 )
 _DELETE_TASK = (
-    "Delete a task permanently. Returns the id of the deleted task. Ask the person to confirm "
-    f"before deleting. {_OUTCOME}"
+    f"Delete a task permanently. Returns the id of the deleted task. {LIMIT} Ask the person "
+    f"to confirm before deleting. {_OUTCOME}"
 )
 
 _DUE = "ISO 8601 date-time with a time zone offset, e.g. 2026-12-31T18:00:00+01:00."

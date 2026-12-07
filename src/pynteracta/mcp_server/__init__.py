@@ -188,8 +188,8 @@ def serve(  # noqa: PLR0913
             ``workflow``), anche separati da virgole. Senza, il server espone solo le letture.
         write_communities: Id delle community in cui le scritture sono permesse; obbligatori
             con ``comments``, ``posts`` e ``workflow``.
-        max_writes: Tetto delle scritture di ``comments``, ``posts`` e ``workflow`` per
-            processo su stdio, per persona in rete; ``None`` vale 20.
+        max_writes: Tetto delle scritture di tutti i gruppi accesi, task compresi (ADR 0008),
+            per processo su stdio, per persona in rete; ``None`` vale 20.
         dry_run_writes: Le scritture restituiscono il corpo che invierebbero, senza inviarlo.
 
     Raises:

@@ -32,6 +32,7 @@ from mcp_helpers import (
 
 from pynteracta import mcp_server
 from pynteracta.mcp_server.errors import unknown_outcome_error
+from pynteracta.mcp_server.tools_write import LIMIT
 
 _POST_ID = 501
 _TASK_ID = 7001
@@ -722,6 +723,14 @@ class TestTaskDryRun:
 
 
 class TestTaskDescriptions:
+    # criterio: 18-C06
+    @pytest.mark.asyncio
+    async def test_task_tools_name_the_session_limit(self, tmp_path: Path) -> None:
+        async with connect(tmp_path, writes=True) as client:
+            tools = {tool.name: tool.description or "" for tool in await client.list_tools()}
+        for name in ("create_task", "edit_task", "delete_task"):
+            assert LIMIT in tools[name], name
+
     # criterio: 15-C20
     # criterio: 15-C21
     @pytest.mark.asyncio
