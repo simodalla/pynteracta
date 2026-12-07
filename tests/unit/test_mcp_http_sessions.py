@@ -79,6 +79,7 @@ class _Harness:
             idle_timeout=_IDLE,
             max_sessions=max_sessions,
             current_person=lambda: self.current,
+            opaque_id=lambda sub: f"opaco-{sub}",
             clock=self.clock,
             client_factory=self.factory,  # type: ignore[arg-type]
         )
@@ -99,6 +100,13 @@ class TestPersonSessions:
         assert first is again
         assert other is not first
         assert len(h.built) == 2  # noqa: PLR2004
+
+    # criterio: 18-C12
+    def test_trace_person_is_the_opaque_id_of_the_request(self) -> None:
+        harness = _Harness()
+        sessions = harness.sessions()
+        harness.current = Person(sub="sub-a", google_token="ya29.a")
+        assert sessions.trace_person() == "opaco-sub-a"
 
     # criterio: 15-C16
     def test_budget_key_is_the_person_of_the_request(self) -> None:

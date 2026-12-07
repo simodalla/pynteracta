@@ -232,6 +232,7 @@ def build_http_server(
         idle_timeout=settings.session_idle_timeout,
         max_sessions=settings.max_sessions,
         current_person=current_person,
+        opaque_id=keys.opaque_id,
     )
     context = ServerContext(
         profile=profile,

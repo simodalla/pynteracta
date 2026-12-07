@@ -104,7 +104,7 @@ di soli documenti `docs:`.
      e gruppo e annota gli id man mano che li conosce;
   4. commit `fix(mcp): …` (18-T06).
 
-### [ ] T07 – Traccia in rete e assenza di contenuti
+### [x] T07 – Traccia in rete e assenza di contenuti
 
 - Criteri: 18-C12, 18-C13
 - Dipende da: T06

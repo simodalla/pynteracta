@@ -299,7 +299,7 @@ class ServerContext:
             return
         if isinstance(error, WriteNotAllowedError) and error.community_id:
             write.note(community_id=error.community_id)
-        trace.log_write(write, outcome[0], category=outcome[1])
+        trace.log_write(write, outcome[0], category=outcome[1], person=self.source.trace_person())
 
     @property
     def tenant(self) -> str:

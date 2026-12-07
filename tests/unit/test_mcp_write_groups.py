@@ -228,6 +228,10 @@ class TestContext:
     def test_budget_key_on_stdio_is_local(self) -> None:
         assert _context(WritePolicy()).source.budget_key() == LOCAL_KEY
 
+    # criterio: 18-C12
+    def test_trace_person_on_stdio_is_nobody(self) -> None:
+        assert _context(WritePolicy()).source.trace_person() is None
+
     # criterio: 15-C43
     def test_check_community(self) -> None:
         context = _context(_policy(["comments"], [12]))

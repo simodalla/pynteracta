@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -12,12 +13,36 @@ import httpx
 import pytest
 import respx
 from fastmcp import Client
-from mcp_helpers import SA_PROFILE, call, mock_sa_token, text_of, write_config
-from mcp_write_helpers import ALLOWED, OTHER, POST, WRITE_TOOLS, WriteInteracta, write_calls
+from mcp_helpers import (
+    PERSON_CAPTION,
+    PERSON_EMAIL,
+    SA_PROFILE,
+    call,
+    mock_sa_token,
+    text_of,
+    write_config,
+)
+from mcp_write_helpers import (
+    ALLOWED,
+    MIXED_OUTCOMES,
+    MIXED_WRITES_CAP,
+    OTHER,
+    POST,
+    SECRET_COMMENT,
+    SECRET_FIELD,
+    SECRET_TEXT,
+    SECRET_TITLE,
+    WRITE_TOOLS,
+    WriteInteracta,
+    log_lines,
+    mixed_writes,
+    write_calls,
+)
 from structlog.testing import capture_logs
 
 from pynteracta import exceptions as exc
 from pynteracta import mcp_server
+from pynteracta.logging import setup_default_logging
 from pynteracta.mcp_server import trace
 from pynteracta.mcp_server.errors import (
     ArgumentError,
@@ -25,6 +50,7 @@ from pynteracta.mcp_server.errors import (
     WriteNotAllowedError,
     WritePhase,
 )
+from pynteracta.mcp_server.server import quiet_third_party_loggers
 from pynteracta.mcp_server.writes import WriteGroup
 
 _URL = "https://tenant.example/portal/api/external/v2/communication/tasks/manage/create-task/1"
@@ -331,3 +357,41 @@ class TestTraceOnStdio:
             assert text_of(result).startswith("[validation] "), text_of(result)
         assert interacta.writes() == []
         assert lines == []
+
+
+@pytest.mark.usefixtures("clean_logging")
+class TestNoContentOnStdio:
+    # criterio: 18-C12
+    # criterio: 18-C13
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("dry_run", [False, True], ids=["invio", "prova"])
+    @respx.mock
+    async def test_trace_has_no_person_and_logs_no_content(
+        self,
+        tmp_path: Path,
+        dry_run: bool,
+        capsys: pytest.CaptureFixture[str],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        setup_default_logging("DEBUG", json=True)
+        quiet_third_party_loggers()
+        mock_sa_token()
+        interacta = WriteInteracta()
+        respx.route().mock(side_effect=interacta)
+        async with _server(tmp_path, max_writes=MIXED_WRITES_CAP, dry_run_writes=dry_run) as client:
+            if dry_run:
+                for tool, arguments in write_calls().items():
+                    await call(client, tool, arguments)
+            else:
+                await mixed_writes(lambda tool, arguments: call(client, tool, arguments), interacta)
+        captured = capsys.readouterr()
+        logs = captured.err + captured.out + caplog.text
+        lines = log_lines(captured.err, trace.EVENT)
+        expected = {"dry_run"} if dry_run else MIXED_OUTCOMES
+        assert {line["outcome"] for line in lines} == expected
+        for line in lines:
+            assert "person" not in line
+        values = (SECRET_TITLE, SECRET_TEXT, SECRET_COMMENT, SECRET_FIELD, "riservato")
+        for value in (*values, PERSON_EMAIL, PERSON_CAPTION, "Rossi"):
+            assert value not in logs, value
