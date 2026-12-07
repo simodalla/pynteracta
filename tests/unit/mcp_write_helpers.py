@@ -7,7 +7,9 @@ Condiviso dai test su stdio (``test_mcp_write_groups.py``) e in rete
 
 from __future__ import annotations
 
+import json
 import re
+from collections.abc import Awaitable, Callable
 from typing import Any, cast
 
 import httpx
@@ -165,3 +167,56 @@ def write_calls(community_id: int = ALLOWED) -> dict[str, dict[str, Any]]:
 
 
 WRITE_TOOLS = tuple(write_calls())
+
+
+# La sequenza di ``mixed_writes`` invia undici scritture: con questo tetto la dodicesima è
+# rifiutata.
+MIXED_WRITES_CAP = 11
+MIXED_OUTCOMES = {
+    "ok",
+    "conflict",
+    "unknown_outcome",
+    "error",
+    "write_not_allowed",
+    "write_limit_reached",
+}
+
+
+async def mixed_writes(
+    call_tool: Callable[[str, dict[str, Any]], Awaitable[Any]], interacta: WriteInteracta
+) -> None:
+    """Scritture riuscite, rifiutate e fallite su tutti gli strumenti (18-C13).
+
+    Il server deve avere tutti i gruppi, l'allowlist ``ALLOWED`` e il tetto
+    ``MIXED_WRITES_CAP``. Gli argomenti portano i valori riconoscibili ``SECRET_*``.
+    """
+    await call_tool("get_current_identity", {})
+    for tool, arguments in write_calls().items():
+        result = await call_tool(tool, arguments)
+        assert result.is_error is False, (tool, result.content)
+    # I rifiuti dell'allowlist prima di raggiungere il tetto, che è controllato per primo.
+    interacta.community_id = OTHER
+    for tool, arguments in write_calls(OTHER).items():
+        assert (await call_tool(tool, arguments)).is_error is True, tool
+    interacta.community_id = ALLOWED
+    failures = (
+        (httpx.Response(409, json={}), "edit_post"),
+        (httpx.ReadTimeout("timed out"), "add_comment"),
+        (httpx.Response(403, json={}), "create_task"),
+    )
+    for failure, tool in failures:
+        interacta.failure = failure
+        assert (await call_tool(tool, write_calls()[tool])).is_error is True, tool
+    interacta.failure = None
+    for tool, arguments in write_calls().items():
+        assert (await call_tool(tool, arguments)).is_error is True, tool
+
+
+def log_lines(logs: str, event: str) -> list[dict[str, Any]]:
+    """Le righe di log JSON di un evento, dallo standard error catturato."""
+    lines = []
+    for line in logs.splitlines():
+        if f'"{event}"' not in line or not line.lstrip().startswith("{"):
+            continue
+        lines.append(json.loads(line))
+    return lines

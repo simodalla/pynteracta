@@ -28,6 +28,19 @@ from mcp_http_helpers import (
     network_server,
     refresh,
 )
+from mcp_write_helpers import (
+    ALLOWED,
+    MIXED_OUTCOMES,
+    MIXED_WRITES_CAP,
+    SECRET_COMMENT,
+    SECRET_FIELD,
+    SECRET_TEXT,
+    SECRET_TITLE,
+    WriteInteracta,
+    log_lines,
+    mixed_writes,
+    write_calls,
+)
 
 from pynteracta.logging import setup_default_logging
 from pynteracta.mcp_server import server
@@ -196,3 +209,98 @@ class TestAccessLog:
         people = {line.get("person") for line in _access_lines(logs)}
         assert keys.opaque_id(PERSON_A.sub) in people
         assert keys.opaque_id(PERSON_B.sub) in people
+
+
+def _writing_server(tmp_path: Path, caplog: pytest.LogCaptureFixture, **overrides: Any) -> Any:
+    """Il server di rete con tutti i gruppi di scrittura e i log di ``serve()``."""
+    net = network_server(
+        tmp_path,
+        enable_writes=["tasks,comments,posts,workflow"],
+        write_communities=[str(ALLOWED)],
+        max_writes=MIXED_WRITES_CAP,
+        **overrides,
+    )
+    caplog.set_level(logging.DEBUG)
+    setup_default_logging("DEBUG", json=True)
+    server.quiet_third_party_loggers()
+    return net
+
+
+@pytest.mark.usefixtures("clean_logging")
+class TestWriteTrace:
+    # criterio: 18-C12
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_trace_person_is_the_one_of_the_access_line(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        FakeInteracta().install()
+        respx.route().mock(side_effect=WriteInteracta())
+        net = _writing_server(tmp_path, caplog)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            for person in (PERSON_A, PERSON_B):
+                token = (await login(http, person, resource=RESOURCE)).tokens["access_token"]
+                capsys.readouterr()
+                async with net.bearer_client(token) as client:
+                    await client.call_tool("add_comment", write_calls()["add_comment"])
+                err = capsys.readouterr().err
+                opaque = ServerKeys.derive(SERVER_KEY).opaque_id(person.sub)
+                traced = log_lines(err, "mcp.write")
+                assert [line["person"] for line in traced] == [opaque]
+                assert traced[0]["outcome"] == "ok"
+                accessed = {
+                    line.get("person")
+                    for line in log_lines(err, "mcp.http.request")
+                    if line["path"] == "/mcp"
+                }
+                assert accessed == {opaque}
+
+    # criterio: 18-C13
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("dry_run", [False, True], ids=["invio", "prova"])
+    @respx.mock
+    async def test_logs_carry_no_content_no_sub_and_no_token(
+        self,
+        tmp_path: Path,
+        dry_run: bool,
+        capsys: pytest.CaptureFixture[str],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        FakeInteracta().install()
+        interacta = WriteInteracta()
+        respx.route().mock(side_effect=interacta)
+        net = _writing_server(tmp_path, caplog, dry_run_writes=dry_run)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            signed = await login(http, PERSON_A, resource=RESOURCE)
+            token = signed.tokens["access_token"]
+            async with net.bearer_client(token) as client:
+
+                async def call_tool(tool: str, arguments: dict[str, Any]) -> Any:
+                    return await client.call_tool(tool, arguments, raise_on_error=False)
+
+                if dry_run:
+                    for tool, arguments in write_calls().items():
+                        await call_tool(tool, arguments)
+                else:
+                    await mixed_writes(call_tool, interacta)
+        captured = capsys.readouterr()
+        logs = captured.err + captured.out + caplog.text
+        lines = log_lines(captured.err, "mcp.write")
+        assert {line["outcome"] for line in lines} == ({"dry_run"} if dry_run else MIXED_OUTCOMES)
+        opaque = ServerKeys.derive(SERVER_KEY).opaque_id(PERSON_A.sub)
+        assert {line["person"] for line in lines} == {opaque}
+        content = (SECRET_TITLE, SECRET_TEXT, SECRET_COMMENT, SECRET_FIELD, "riservato")
+        personal = (PERSON_A.sub, PERSON_A.email, PERSON_A.name, "Rossi")
+        secrets = (
+            token,
+            signed.tokens["refresh_token"],
+            PERSON_A.access_token(1),
+            PERSON_A.refresh_token,
+            CLIENT_SECRET,
+            SERVER_KEY.decode(),
+        )
+        for value in (*content, *personal, *secrets):
+            assert value not in logs, value

@@ -43,6 +43,10 @@ class ClientSource(Protocol):
         """La chiave del tetto di scritture: il processo su stdio, la persona in rete."""
         ...
 
+    def trace_person(self) -> str | None:
+        """Chi compare nella traccia delle scritture: nessuno su stdio, l'id opaco in rete."""
+        ...
+
 
 @dataclass
 class ProfileSource:
@@ -84,6 +88,10 @@ class ProfileSource:
     def budget_key(self) -> str:
         """Su stdio il tetto è uno solo e dura quanto il processo."""
         return LOCAL_KEY
+
+    def trace_person(self) -> None:
+        """Su stdio la traccia non porta alcun identificativo di persona."""
+        return None
 
     def identity_fields(self) -> dict[str, Any]:
         """Tipo di identità, nome del profilo e avvisi dell'avvio."""
@@ -147,6 +155,7 @@ class PersonSessions:
         idle_timeout: float,
         max_sessions: int,
         current_person: Callable[[], Person],
+        opaque_id: Callable[[str], str],
         clock: Callable[[], float] = time.monotonic,
         client_factory: ClientFactory | None = None,
     ) -> None:
@@ -157,6 +166,7 @@ class PersonSessions:
         self._idle_timeout = idle_timeout
         self._max_sessions = max_sessions
         self._current_person = current_person
+        self._opaque_id = opaque_id
         self._clock = clock
         self._client_factory = client_factory or self._build_client
         self._sessions: dict[str, PersonSession] = {}
@@ -214,6 +224,10 @@ class PersonSessions:
     def budget_key(self) -> str:
         """In rete il tetto è per persona: il ``sub`` Google della richiesta."""
         return self._current_person().sub
+
+    def trace_person(self) -> str:
+        """L'identificativo opaco della persona, lo stesso della riga di accesso (RNF-014b)."""
+        return self._opaque_id(self._current_person().sub)
 
     def identity_fields(self) -> dict[str, Any]:
         """In rete l'identità è personale e arriva dal login sul server."""

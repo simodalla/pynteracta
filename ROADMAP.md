@@ -66,8 +66,9 @@ reads, extended to the writes by ADR 0001 on 2026-10-08).
 | — | Type checking moves from mypy to ty (ADR 0006): `uv run ty check` as the blocking check, as strict as `mypy --strict` (extra rules, warnings as errors, unused suppressions as errors, ruff `ANN`), ty matrix 3.12–3.15 in CI, official pre-commit hook; mypy removed. No user-visible change, no release of its own: ships with the next version | M40 | ✅ Done 2026-12-05 | [specs/16-ty/spec.md](specs/16-ty/spec.md) |
 | **0.19.1** | MCP server fixes: person names from first and last name, Markdown headings as bold lines, linked posts reduced in custom fields, Interacta validation errors with code and field (patch, ADR 0007) | M41 | ✅ Shipped 2026-12-05 | [specs/17-mcp-correzioni/spec.md](specs/17-mcp-correzioni/spec.md) |
 | **0.19.2** | Maintenance patch: ships the move from mypy to ty (M40, row above), dependencies refreshed (cryptography 51, fastmcp 4.2.7, httpx 0.29), CI on `setup-uv` v10.4.2, Ansible playbook for the network MCP server in `deploy/ansible/`. No user-visible change | — | ✅ Shipped 2026-12-07 | [specs/16-ty/spec.md](specs/16-ty/spec.md) |
+| **0.19.3** | MCP server defences: task writes count in the write cap (ADR 0008), a log trace of every write sent or refused (no content, opaque person id on the network), and a bounded state for the network server (client registrations expire after 30 days unused, expired entries removed from disk) | M42 | ⏳ Planned | [specs/18-mcp-difese/spec.md](specs/18-mcp-difese/spec.md) |
 
-> Milestone numbers continue the `PROGRESS.md` sequence (last used: M41). The gap M11–M13 is
+> Milestone numbers continue the `PROGRESS.md` sequence (last used: M42). The gap M11–M13 is
 > unused legacy numbering and is intentionally skipped.
 
 ## Read-surface inventory (target for the 0.2–0.6 line, all shipped)

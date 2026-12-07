@@ -7,12 +7,15 @@ dà per buoni e scattano se un aggiornamento li cambia.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import subprocess
 import sys
 import threading
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Annotated, Any
 
 import httpx2
@@ -26,6 +29,11 @@ from fastmcp.server.auth.oauth_proxy.upstream import AsyncOAuth2Client
 from fastmcp.server.auth.providers.google import GoogleProvider
 from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware import Middleware, MiddlewareContext
+from key_value.aio.stores.filetree import (
+    FileTreeStore,
+    FileTreeV1CollectionSanitizationStrategy,
+    FileTreeV1KeySanitizationStrategy,
+)
 from key_value.aio.stores.memory import MemoryStore
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
 from mcp_http_helpers import (
@@ -39,6 +47,7 @@ from mcp_http_helpers import (
     login,
     refresh,
     register,
+    shift_state_clock,
 )
 from pydantic import Field
 from starlette.requests import Request
@@ -202,12 +211,13 @@ class _Provider(GoogleProvider):
 @dataclass
 class _Network:
     mcp: FastMCP
+    provider: GoogleProvider
     google: FakeGoogle
     upstream_calls: list[str]
     seen: dict[str, Any]
 
 
-def _network_server() -> _Network:
+def _network_server(**provider_options: Any) -> _Network:
     google = FakeGoogle()
     upstream_calls: list[str] = []
     provider = _Provider(
@@ -218,9 +228,9 @@ def _network_server() -> _Network:
         base_url=_BASE,
         required_scopes=["openid", "email"],
         allowed_client_redirect_uris=["http://localhost:*", "http://127.0.0.1:*"],
-        client_storage=MemoryStore(),
         jwt_signing_key=b"k" * 32,
         require_authorization_consent="remember",
+        **{"client_storage": MemoryStore(), **provider_options},
     )
     mcp = FastMCP("contract-http", auth=provider)
     seen: dict[str, Any] = {}
@@ -235,7 +245,7 @@ def _network_server() -> _Network:
     async def health(_request: Request) -> JSONResponse:
         return JSONResponse({"status": "ok"})
 
-    return _Network(mcp, google, upstream_calls, seen)
+    return _Network(mcp, provider, google, upstream_calls, seen)
 
 
 def _bearer_client(app: Any, token: str) -> Client[Any]:
@@ -378,3 +388,118 @@ async def test_exchange_and_refresh_use_the_upstream_client_factory() -> None:
     assert renewed.status_code == 200  # noqa: PLR2004
     assert len(net.upstream_calls) > exchanged
     assert "POST oauth2.googleapis.com/token" in net.google.calls
+
+
+# --- Scadenza delle registrazioni e pulizia dello stato (spec 18, T02) -----------------------
+
+_CLIENTS = "mcp-oauth-proxy-clients"
+_MONTH = 30 * 24 * 3600
+
+
+def _file_store(directory: Path) -> FileTreeStore:
+    return FileTreeStore(
+        data_directory=directory,
+        key_sanitization_strategy=FileTreeV1KeySanitizationStrategy(directory),
+        collection_sanitization_strategy=FileTreeV1CollectionSanitizationStrategy(directory),
+    )
+
+
+@pytest.mark.asyncio
+async def test_registration_lifetime_is_set_and_renewed_by_a_token_exchange(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """(i) La durata delle registrazioni dà una scadenza e lo scambio del codice la rinnova.
+
+    ``GoogleProvider`` non accetta ``client_registration_ttl_seconds`` nel costruttore, che è
+    solo di ``OAuthProxy``: il server di rete la imposta sull'attributo, come qui.
+    """
+    store = MemoryStore()
+    net = _network_server(client_storage=store)
+    assert net.provider._client_registration_ttl_seconds is None
+    net.provider._client_registration_ttl_seconds = _MONTH
+    app = net.mcp.http_app(path="/mcp")
+    async with http_client(app, _BASE) as http:
+        client_id = (await register(http)).json()["client_id"]
+        _value, at_registration = await store.ttl(key=client_id, collection=_CLIENTS)
+        assert at_registration is not None
+        assert at_registration == pytest.approx(_MONTH, abs=60)
+        shift_state_clock(monkeypatch, 29 * 24 * 3600)
+        _value, before = await store.ttl(key=client_id, collection=_CLIENTS)
+        await login(http, PERSON_A, resource=_RESOURCE, client_id=client_id)
+        _value, after = await store.ttl(key=client_id, collection=_CLIENTS)
+    assert before == pytest.approx(24 * 3600, abs=60)
+    assert after == pytest.approx(_MONTH, abs=60)
+
+
+@pytest.mark.asyncio
+async def test_registration_without_lifetime_never_expires() -> None:
+    """(i) Senza la durata una registrazione non ha scadenza: il predefinito di fastmcp."""
+    store = MemoryStore()
+    net = _network_server(client_storage=store)
+    app = net.mcp.http_app(path="/mcp")
+    async with http_client(app, _BASE) as http:
+        client_id = (await register(http)).json()["client_id"]
+    value, lifetime = await store.ttl(key=client_id, collection=_CLIENTS)
+    assert value is not None
+    assert lifetime is None
+
+
+@pytest.mark.asyncio
+async def test_file_store_cull_removes_only_expired_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(l) ``cull()`` cancella i file delle voci scadute e lascia gli altri."""
+    store = _file_store(tmp_path)
+    await store.put(key="scade", value={"a": 1}, collection="c", ttl=60)
+    await store.put(key="resta", value={"a": 2}, collection="c", ttl=3600)
+    await store.put(key="sempre", value={"a": 3}, collection="c")
+    shift_state_clock(monkeypatch, 120)
+    await store.cull()
+    assert await store.get(key="scade", collection="c") is None
+    assert await store.get(key="resta", collection="c") == {"a": 2}
+    assert await store.get(key="sempre", collection="c") == {"a": 3}
+    entries = [path for path in tmp_path.glob("*/*.json")]
+    assert len(entries) == 2  # noqa: PLR2004
+
+
+@pytest.mark.asyncio
+async def test_file_store_layout_on_disk(tmp_path: Path) -> None:
+    """(m) Il formato su disco su cui poggia la scadenza delle registrazioni già salvate."""
+    fernet = Fernet(Fernet.generate_key())
+    store = FernetEncryptionWrapper(
+        key_value=_file_store(tmp_path), fernet=fernet, raise_on_decryption_error=False
+    )
+    value = {"client_id": "0b9f6c1e-aaaa-bbbb-cccc-000000000001", "n": 1}
+    await store.put(key=value["client_id"], value=value, collection=_CLIENTS)
+    await store.put(key="con-scadenza", value={"n": 2}, collection=_CLIENTS, ttl=60)
+    infos = [json.loads(path.read_text()) for path in tmp_path.glob("*-info.json")]
+    assert [info["collection"] for info in infos] == [_CLIENTS]
+    directory = Path(infos[0]["directory"])
+    assert directory.parent == tmp_path
+    entries = [json.loads(path.read_text()) for path in sorted(directory.glob("*.json"))]
+    assert len(entries) == 2  # noqa: PLR2004
+    forever = next(entry for entry in entries if "expires_at" not in entry)
+    expiring = next(entry for entry in entries if "expires_at" in entry)
+    assert isinstance(expiring["expires_at"], str)
+    payload = forever["value"]
+    assert set(payload) == {"__encrypted_data__", "__encryption_version__"}
+    assert json.loads(fernet.decrypt(base64.b64decode(payload["__encrypted_data__"]))) == value
+
+
+@pytest.mark.asyncio
+async def test_server_lifespan_runs_with_the_http_app() -> None:
+    """(n) Il ``lifespan`` dato a ``FastMCP`` parte e si ferma con l'app di ``http_app()``."""
+    events: list[str] = []
+
+    @asynccontextmanager
+    async def lifespan(_server: FastMCP[Any]) -> Any:
+        events.append("start")
+        try:
+            yield {}
+        finally:
+            events.append("stop")
+
+    mcp: FastMCP[Any] = FastMCP("contract-lifespan", lifespan=lifespan)
+    async with http_client(mcp.http_app(path="/mcp"), _BASE):
+        assert events == ["start"]
+    assert events == ["start", "stop"]

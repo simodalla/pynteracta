@@ -129,6 +129,10 @@ Valgono in tutti e due i trasporti e non dipendono dal client.
   un modello che continua a chiamare resta bloccato, e serve una pausa a misura di persona. Il
   conteggio non si azzera quando la sessione Interacta della persona è chiusa per fare posto ad
   altre (RF-028d), e nemmeno quando il client si ricollega.
+
+  > Superato da [ADR 0008](../adr/0008-scritture-dei-task-nel-tetto-del-server-mcp.md)
+  > (2026-12-07) per i task: le loro scritture contano nello stesso tetto e ne sono bloccate.
+  > Vale per 15-C15 e per `writes_remaining` di 15-C11. Lo realizza la spec 18.
 - **Modalità di prova.** Con `--dry-run-writes` ogni strumento di scrittura, task compresi, fa
   tutto ciò che farebbe prima della scrittura (argomenti, allowlist, riletture, validazione,
   conversione del testo) e invece di inviare restituisce `{"dry_run": true, "method", "path",

@@ -28,6 +28,7 @@ from pynteracta.client import InteractaClient
 from pynteracta.config import Config, Profile, config_file_path, load_config, resolve_profile
 from pynteracta.exceptions import ConfigurationError, InteractaError
 from pynteracta.logging import redact_string
+from pynteracta.mcp_server import trace
 from pynteracta.mcp_server.errors import (
     ArgumentError,
     ErrorTranslationMiddleware,
@@ -98,7 +99,16 @@ def server_instructions(policy: WritePolicy, mode: Mode) -> str:
 
 # Logger di terze parti che possono registrare argomenti e risultati degli strumenti, cioè
 # contenuti e dati personali: almeno WARNING, e senza traccia delle eccezioni.
-THIRD_PARTY_LOGGERS = ("fastmcp", "mcp", "httpx2", "uvicorn", "uvicorn.error", "uvicorn.access")
+# ``key_value`` (py-key-value) registra percorso e traccia dei file dello stato che non legge.
+THIRD_PARTY_LOGGERS = (
+    "fastmcp",
+    "mcp",
+    "httpx2",
+    "uvicorn",
+    "uvicorn.error",
+    "uvicorn.access",
+    "key_value",
+)
 
 
 # Valori che i messaggi di terze parti possono contenere già formattati: parametri OAuth nelle
@@ -218,7 +228,7 @@ class ServerContext:
     def write_identity(self) -> dict[str, Any]:
         """I campi delle scritture di ``get_current_identity``, uguali nei due trasporti.
 
-        ``writes_remaining`` è ``None`` se nessun gruppo con tetto è acceso.
+        ``writes_remaining`` è ``None`` se nessun gruppo è acceso.
         """
         policy = self.policy
         remaining = self.budget.remaining(self.source.budget_key()) if policy.budgeted else None
@@ -234,8 +244,13 @@ class ServerContext:
         """I campi di ``get_current_identity`` della sorgente più quelli delle scritture."""
         return {**self.source.identity_fields(), **self.write_identity()}
 
-    def check_community(self, community_id: int) -> None:
-        """Rifiuta una scrittura fuori dall'allowlist, se l'allowlist è data."""
+    def check_community(self, community_id: int, write: WritePhase | None = None) -> None:
+        """Rifiuta una scrittura fuori dall'allowlist, se l'allowlist è data.
+
+        Con ``write`` annota la community per la traccia (``0`` vuol dire "non nota").
+        """
+        if write is not None and community_id:
+            write.note(community_id=community_id)
         communities = self.policy.communities
         if communities and community_id not in communities:
             raise WriteNotAllowedError(community_id)
@@ -244,8 +259,8 @@ class ServerContext:
         return WriteLimitReachedError(self.policy.max_writes, idle_timeout=self.budget.idle_timeout)
 
     def require_budget(self, group: WriteGroup) -> None:
-        """Rifiuta una scrittura di un gruppo con tetto se il tetto è raggiunto (anche in prova)."""
-        if group.budgeted and self.budget.remaining(self.source.budget_key()) == 0:
+        """Rifiuta una scrittura se il tetto è raggiunto (anche in prova), per ogni gruppo."""
+        if self.budget.remaining(self.source.budget_key()) == 0:
             raise self._limit_reached()
 
     def send_write[T](  # noqa: PLR0913
@@ -262,16 +277,38 @@ class ServerContext:
         """L'unico punto da cui parte una scrittura degli strumenti.
 
         In prova restituisce metodo, percorso e corpo senza inviare e senza toccare il tetto.
-        Altrimenti conta la scrittura nel tetto (gruppi diversi da ``tasks``), segna l'inizio
+        Altrimenti conta la scrittura nel tetto (tutti i gruppi, ADR 0008), segna l'inizio
         della richiesta nella ``WritePhase`` e invia; ``result`` riduce la risposta.
         """
         if self.policy.dry_run:
+            write.dry_run = True
             return {"dry_run": True, "method": method, "path": path, "body": body}
-        if group.budgeted and not self.budget.consume(self.source.budget_key()):
+        if not self.budget.consume(self.source.budget_key()):
             raise self._limit_reached()
         write.begin(method, path)
         response = send()
-        return result(response) if result is not None else cast("dict[str, Any]", response)
+        reduced = result(response) if result is not None else cast("dict[str, Any]", response)
+        if isinstance(reduced, dict):
+            # Gli id di ciò che è stato scritto o creato, per la traccia (spec 18).
+            write.note(
+                **{
+                    name: value
+                    for name in trace.ID_FIELDS
+                    if isinstance(value := reduced.get(name), int) and not isinstance(value, bool)
+                }
+            )
+        return reduced
+
+    def _trace(self, write: WritePhase | None, error: Exception | None = None) -> None:
+        """Scrive la riga della traccia di uno strumento di scrittura, se va scritta."""
+        if write is None:
+            return
+        outcome = trace.write_outcome(write, error)
+        if outcome is None:
+            return
+        if isinstance(error, WriteNotAllowedError) and error.community_id:
+            write.note(community_id=error.community_id)
+        trace.log_write(write, outcome[0], category=outcome[1], person=self.source.trace_person())
 
     @property
     def tenant(self) -> str:
@@ -292,7 +329,9 @@ class ServerContext:
         try:
             with self.source.acquire() as client:
                 yield client
+            self._trace(write)
         except (ArgumentError, InteractaError) as error:
+            self._trace(write, error)
             request = write.request if write is not None else None
             phase: Phase = "write" if request is not None else "read"
             raise tool_error(
@@ -300,7 +339,8 @@ class ServerContext:
             ) from None
         except ToolError:
             raise
-        except Exception:
+        except Exception as error:
+            self._trace(write, error)
             if write is None or write.request is None:
                 raise
             # Dopo l'inizio della scrittura un errore inatteso (risposta non JSON, corpo che

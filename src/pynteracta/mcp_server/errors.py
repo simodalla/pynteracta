@@ -14,7 +14,7 @@ solo il codice e il campo di ogni voce (le prime cinque), mai valori o messaggi.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
@@ -148,10 +148,23 @@ class WritePhase:
     request: WriteRequest | None = None
     conflict_hint: str = HINTS[CONFLICT]
     outcome_hint: str = HINTS[UNKNOWN_OUTCOME]
+    # Per la traccia delle scritture (spec 18): nome dello strumento, gruppo, id noti e prova.
+    tool: str = ""
+    group: str = ""
+    ids: dict[str, int] = field(default_factory=dict)
+    dry_run: bool = False
 
     def begin(self, method: str, path: str) -> None:
         """Segna l'inizio della richiesta di scrittura."""
         self.request = WriteRequest(method, path)
+
+    def note(self, **ids: int | None) -> None:
+        """Annota gli id che lo strumento conosce (community, post, task, commento).
+
+        Un id ``None`` non si annota. Nella traccia entrano solo i nomi ammessi da
+        :mod:`~pynteracta.mcp_server.trace`.
+        """
+        self.ids.update({name: value for name, value in ids.items() if value is not None})
 
 
 def classify(  # noqa: PLR0911

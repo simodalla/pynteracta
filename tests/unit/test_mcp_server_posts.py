@@ -213,8 +213,9 @@ class TestWriteLimit:
         assert text_of(third).startswith("[write_limit_reached] ")
         assert "2 writes" in text_of(third)
         assert route.call_count == 2  # noqa: PLR2004
-        assert created.is_error is False, text_of(created)
-        assert task.call_count == 1
+        # ADR 0008 (18-C02): il tetto esaurito dai commenti ferma anche i task.
+        assert text_of(created).startswith("[write_limit_reached] ")
+        assert task.call_count == 0
 
     # criterio: 15-C15
     @pytest.mark.asyncio

@@ -308,6 +308,8 @@ _SPEC_11_TOOLS = Path(__file__).resolve().parent.parent / "fixtures" / "mcp_tool
 # di cui la spec 15 cambia la descrizione (fonti delle persone, ADR 0005).
 _SPEC_15_TOOLS = {"get_post_capabilities"}
 _SPEC_15_DESCRIPTIONS = {"create_task", "edit_task"}
+# Strumenti di cui la spec 18 cambia la descrizione: il tetto vale anche per i task (ADR 0008).
+_SPEC_18_DESCRIPTIONS = {"create_task", "edit_task", "delete_task"}
 
 
 class TestToolListSinceSpec11:
@@ -328,7 +330,7 @@ class TestToolListSinceSpec11:
         new_identity["description"] = old_identity["description"]
         old_descriptions = {t["name"]: t["description"] for t in frozen}
         for tool in current:
-            if tool["name"] in _SPEC_15_DESCRIPTIONS:
+            if tool["name"] in _SPEC_15_DESCRIPTIONS | _SPEC_18_DESCRIPTIONS:
                 tool["description"] = old_descriptions[tool["name"]]
         assert current == frozen
 

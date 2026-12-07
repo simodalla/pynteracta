@@ -812,7 +812,8 @@ class TestStdioCharacterization:
             "write_communities": [],
             "dry_run": False,
             "max_writes": 20,
-            "writes_remaining": None,
+            # ADR 0008 (18-C03): con i soli task il tetto ha effetto.
+            "writes_remaining": 20 if writes else None,
             "warnings": warnings,
         }
 

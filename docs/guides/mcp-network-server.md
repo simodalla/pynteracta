@@ -143,9 +143,10 @@ precedence option > variable > file > default.
 | `session_idle_timeout` | `--session-idle-timeout` | `3600` seconds |
 | `max_sessions` | `--max-sessions` | `200` |
 | `rate_limit` | `--rate-limit` | `60` tool calls per person per minute |
+| `client_registration_ttl` | `--client-registration-ttl` | `2592000` seconds (30 days) |
 | `enable_writes` | `--enable-writes` | none: read-only |
 | `write_communities` | `--write-communities` | none |
-| `max_writes` | `--max-writes` | `20` writes per person |
+| `max_writes` | `--max-writes` | `20` writes per person, tasks included |
 | `dry_run_writes` | `--dry-run-writes` | `false` |
 
 From the profile the server takes only the tenant address, base path, API version and timeout;
@@ -185,7 +186,8 @@ writing with their own permissions on Interacta. They are given like the other s
 `--enable-task-writes` is accepted too and is the same as `tasks`. `comments`, `posts` and
 `workflow` need `write_communities`: without it the server does not start.
 
-The write limit is counted **per person**, in memory: it starts again after
+The write limit covers every group enabled, tasks included, with one counter. It is counted
+**per person**, in memory: it starts again after
 `session_idle_timeout` without any tool call from that person, so a model that keeps calling
 stays blocked until the person pauses. Closing a person's session to make room for others, a
 client reconnecting or the bridge signing in again do not reset it; restarting the server does.
@@ -281,8 +283,32 @@ The other settings come from the `[mcp_server]` table of the service user's `con
 - Bearer tokens, Google tokens, authorization codes, `state`, refresh tokens, client secret and
   server key never reach any log. The messages of FastMCP, the MCP SDK and uvicorn are kept at
   `WARNING` or above, without tracebacks, with their arguments replaced by `***` and redacted.
+- Every write of a tool leaves one `mcp.write` line at level `INFO`, as on the
+  [local server](mcp-server.md#keep-a-trace-the-write-trace): tool, group, outcome and the
+  Interacta ids involved, never contents. Here the line also carries `person`, the same opaque
+  id as the `mcp.http.request` line of that request, so the writes of one person can be
+  followed without knowing who they are.
 - `GET /health` answers `200` with `{"status": "ok"}` and nothing else, without authentication;
   it makes no request to Google or Interacta. Use it for monitoring and for the reverse proxy.
+
+## Client registrations and state cleanup
+
+- An MCP client registers itself with the server before the first sign-in; registering needs
+  no authentication. A registration lasts `client_registration_ttl` seconds (30 days by
+  default) from the last time that client obtained tokens: every code exchange and every token
+  renewal postpones the expiry. A registration that gets no tokens for that long is no longer
+  valid.
+- A client whose registration expired registers again and the person signs in again in the
+  browser, once. The [bridge](mcp-bridge.md#claude-desktop-use-the-bridge) does it by itself.
+- At startup, and then every hour while it runs, the server deletes the files of the expired
+  entries (registrations, sign-in transactions, codes, tokens) from the state directory. An
+  entry that has not expired is never touched. A failure of the cleanup does not stop the
+  server: it leaves the warning `mcp.state_cleanup_failed` with the type of the error.
+- After an upgrade from a version without the expiry, the registrations already saved get the
+  configured lifetime at the first startup (`mcp.state_registrations_expiring`, with their
+  number): the clients using them notice nothing, the abandoned ones disappear when they
+  expire. Entries the server key cannot read are left as they are
+  (`mcp.state_registrations_unreadable`).
 
 ## Restarts and key rotation
 

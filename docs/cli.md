@@ -1682,7 +1682,7 @@ protocol on standard input and stays up until the client closes it.
 | `--enable-task-writes` | Also expose `create_task`, `edit_task` and `delete_task`: the same as `--enable-writes tasks`. |
 | `--enable-writes TEXT` | Write groups to expose: `tasks`, `comments`, `posts`, `workflow`; comma-separated or repeated. Without it (and without `--enable-task-writes`) the server is read-only. |
 | `--write-communities TEXT` | Ids of the communities where writes are allowed; comma-separated or repeated. Required by `comments`, `posts` and `workflow`; when given it applies to tasks too. |
-| `--max-writes TEXT` | Maximum writes of `comments`, `posts` and `workflow` (default `20`): per process on stdio, per person on the network. |
+| `--max-writes TEXT` | Maximum writes of all the groups enabled, tasks included (default `20`): per process on stdio, per person on the network. |
 | `--dry-run-writes` | Every write tool returns the method, path and body it would send, and sends nothing. |
 
 On stdio the write options are the only way to enable writes: there is no environment variable
@@ -1730,6 +1730,7 @@ option > variable > file > default); secrets are given only as files.
 | `--session-idle-timeout FLOAT` | Seconds without calls after which a person's session is closed (default `3600`). |
 | `--max-sessions INTEGER` | Sessions kept in memory (default `200`). |
 | `--rate-limit INTEGER` | Tool calls per person per minute (default `60`). |
+| `--client-registration-ttl INTEGER` | Seconds an MCP client registration lasts after its last token (default `2592000`, 30 days). |
 
 - Refused at startup with code `2`, before opening the port: a service-account profile,
   invalid write settings, `audit_log_bodies` or `audit_log_raw` in the profile, a non-`https`
