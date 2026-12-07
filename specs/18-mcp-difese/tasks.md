@@ -12,7 +12,7 @@ di soli documenti `docs:`.
 
 ## Elenco
 
-### [ ] T01 – Caratterizzazione del ponte e dello stato
+### [x] T01 – Caratterizzazione del ponte e dello stato
 
 - Criteri: nessuno (prepara 18-C21 e 18-C22)
 - Dipende da: nessuno

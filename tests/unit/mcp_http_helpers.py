@@ -368,6 +368,41 @@ def network_settings(tmp_path: Path, **overrides: Any) -> Any:
     return resolve_http_settings(options, {}, {})
 
 
+def shift_state_clock(monkeypatch: Any, seconds: float) -> None:
+    """Sposta in avanti l'orologio con cui py-key-value calcola e legge le scadenze, solo lì."""
+    from datetime import UTC, datetime, timedelta  # noqa: PLC0415
+
+    from key_value.aio._utils import managed_entry, time_to_live  # noqa: PLC0415
+
+    def shifted() -> datetime:
+        return datetime.now(tz=UTC) + timedelta(seconds=seconds)
+
+    monkeypatch.setattr(time_to_live, "now", shifted)
+    monkeypatch.setattr(managed_entry, "now", shifted)
+    monkeypatch.setattr(
+        managed_entry, "now_plus", lambda seconds: shifted() + timedelta(seconds=seconds)
+    )
+
+
+def registration_files(state_dir: Path) -> list[Path]:
+    """I file delle registrazioni dei client nella cartella dello stato del server."""
+    return sorted(
+        path
+        for directory in state_dir.iterdir()
+        if directory.is_dir() and "oauth_proxy_clients" in directory.name
+        for path in directory.iterdir()
+        if path.is_file()
+    )
+
+
+def forget_registrations(state_dir: Path) -> int:
+    """Cancella le registrazioni dei client dallo stato, come se fossero scadute e ripulite."""
+    files = registration_files(state_dir)
+    for path in files:
+        path.unlink()
+    return len(files)
+
+
 @dataclass
 class NetworkServer:
     """Un server di rete costruito per un test, con il suo Google finto."""

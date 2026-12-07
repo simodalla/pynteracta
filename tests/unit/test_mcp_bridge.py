@@ -33,6 +33,7 @@ from mcp_http_helpers import (
     FakeInteracta,
     HeadlessBrowser,
     asgi_client_factory,
+    forget_registrations,
     http_client,
     network_server,
 )
@@ -428,6 +429,32 @@ class TestLiveBridges:
             google.refresh_failure = None
             result = await _call(bridge)
         assert len(browser.opened) == 1
+        assert result.structured_content["user"]["id"] == USER_IDS["A"]
+
+
+@pytest.mark.usefixtures("isolated_cache")
+class TestRegistrationGone:
+    """Il ponte con una registrazione che il server non ha più (caratterizzazione, 18-T01)."""
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_bridge_registers_and_signs_in_again(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        FakeInteracta().install()
+        kc = MemoryKeychain()
+        google = FakeGoogle(token_expires_in=_SHORT_LIFE)
+        net = network_server(tmp_path, google=google)
+        async with http_client(net.app, PUBLIC_URL) as http:
+            browser = HeadlessBrowser(http, PERSON_A)
+            monkeypatch.setattr(webbrowser, "open", browser)
+            await _use_bridge(kc, RESOURCE, net.app)
+            assert len(browser.opened) == 1
+            # Il token del ponte scade e il server non ha più la sua registrazione.
+            await asyncio.sleep(_UNTIL_EXPIRED)
+            assert forget_registrations(net.settings.state_dir) == 1
+            _tools, result = await _use_bridge(kc, RESOURCE, net.app)
+        assert len(browser.opened) == 2  # noqa: PLR2004
         assert result.structured_content["user"]["id"] == USER_IDS["A"]
 
 
