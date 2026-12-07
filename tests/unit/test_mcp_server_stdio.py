@@ -27,6 +27,7 @@ _PROTOCOL_REVISION = "2025-11-25"
 _TIMEOUT = 30.0
 _TOKEN_PATH = "/portal/api/external/v2/core/auth/create-access-token-by-service-account"
 _IDENTITY_PATH = "/portal/api/external/v2/core/auth/current-user-data"
+_DELETE_TASK_PATH = "/portal/api/external/v2/communication/tasks/manage/delete-task/7001"
 _READ_TOOLS = 13
 
 
@@ -48,6 +49,13 @@ class _FakeInteracta(BaseHTTPRequestHandler):
         self.requests.append(f"POST {self.path}")
         if self.path == _TOKEN_PATH:
             self._reply({"accessToken": fresh_jwt()})
+        else:
+            self.send_error(404)
+
+    def do_DELETE(self) -> None:
+        self.requests.append(f"DELETE {self.path}")
+        if self.path == _DELETE_TASK_PATH:
+            self._reply({"postId": 501})
         else:
             self.send_error(404)
 
@@ -158,11 +166,10 @@ class _Server:
                 stream.close()
 
 
-# criterio: 11-C03
-def test_stdout_carries_only_the_protocol(
-    tmp_path: Path, fake_interacta: tuple[str, list[str]]
-) -> None:
-    base_url, received = fake_interacta
+def _serve_command(
+    tmp_path: Path, base_url: str, log_level: str, *options: str, serve: tuple[str, ...] = ()
+) -> tuple[list[str], dict[str, str]]:
+    """Comando e ambiente di ``pynteracta mcp serve`` su un profilo service account."""
     config_file = tmp_path / "config.toml"
     config_file.write_text(
         f'current_profile = "{SA_PROFILE}"\n\n[profiles.{SA_PROFILE}]\n'
@@ -184,11 +191,31 @@ def test_stdout_carries_only_the_protocol(
         "--config-file",
         str(config_file),
         "--log-level",
-        "DEBUG",
-        "--audit-log",
+        log_level,
+        *options,
         "mcp",
         "serve",
+        *serve,
     ]
+    return command, env
+
+
+def _only_protocol(server: _Server, at_least: int) -> None:
+    """Ogni riga dello standard output è un messaggio JSON-RPC."""
+    lines = [line for line in server.stdout_lines if line.strip()]
+    assert len(lines) >= at_least
+    for line in lines:
+        message = json.loads(line)
+        assert isinstance(message, dict), line
+        assert message.get("jsonrpc") == "2.0", line
+
+
+# criterio: 11-C03
+def test_stdout_carries_only_the_protocol(
+    tmp_path: Path, fake_interacta: tuple[str, list[str]]
+) -> None:
+    base_url, received = fake_interacta
+    command, env = _serve_command(tmp_path, base_url, "DEBUG", "--audit-log")
     server = _Server(command, env)
     try:
         initialized = server.response(_send_initialize(server))
@@ -217,13 +244,7 @@ def test_stdout_carries_only_the_protocol(
     assert called["result"]["structuredContent"]["user"]["email"] == PERSON_EMAIL
     assert received == [f"POST {_TOKEN_PATH}", f"GET {_IDENTITY_PATH}"]
 
-    # Ogni riga dello standard output è un messaggio JSON-RPC.
-    lines = [line for line in server.stdout_lines if line.strip()]
-    assert len(lines) >= 3  # noqa: PLR2004  le tre risposte
-    for line in lines:
-        message = json.loads(line)
-        assert isinstance(message, dict), line
-        assert message.get("jsonrpc") == "2.0", line
+    _only_protocol(server, 3)  # le tre risposte
 
     # Log, audit e avvisi sono sullo standard error.
     stderr = server.stderr_text()
@@ -231,6 +252,45 @@ def test_stdout_carries_only_the_protocol(
     assert "audit" in stderr
     assert "mcp.identity_warning" in stderr
     assert PERSON_EMAIL not in stderr
+
+
+# criterio: 18-C14
+def test_write_trace_goes_to_stderr(tmp_path: Path, fake_interacta: tuple[str, list[str]]) -> None:
+    base_url, received = fake_interacta
+    command, env = _serve_command(
+        tmp_path, base_url, "INFO", serve=("--enable-writes", "tasks", "--max-writes", "1")
+    )
+    server = _Server(command, env)
+    try:
+        server.response(_send_initialize(server))
+        server.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        answers = []
+        for request_id in (2, 3):
+            server.send(
+                {
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "method": "tools/call",
+                    "params": {"name": "delete_task", "arguments": {"task_id": 7001}},
+                }
+            )
+            answers.append(server.response(request_id))
+        exit_code = server.close()
+    finally:
+        server.kill()
+
+    assert exit_code == 0
+    assert [answer["result"]["isError"] for answer in answers] == [False, True]
+    assert received.count(f"DELETE {_DELETE_TASK_PATH}") == 1
+    _only_protocol(server, 3)
+    assert "mcp.write" not in "".join(server.stdout_lines)
+
+    traced = [line for line in server.stderr_text().splitlines() if "mcp.write" in line]
+    assert len(traced) == 2  # noqa: PLR2004  la scrittura riuscita e il rifiuto del tetto
+    assert "delete_task" in traced[0]
+    assert "ok" in traced[0]
+    assert "7001" in traced[0]
+    assert "write_limit_reached" in traced[1]
 
 
 def _send_initialize(server: _Server) -> int:

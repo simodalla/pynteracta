@@ -97,15 +97,19 @@ def _expiration(value: str | None) -> dict[str, str] | None:
     return zoned_datetime_input(parse_zoned(value, "expiration"))
 
 
-def check_post_community(ctx: ServerContext, client: InteractaClient, post_id: int | None) -> None:
+def check_post_community(
+    ctx: ServerContext, client: InteractaClient, post_id: int | None, write: WritePhase
+) -> None:
     """Con l'allowlist data, rilegge il post e rifiuta una community che non vi è.
 
     Senza post (``None``) la community non si conosce: con l'allowlist la scrittura si rifiuta.
+    Post e community entrano negli id della traccia.
     """
+    write.note(post_id=post_id)
     if not ctx.policy.communities:
         return
     community_id = client.posts.get(post_id).community_id if post_id is not None else None
-    ctx.check_community(community_id if community_id is not None else 0)
+    ctx.check_community(community_id if community_id is not None else 0, write)
 
 
 def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
@@ -124,7 +128,7 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             list[int] | None, Field(description="Ids of the users who watch the task.")
         ] = None,
     ) -> dict[str, Any]:
-        write = WritePhase()
+        write = WritePhase(tool="create_task", group=WriteGroup.TASKS)
         with ctx.session(write) as client:
             if (assignee_user_id is None) == (assignee_group_id is None):
                 msg = "assignee: pass exactly one of assignee_user_id and assignee_group_id"
@@ -139,7 +143,7 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
                 "watcher_user_ids": watcher_user_ids or None,
             }
             ctx.require_budget(WriteGroup.TASKS)
-            check_post_community(ctx, client, post_id)
+            check_post_community(ctx, client, post_id, write)
             # Lo stesso corpo che ``tasks.create`` costruisce, per la prova.
             body = build_write_body(
                 **{**fields, "expiration": zoned_datetime_input(fields["expiration"])}
@@ -175,7 +179,8 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             list[int] | None, Field(description="Ids of the users to remove from the watchers.")
         ] = None,
     ) -> dict[str, Any]:
-        write = WritePhase()
+        write = WritePhase(tool="edit_task", group=WriteGroup.TASKS)
+        write.note(task_id=task_id)
         with ctx.session(write) as client:
             if assignee_user_id is not None and assignee_group_id is not None:
                 msg = "assignee: pass at most one of assignee_user_id and assignee_group_id"
@@ -196,7 +201,7 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             ctx.require_budget(WriteGroup.TASKS)
             # Il server sostituisce il task intero: ciò che non cambia si rimanda come riletto.
             read = client.tasks.get(task_id)
-            check_post_community(ctx, client, read.post_id)
+            check_post_community(ctx, client, read.post_id, write)
             base = task_edit_base(read)
             if "assigneeUserId" in changes or "assigneeGroupId" in changes:
                 # Un task ha un solo assegnatario: quello nuovo sostituisce quello riletto.
@@ -218,11 +223,12 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
 
     @mcp.tool(description=_DELETE_TASK, annotations=DESTRUCTIVE)
     def delete_task(task_id: TaskId) -> dict[str, Any]:
-        write = WritePhase()
+        write = WritePhase(tool="delete_task", group=WriteGroup.TASKS)
+        write.note(task_id=task_id)
         with ctx.session(write) as client:
             ctx.require_budget(WriteGroup.TASKS)
             if ctx.policy.communities:
-                check_post_community(ctx, client, client.tasks.get(task_id).post_id)
+                check_post_community(ctx, client, client.tasks.get(task_id).post_id, write)
             return ctx.send_write(
                 write,
                 WriteGroup.TASKS,

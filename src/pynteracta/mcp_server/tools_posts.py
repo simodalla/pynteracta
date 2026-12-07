@@ -157,10 +157,12 @@ CustomFields = Annotated[
 ]
 
 
-def post_community(ctx: ServerContext, client: InteractaClient, post_id: int) -> None:
+def post_community(
+    ctx: ServerContext, client: InteractaClient, post_id: int, write: WritePhase
+) -> None:
     """Rilegge il post e rifiuta una community fuori dall'allowlist."""
     community_id = client.posts.get(post_id).community_id
-    ctx.check_community(community_id if community_id is not None else 0)
+    ctx.check_community(community_id if community_id is not None else 0, write)
 
 
 def catalog_check(ctx: ServerContext, client: InteractaClient) -> CatalogCheck:
@@ -287,6 +289,8 @@ def register_comment_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
     ) -> dict[str, Any]:
         client_uid = str(uuid.uuid4())
         write = WritePhase(
+            tool="add_comment",
+            group=WriteGroup.COMMENTS,
             conflict_hint=(
                 "Interacta reported a conflict: read the post again with get_post and decide "
                 "again. Nothing was retried"
@@ -296,10 +300,11 @@ def register_comment_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
                 f"it with list_post_comments (client_uid {client_uid})"
             ),
         )
+        write.note(post_id=post_id)
         with ctx.session(write) as client:
             comment = markdown_to_delta(_text(text, "text"))
             ctx.require_budget(WriteGroup.COMMENTS)
-            post_community(ctx, client, post_id)
+            post_community(ctx, client, post_id, write)
             fields: dict[str, Any] = {
                 "comment": comment,
                 "comment_format": DELTA_FORMAT,
@@ -336,6 +341,8 @@ def register_post_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
     ) -> dict[str, Any]:
         client_uid = str(uuid.uuid4())
         write = WritePhase(
+            tool="create_post",
+            group=WriteGroup.POSTS,
             conflict_hint=(
                 "Interacta reported a conflict. Nothing was retried: look for the post with "
                 f"find_post_by_client_uid (client_uid {client_uid}) before creating it again"
@@ -349,7 +356,7 @@ def register_post_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             checked_title = _text(title, "title")
             delta = markdown_to_delta(description) if description is not None else None
             ctx.require_budget(WriteGroup.POSTS)
-            ctx.check_community(community_id)
+            ctx.check_community(community_id, write)
             specs = specs_from_definition(client.communities.post_definition(community_id))
             values = validate_values(
                 specs,
@@ -443,6 +450,8 @@ def _register_edit_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
         custom_fields: CustomFields = None,
     ) -> dict[str, Any]:
         write = WritePhase(
+            tool="edit_post",
+            group=WriteGroup.POSTS,
             conflict_hint=(
                 "The post changed after it was read: read it again with get_post_for_edit and "
                 "decide again. Nothing was retried"
@@ -452,6 +461,7 @@ def _register_edit_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
                 "post with get_post_for_edit"
             ),
         )
+        write.note(post_id=post_id)
         with ctx.session(write) as client:
             if title is None and description is None and not custom_fields:
                 msg = "pass at least one of title, description and custom_fields"
@@ -460,7 +470,7 @@ def _register_edit_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             delta = markdown_to_delta(description) if description is not None else None
             ctx.require_budget(WriteGroup.POSTS)
             form = client.posts.get_for_edit(post_id)
-            ctx.check_community(form.community_id if form.community_id is not None else 0)
+            ctx.check_community(form.community_id if form.community_id is not None else 0, write)
             draft = bool(form.content_data is not None and form.content_data.draft)
             specs = specs_from_definition(
                 client.communities.post_definition(form.community_id or 0)
@@ -564,6 +574,8 @@ def register_workflow_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
         ] = None,
     ) -> dict[str, Any]:
         write = WritePhase(
+            tool="execute_workflow_operation",
+            group=WriteGroup.WORKFLOW,
             conflict_hint=(
                 "The screen changed after it was read: read it again with get_workflow_screen "
                 "and decide again. Nothing was retried"
@@ -573,9 +585,10 @@ def register_workflow_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
                 "check the state of the post with get_post"
             ),
         )
+        write.note(post_id=post_id)
         with ctx.session(write) as client:
             ctx.require_budget(WriteGroup.WORKFLOW)
-            post_community(ctx, client, post_id)
+            post_community(ctx, client, post_id, write)
             operation = next(
                 (
                     item
@@ -633,6 +646,8 @@ def register_workflow_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
         ],
     ) -> dict[str, Any]:
         write = WritePhase(
+            tool="edit_workflow_screen",
+            group=WriteGroup.WORKFLOW,
             conflict_hint=(
                 "The screen changed after it was read: read it again with get_workflow_screen "
                 "and decide again. Nothing was retried"
@@ -642,12 +657,13 @@ def register_workflow_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
                 "screen with get_workflow_screen"
             ),
         )
+        write.note(post_id=post_id)
         with ctx.session(write) as client:
             if not screen_fields:
                 msg = "pass at least one field in screen_fields"
                 raise ArgumentError(msg)
             ctx.require_budget(WriteGroup.WORKFLOW)
-            post_community(ctx, client, post_id)
+            post_community(ctx, client, post_id, write)
             if not client.posts.capabilities(post_id).can_edit_workflow_screen_data:
                 raise ArgumentError(NOT_EDITABLE)
             screen = client.posts.get_workflow_screen(post_id)

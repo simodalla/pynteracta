@@ -87,7 +87,7 @@ di soli documenti `docs:`.
   3. `trace.py`: `write_outcome()` e `log_write()`;
   4. commit `fix(mcp): …` (18-T05). Nessun comportamento visibile cambia ancora.
 
-### [ ] T06 – Traccia delle scritture su stdio
+### [x] T06 – Traccia delle scritture su stdio
 
 - Criteri: 18-C07, 18-C08, 18-C09, 18-C10, 18-C11, 18-C14
 - Dipende da: T03 (rifiuto del tetto anche per i task), T05

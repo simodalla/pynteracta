@@ -3,12 +3,21 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
+import respx
+from fastmcp import Client
+from mcp_helpers import SA_PROFILE, call, mock_sa_token, text_of, write_config
+from mcp_write_helpers import ALLOWED, OTHER, POST, WRITE_TOOLS, WriteInteracta, write_calls
 from structlog.testing import capture_logs
 
 from pynteracta import exceptions as exc
+from pynteracta import mcp_server
 from pynteracta.mcp_server import trace
 from pynteracta.mcp_server.errors import (
     ArgumentError,
@@ -136,3 +145,189 @@ class TestLogWrite:
                 "category": "permission_denied",
             }
         ]
+
+
+_GROUP_OF = {
+    "create_task": "tasks",
+    "edit_task": "tasks",
+    "delete_task": "tasks",
+    "add_comment": "comments",
+    "create_post": "posts",
+    "edit_post": "posts",
+    "execute_workflow_operation": "workflow",
+    "edit_workflow_screen": "workflow",
+}
+_TASK = 7001
+# Gli id che una scrittura riuscita deve portare, oltre alla community dell'allowlist.
+_IDS_OF: dict[str, dict[str, int]] = {
+    "create_task": {"post_id": POST, "task_id": _TASK},
+    "edit_task": {"post_id": POST, "task_id": _TASK},
+    "delete_task": {"post_id": POST, "task_id": _TASK},
+    "add_comment": {"post_id": POST},
+    "create_post": {},
+    "edit_post": {"post_id": POST},
+    "execute_workflow_operation": {"post_id": POST},
+    "edit_workflow_screen": {"post_id": POST},
+}
+_CREATED = {"create_task": "task_id", "add_comment": "comment_id", "create_post": "post_id"}
+_ALLOWED_FIELDS = {"event", "log_level", "tool", "group", "outcome", "category", *trace.ID_FIELDS}
+
+
+@asynccontextmanager
+async def _server(tmp_path: Path, **kwargs: Any) -> AsyncIterator[Client[Any]]:
+    kwargs.setdefault("enable_writes", ["tasks", "comments", "posts", "workflow"])
+    kwargs.setdefault("write_communities", [str(ALLOWED)])
+    server = mcp_server.build_server(SA_PROFILE, config_file=write_config(tmp_path), **kwargs)
+    async with Client(server) as client:
+        yield client
+
+
+async def _traced(
+    tmp_path: Path,
+    calls: list[tuple[str, dict[str, Any]]],
+    interacta: WriteInteracta | None = None,
+    **kwargs: Any,
+) -> tuple[list[dict[str, Any]], list[Any], WriteInteracta]:
+    """Esegue le chiamate e restituisce le righe ``mcp.write``, i risultati e Interacta."""
+    mock_sa_token()
+    interacta = interacta or WriteInteracta()
+    respx.route().mock(side_effect=interacta)
+    with capture_logs() as logs:
+        async with _server(tmp_path, **kwargs) as client:
+            results = [await call(client, tool, arguments) for tool, arguments in calls]
+    return [line for line in logs if line["event"] == trace.EVENT], results, interacta
+
+
+@pytest.mark.usefixtures("fresh_loggers")
+class TestTraceOnStdio:
+    # criterio: 18-C07
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("tool", WRITE_TOOLS)
+    @respx.mock
+    async def test_one_ok_line_per_write(self, tmp_path: Path, tool: str) -> None:
+        lines, results, interacta = await _traced(tmp_path, [(tool, write_calls()[tool])])
+        assert results[0].is_error is False, text_of(results[0])
+        assert len(interacta.writes()) == 1
+        assert len(lines) == 1
+        line = lines[0]
+        assert set(line) <= _ALLOWED_FIELDS
+        assert (line["tool"], line["group"], line["outcome"]) == (tool, _GROUP_OF[tool], "ok")
+        assert line["log_level"] == "info"
+        assert line["community_id"] == ALLOWED
+        for name, value in _IDS_OF[tool].items():
+            assert line[name] == value
+        if tool in _CREATED:
+            created = results[0].structured_content[_CREATED[tool]]
+            assert isinstance(created, int)
+            assert line[_CREATED[tool]] == created
+
+    # criterio: 18-C08
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("tool", WRITE_TOOLS)
+    @pytest.mark.parametrize(
+        ("failure", "outcome", "category"),
+        [
+            (httpx.Response(409, json={}), "conflict", None),
+            (httpx.ReadTimeout("timed out"), "unknown_outcome", None),
+            (httpx.Response(403, json={}), "error", "permission_denied"),
+        ],
+        ids=["409", "timeout", "403"],
+    )
+    @respx.mock
+    async def test_failed_write_has_its_outcome(
+        self, tmp_path: Path, tool: str, failure: Any, outcome: str, category: str | None
+    ) -> None:
+        lines, results, interacta = await _traced(
+            tmp_path, [(tool, write_calls()[tool])], WriteInteracta(failure=failure)
+        )
+        assert results[0].is_error is True
+        assert len(interacta.writes()) == 1
+        assert len(lines) == 1
+        assert (lines[0]["tool"], lines[0]["outcome"]) == (tool, outcome)
+        assert lines[0].get("category") == category
+        assert set(lines[0]) <= _ALLOWED_FIELDS
+
+    # criterio: 18-C08
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_unreadable_answer_is_unknown_outcome(self, tmp_path: Path) -> None:
+        interacta = WriteInteracta(failure=httpx.Response(200, text="not json"))
+        lines, results, _ = await _traced(
+            tmp_path, [("add_comment", write_calls()["add_comment"])], interacta
+        )
+        assert text_of(results[0]).startswith("[unknown_outcome] ")
+        assert [line["outcome"] for line in lines] == ["unknown_outcome"]
+
+    # criterio: 18-C09
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("tool", WRITE_TOOLS)
+    @respx.mock
+    async def test_allowlist_refusal(self, tmp_path: Path, tool: str) -> None:
+        lines, results, interacta = await _traced(
+            tmp_path, [(tool, write_calls(OTHER)[tool])], WriteInteracta(community_id=OTHER)
+        )
+        assert text_of(results[0]).startswith("[write_not_allowed] ")
+        assert interacta.writes() == []
+        assert len(lines) == 1
+        line = lines[0]
+        assert (line["tool"], line["group"]) == (tool, _GROUP_OF[tool])
+        assert line["outcome"] == "write_not_allowed"
+        assert line["community_id"] == OTHER
+        if tool == "create_post":
+            assert "post_id" not in line
+
+    # criterio: 18-C09
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("tool", WRITE_TOOLS)
+    @respx.mock
+    async def test_limit_refusal(self, tmp_path: Path, tool: str) -> None:
+        calls = [("delete_task", write_calls()["delete_task"]), (tool, write_calls()[tool])]
+        lines, results, interacta = await _traced(tmp_path, calls, max_writes=1)
+        assert text_of(results[1]).startswith("[write_limit_reached] ")
+        assert len(interacta.writes()) == 1
+        assert [line["outcome"] for line in lines] == ["ok", "write_limit_reached"]
+        assert (lines[1]["tool"], lines[1]["group"]) == (tool, _GROUP_OF[tool])
+
+    # criterio: 18-C10
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("tool", WRITE_TOOLS)
+    @respx.mock
+    async def test_dry_run(self, tmp_path: Path, tool: str) -> None:
+        lines, results, interacta = await _traced(
+            tmp_path, [(tool, write_calls()[tool])], dry_run_writes=True
+        )
+        assert results[0].structured_content["dry_run"] is True
+        assert interacta.writes() == []
+        assert len(lines) == 1
+        assert (lines[0]["tool"], lines[0]["outcome"]) == (tool, "dry_run")
+        assert set(lines[0]) <= _ALLOWED_FIELDS
+
+    # criterio: 18-C11
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_reads_and_caller_errors_leave_no_line(self, tmp_path: Path) -> None:
+        calls: list[tuple[str, dict[str, Any]]] = [
+            ("get_post", {"post_id": POST}),
+            ("get_task", {"task_id": _TASK}),
+            ("get_post_for_edit", {"post_id": POST}),
+            ("get_current_identity", {}),
+            # Argomenti non validi.
+            ("create_task", {**write_calls()["create_task"], "assignee_group_id": 3}),
+            ("edit_task", {"task_id": _TASK, "occ_token": 3}),
+            ("add_comment", {"post_id": POST, "text": "  "}),
+            ("edit_post", {"post_id": POST, "occ_token": 5}),
+            ("edit_workflow_screen", {"post_id": POST, "screen_occ_token": 7, "screen_fields": {}}),
+            # Validazione dei campi.
+            ("create_post", {**write_calls()["create_post"], "custom_fields": {"999999": "x"}}),
+            ("edit_post", {**write_calls()["edit_post"], "custom_fields": {"999999": "x"}}),
+            (
+                "edit_workflow_screen",
+                {**write_calls()["edit_workflow_screen"], "screen_fields": {"999999": "x"}},
+            ),
+        ]
+        lines, results, interacta = await _traced(tmp_path, calls)
+        assert [result.is_error for result in results] == [False] * 4 + [True] * 8
+        for result in results[4:]:
+            assert text_of(result).startswith("[validation] "), text_of(result)
+        assert interacta.writes() == []
+        assert lines == []
