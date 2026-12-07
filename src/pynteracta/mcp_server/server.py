@@ -99,7 +99,16 @@ def server_instructions(policy: WritePolicy, mode: Mode) -> str:
 
 # Logger di terze parti che possono registrare argomenti e risultati degli strumenti, cioè
 # contenuti e dati personali: almeno WARNING, e senza traccia delle eccezioni.
-THIRD_PARTY_LOGGERS = ("fastmcp", "mcp", "httpx2", "uvicorn", "uvicorn.error", "uvicorn.access")
+# ``key_value`` (py-key-value) registra percorso e traccia dei file dello stato che non legge.
+THIRD_PARTY_LOGGERS = (
+    "fastmcp",
+    "mcp",
+    "httpx2",
+    "uvicorn",
+    "uvicorn.error",
+    "uvicorn.access",
+    "key_value",
+)
 
 
 # Valori che i messaggi di terze parti possono contenere già formattati: parametri OAuth nelle

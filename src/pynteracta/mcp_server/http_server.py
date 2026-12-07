@@ -61,6 +61,7 @@ from pynteracta.mcp_server.server import (
     server_instructions,
 )
 from pynteracta.mcp_server.sources import Person, PersonSessions
+from pynteracta.mcp_server.state_cleanup import CLEANUP_INTERVAL_SECONDS, StateCleaner
 from pynteracta.mcp_server.writes import WriteBudget
 
 # Lo scope minimo che il tenant accetta allo scambio del token Google (ADR 0002).
@@ -190,11 +191,12 @@ class _UnreadableAsMissing(BaseWrapper):
         return [await self.ttl(key, collection=collection) for key in keys]
 
 
-def _state_store(settings: HttpSettings, keys: ServerKeys) -> AsyncKeyValue:
+def _state_store(settings: HttpSettings, keys: ServerKeys) -> tuple[AsyncKeyValue, FileTreeStore]:
     """Archivio dello stato del proxy OAuth: file nella cartella dello stato, cifrati.
 
     Una voce scritta con un'altra chiave, o rovinata, vale come assente: chi si collega rifà il
-    login (RNF-014a).
+    login (RNF-014a). Restituisce anche l'archivio su file, che la pulizia delle voci scadute
+    usa direttamente.
     """
     directory = settings.state_dir
     files = FileTreeStore(
@@ -205,7 +207,7 @@ def _state_store(settings: HttpSettings, keys: ServerKeys) -> AsyncKeyValue:
     encrypted = FernetEncryptionWrapper(
         key_value=files, fernet=Fernet(keys.storage_fernet_key), raise_on_decryption_error=False
     )
-    return _UnreadableAsMissing(encrypted)
+    return _UnreadableAsMissing(encrypted), files
 
 
 def build_http_server(
@@ -221,6 +223,7 @@ def build_http_server(
     Dal profilo usa solo indirizzo, percorso, versione dell'API e timeout del tenant.
     """
     keys = ServerKeys.derive(secrets.server_key.reveal())
+    store, files = _state_store(settings, keys)
     provider = PynteractaGoogleProvider(
         google_transport=google_transport,
         client_registration_ttl=settings.client_registration_ttl,
@@ -229,7 +232,7 @@ def build_http_server(
         base_url=settings.public_url,
         required_scopes=SCOPES,
         allowed_client_redirect_uris=LOOPBACK_REDIRECTS,
-        client_storage=_state_store(settings, keys),
+        client_storage=store,
         jwt_signing_key=keys.jwt_signing_key,
         require_authorization_consent="remember",
     )
@@ -260,6 +263,8 @@ def build_http_server(
         version=__version__,
         mask_error_details=True,
         auth=provider,
+        # Le voci scadute dello stato si cancellano all'avvio e poi ogni ora (RNF-014d).
+        lifespan=StateCleaner(files, interval=CLEANUP_INTERVAL_SECONDS).lifespan,
     )
     _register(mcp, context, rate_limit=settings.rate_limit)
     return mcp

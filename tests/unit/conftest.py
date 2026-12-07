@@ -108,6 +108,7 @@ def clean_logging() -> Iterator[None]:
         "uvicorn",
         "uvicorn.error",
         "uvicorn.access",
+        "key_value",
     )
     saved = {
         name: (lg.level, lg.propagate, list(lg.handlers))

@@ -140,7 +140,7 @@ di soli documenti `docs:`.
      riconosce la scadenza, correzione in `bridge_client.py`;
   5. commit `fix(mcp): …` (18-T08).
 
-### [ ] T09 – Pulizia delle voci scadute
+### [x] T09 – Pulizia delle voci scadute
 
 - Criteri: 18-C18, 18-C19, 18-C20
 - Dipende da: T02
