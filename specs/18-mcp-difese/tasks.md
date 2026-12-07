@@ -73,7 +73,7 @@ di soli documenti `docs:`.
   4. rigenerare gli snapshot e rileggerne il diff;
   5. commit `fix(mcp): …` (18-T04).
 
-### [ ] T05 – Fase di scrittura con strumento, gruppo e id; modulo della traccia
+### [x] T05 – Fase di scrittura con strumento, gruppo e id; modulo della traccia
 
 - Criteri: 18-C13 (elenco chiuso dei campi)
 - Dipende da: nessuno
