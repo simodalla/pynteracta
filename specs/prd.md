@@ -30,7 +30,10 @@ ha anche un trasporto di rete (HTTP), con identità Google per persona, per i co
 dell'ente, e un ponte locale per i client che avviano solo processi (RF-028, RF-029,
 realizzati dalla [spec 14](14-mcp-rete/spec.md)); le scritture su task, commenti, post e
 workflow si accendono a gruppi, su stdio e in rete, con allowlist di community, tetto e
-modalità di prova (RF-031, realizzato dalla [spec 15](15-mcp-scritture-gruppi/spec.md)). La ricerca di utenti e gruppi (RF-030) è
+modalità di prova (RF-031, realizzato dalla [spec 15](15-mcp-scritture-gruppi/spec.md)); il
+tetto vale per tutti i gruppi, task compresi, ogni scrittura lascia una riga di traccia nei
+log e lo stato del server di rete scade e si ripulisce da sé
+([spec 18](18-mcp-difese/spec.md)). La ricerca di utenti e gruppi (RF-030) è
 ritirata da [ADR 0005](adr/0005-ricerca-di-utenti-e-gruppi-via-mcp-ritirata.md): per un
 utente ordinario Interacta non trova nessuno.
 La superficie è sincrona. Fino alla versione 0.9.4 era di sola lettura; con
@@ -397,7 +400,9 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     l'identità può fare su un post e le transizioni permesse); `get_current_identity`
     restituisce `write_groups`, `write_communities`, `dry_run`, `max_writes` e
     `writes_remaining` al posto di `task_writes_enabled`. *(Precisato dalla spec 15,
-    2026-12-02.)* Il nome di una persona è nome e cognome; la `caption` di Interacta, la riga
+    2026-12-02.)* `writes_remaining` è un numero con qualunque gruppo acceso, anche con i
+    soli task, ed è `null` solo senza gruppi. *(Precisato dalla spec 18, 2026-12-07.)* Il
+    nome di una persona è nome e cognome; la `caption` di Interacta, la riga
     mostrata sotto il nome (spesso l'ufficio), vale solo se mancano entrambi. Un post collegato
     in un campo custom torna con `id`, `title`, `custom_id`, `state` (`id`, `name`) e
     `deleted` quando Interacta li dà, senza altri metadati del workflow né link. *(Precisato
@@ -466,7 +471,11 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     cade; impostazioni nuove `enable_writes`, `write_communities`, `max_writes` e
     `dry_run_writes`, con la stessa precedenza (elenchi con virgole nelle variabili e liste TOML
     nel file); rifiuto all'avvio per valori non validi e per `comments`, `posts` o `workflow`
-    senza allowlist. *(Precisato dalla spec 15, 2026-12-02.)*
+    senza allowlist. *(Precisato dalla spec 15, 2026-12-02.)* Impostazione nuova
+    `client_registration_ttl` (`--client-registration-ttl`,
+    `PYNTERACTA_MCP_CLIENT_REGISTRATION_TTL`), in secondi, intero ≥ 1, predefinito `2592000`
+    (30 giorni), con la stessa precedenza; un valore non valido fa uscire con codice `2`
+    (RNF-014d). *(Precisato dalla spec 18, 2026-12-07.)*
   - RF-028b. TLS terminato dal server con certificato (catena completa) e chiave, oppure da un
     reverse proxy davanti, che inoltra l'header `Host`: il server accetta solo richieste per
     l'host del proprio URL pubblico. *(Spec 14, 2026-12-01.)*
@@ -534,8 +543,8 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
   marcatura per cancellazione, scritture dell'area admin. *(ADR 0003, 2026-11-29; realizzato
   dalla spec 15, 2026-12-02, su stdio e in rete.)* Il tetto vale per tutti i gruppi, task
   compresi. *(Precisato da
-  [ADR 0008](adr/0008-scritture-dei-task-nel-tetto-del-server-mcp.md), 2026-12-07; da
-  realizzare con la spec 18.)*
+  [ADR 0008](adr/0008-scritture-dei-task-nel-tetto-del-server-mcp.md), 2026-12-07;
+  realizzato dalla spec 18, 2026-12-07.)*
   - RF-031a. Accensione: gruppi `tasks`, `comments`, `posts`, `workflow` con `--enable-writes`
     (elenco con virgole, opzione ripetibile), `--enable-task-writes` alias di `tasks`; su stdio
     solo da riga di comando o argomenti di `serve()` e `build_server()`; in rete con opzione >
@@ -555,7 +564,8 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     scritture partite di tutti i gruppi, `tasks` compreso, con un contatore unico; ha
     effetto anche con i soli task accesi; l'allowlist resta facoltativa con i soli task.
     *(Precisato da [ADR 0008](adr/0008-scritture-dei-task-nel-tetto-del-server-mcp.md),
-    2026-12-07; da realizzare con la spec 18.)*
+    2026-12-07; realizzato dalla spec 18, 2026-12-07: le descrizioni di `create_task`,
+    `edit_task` e `delete_task` nominano il limite.)*
   - RF-031c. Strumenti: `get_post_capabilities` sempre attivo; `add_comment`; `create_post`
     (titolo, descrizione, campi custom, bozza; visibilità, annuncio e stato iniziale quelli
     predefiniti di Interacta), `edit_post` come patch con rilettura e token del modello, che non
@@ -683,7 +693,26 @@ Confermato dal maintainer il 2026-10-13. Solo ciò che il codice o la configuraz
     per richiesta (in JSON sotto systemd) con metodo, percorso senza query, stato, durata e
     identificativo opaco della persona, i primi 12 caratteri di un HMAC-SHA256 del `sub` di
     Google; i messaggi di FastMCP, dell'SDK MCP e di uvicorn al livello `WARNING` o sopra,
-    senza tracce e redatti. *(Spec 14, 2026-12-01.)*
+    senza tracce e redatti. *(Spec 14, 2026-12-01.)* Lo stesso vale per i messaggi di
+    py-key-value (logger `key_value`), che nominerebbero i file dello stato. *(Precisato
+    dalla spec 18, 2026-12-07.)*
+  - RNF-014c. Traccia delle scritture del server MCP, su stdio e in rete: una riga di log
+    `mcp.write` al livello `INFO` per ogni scrittura inviata (esito `ok`, `conflict`,
+    `unknown_outcome`, `error` con la categoria), rifiutata dall'allowlist o dal tetto
+    (`write_not_allowed`, `write_limit_reached`) o fatta in prova (`dry_run`), con strumento,
+    gruppo, esito, id di community, post, task e commento noti e, in rete, l'identificativo
+    opaco della persona, lo stesso della riga di accesso. I campi sono un elenco chiuso: mai
+    titoli, testi, valori dei campi, nomi, email, id di utenti o gruppi, `sub`, token o corpi.
+    Letture, errori sugli argomenti e rifiuti della validazione dei campi non lasciano righe.
+    Non dipende dall'audit log. *(Spec 18, 2026-12-07.)*
+  - RNF-014d. Stato del server di rete limitato nel tempo: la registrazione di un client MCP
+    scade dopo `client_registration_ttl` (predefinito 30 giorni) senza scambio o rinnovo di
+    token riuscito, e ogni scambio o rinnovo rimanda la scadenza; un client con la
+    registrazione scaduta si registra di nuovo e la persona rifà il login, e il ponte lo fa
+    da sé. I file delle voci scadute sono cancellati all'avvio e poi ogni ora; un errore della
+    pulizia non ferma il server e lascia un avviso con il solo tipo dell'errore. Al primo
+    avvio le registrazioni salvate senza scadenza e leggibili la ricevono; quelle illeggibili
+    restano come sono. *(Spec 18, 2026-12-07.)*
 
 ## 5. Integrazioni esterne
 
@@ -735,7 +764,8 @@ il ritiro della ricerca di utenti e gruppi (ADR 0005).
   descrizioni dei post, valori dei campi custom e di screen, task) con l'identità della persona
   (o del service account, su stdio), e Interacta lo notifica alle "Persone da notificare" del
   post, alle persone scritte nei campi che notificano e, con le note di screen che diventano
-  commenti, a chi vede il post. Il server non conserva quei contenuti e non li logga; con
+  commenti, a chi vede il post. Il server non conserva quei contenuti e non li logga: la
+  traccia delle scritture (RNF-014c) porta solo strumento, esito e id tecnici; con
   l'audit log e `audit_log_bodies`, solo su stdio, i body delle risposte li contengono, come
   sopra. Accendere le scritture è una scelta di chi avvia il server, o in rete di chi lo
   gestisce; la guida dichiara notifiche e avvertenze.
@@ -898,3 +928,7 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
 - 2026-12-07: [ADR 0008](adr/0008-scritture-dei-task-nel-tetto-del-server-mcp.md) (le
   scritture dei task contano nel tetto del server MCP; precisa la decisione 8 di ADR 0003):
   RF-031 e RF-031b precisati. Da realizzare con la spec 18. Nessun requisito nuovo.
+- 2026-12-07: [spec 18](18-mcp-difese/spec.md) (difese del server MCP: task nel tetto, traccia
+  delle scritture nei log, scadenza delle registrazioni e pulizia dello stato del server di
+  rete): RF-031 e RF-031b realizzati nella parte di ADR 0008; nuovi RNF-014c e RNF-014d;
+  RF-027b, RF-028a e RNF-014b precisati; §1 e §6 nominano la traccia e la pulizia.

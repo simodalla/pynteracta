@@ -188,7 +188,7 @@ di soli documenti `docs:`.
      `mcp.write`;
   4. commit `docs: …` (18-T11).
 
-### [ ] T12 – Chiusura: PRD e CLAUDE.md
+### [x] T12 – Chiusura: PRD e CLAUDE.md
 
 - Criteri: nessuno (requisiti nuovi della spec)
 - Dipende da: T11
