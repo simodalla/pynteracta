@@ -1,0 +1,21 @@
+# {{ ansible_managed }}
+# Configurazione di pynteracta per il server MCP di rete. Nessun segreto qui: i segreti
+# stanno solo nei file indicati, con permessi 600.
+
+[profiles.{{ pynteracta_mcp_profile }}]
+base_url = "{{ pynteracta_mcp_tenant_base_url }}"
+base_path = "{{ pynteracta_mcp_tenant_base_path }}"
+api_version = {{ pynteracta_mcp_tenant_api_version | int }}
+auth_method = "google_oauth2"
+
+[mcp_server]
+profile = "{{ pynteracta_mcp_profile }}"
+host = "{{ pynteracta_mcp_host }}"
+port = {{ pynteracta_mcp_port | int }}
+public_url = "{{ pynteracta_mcp_public_url }}"
+web_client_id = "{{ pynteracta_mcp_web_client_id }}"
+client_secret_file = "{{ pynteracta_mcp_etc_dir }}/client_secret"
+server_key_file = "{{ pynteracta_mcp_etc_dir }}/server.key"
+tls_cert_file = "{{ pynteracta_mcp_etc_dir }}/tls-fullchain.pem"
+tls_key_file = "{{ pynteracta_mcp_etc_dir }}/tls-key.pem"
+state_dir = "{{ pynteracta_mcp_state_dir }}"

@@ -1,0 +1,35 @@
+# {{ ansible_managed }}
+[Unit]
+Description=pynteracta network MCP server
+Documentation=https://simodalla.github.io/pynteracta/guides/mcp-network-server/
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User={{ pynteracta_mcp_user }}
+Group={{ pynteracta_mcp_user }}
+# Tutte le impostazioni vengono da config.toml dell'utente del servizio: nessun segreto
+# negli argomenti né nell'ambiente.
+ExecStart={{ pynteracta_mcp_install_dir }}/venv/bin/pynteracta mcp serve --transport http
+Restart=on-failure
+RestartSec=5
+# Uscita 2: configurazione rifiutata all'avvio. Riavviare non serve, va corretta.
+RestartPreventExitStatus=2
+UMask=0077
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths={{ pynteracta_mcp_home }}
+
+[Install]
+WantedBy=multi-user.target

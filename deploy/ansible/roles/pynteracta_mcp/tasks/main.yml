@@ -1,0 +1,23 @@
+---
+- name: Check inputs
+  ansible.builtin.import_tasks: checks.yml
+
+- name: Build or pick the wheel on the control node
+  ansible.builtin.import_tasks: wheel.yml
+
+- name: Install pynteracta
+  ansible.builtin.import_tasks: install.yml
+
+- name: Place the secrets
+  ansible.builtin.import_tasks: secrets.yml
+
+- name: Write the configuration and the unit
+  ansible.builtin.import_tasks: service.yml
+
+- name: Open the firewall
+  ansible.builtin.import_tasks: firewall.yml
+  when: pynteracta_mcp_firewall_manage | bool
+
+- name: Check the service
+  ansible.builtin.import_tasks: health.yml
+  when: pynteracta_mcp_health_check | bool

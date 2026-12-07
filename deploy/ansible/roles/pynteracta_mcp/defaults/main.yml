@@ -1,0 +1,67 @@
+---
+# Valori predefiniti del ruolo. Quelli senza valore sono obbligatori e vanno dati
+# nell'inventario (vedi inventory/example/ e il README).
+
+# --- Obbligatori, dall'inventario ---------------------------------------------------
+# pynteracta_mcp_server_name: nome DNS del server (senza schema né porta)
+# pynteracta_mcp_tenant_base_url: URL del tenant Interacta
+# pynteracta_mcp_web_client_id: ID del client OAuth "Web"
+# pynteracta_mcp_web_client_secret: client secret del client "Web" (solo da ansible-vault)
+# pynteracta_mcp_tls_cert_src: certificato con la catena completa, sulla postazione
+# pynteracta_mcp_tls_key_src: chiave TLS, sulla postazione
+
+# --- Rete ---------------------------------------------------------------------------
+# TLS terminato nel server, senza reverse proxy. Un utente senza privilegi non apre la 443.
+pynteracta_mcp_host: "0.0.0.0"
+pynteracta_mcp_port: 8443
+# Indirizzo usato dai client e da Google; il redirect URI del client "Web" nella console
+# Google è questo seguito da /auth/callback.
+pynteracta_mcp_public_url: >-
+  https://{{ pynteracta_mcp_server_name }}{{ '' if pynteracta_mcp_port | int == 443
+  else ':' ~ pynteracta_mcp_port }}
+
+# --- Profilo del tenant -------------------------------------------------------------
+pynteracta_mcp_profile: tenant
+pynteracta_mcp_tenant_base_path: /portal
+pynteracta_mcp_tenant_api_version: 2
+
+# --- Utente, cartelle e unità -------------------------------------------------------
+pynteracta_mcp_user: pynteracta
+pynteracta_mcp_home: /var/lib/pynteracta
+pynteracta_mcp_state_dir: /var/lib/pynteracta/mcp-server
+pynteracta_mcp_etc_dir: /etc/pynteracta
+pynteracta_mcp_install_dir: /opt/pynteracta
+pynteracta_mcp_service_name: pynteracta-mcp
+
+# --- Pacchetto ----------------------------------------------------------------------
+# Senza valore, il playbook costruisce la wheel con `uv build` dal checkout del repository
+# che contiene il playbook: il branch su cui si trova, comprese le modifiche non committate.
+# Altrimenti: percorso di una wheel già costruita, sulla postazione.
+pynteracta_mcp_wheel_src: ""
+# Checkout da cui si costruisce la wheel: il repository che contiene il ruolo.
+pynteracta_mcp_source_dir: "{{ role_path }}/../../../.."
+# Interprete Python >= 3.12 sul server, per il venv.
+pynteracta_mcp_python: /usr/bin/python3
+# Pacchetti di sistema per famiglia; si possono sostituire nell'inventario.
+pynteracta_mcp_os_packages:
+  Debian: [python3-venv, openssl, ca-certificates]
+  RedHat: [openssl, ca-certificates]
+
+# --- Certificato --------------------------------------------------------------------
+# Il certificato deve contenere la catena completa: almeno il certificato del server e un
+# intermedio. Disattivare solo per un certificato firmato direttamente da una radice.
+pynteracta_mcp_tls_require_chain: true
+
+# --- Firewall -----------------------------------------------------------------------
+# Apre la porta in firewalld o ufw, se uno dei due è attivo. Con altri firewall la porta
+# va aperta a mano.
+pynteracta_mcp_firewall_manage: true
+
+# --- Controllo finale ---------------------------------------------------------------
+# GET https://<nome>:<porta>/health, dalla postazione che lancia il playbook (prova anche
+# DNS e certificato come li vedono le postazioni).
+pynteracta_mcp_health_check: true
+# CA da usare per il controllo, se la postazione non riconosce quella dell'ente.
+pynteracta_mcp_health_ca_path: ""
+pynteracta_mcp_health_retries: 10
+pynteracta_mcp_health_delay: 3

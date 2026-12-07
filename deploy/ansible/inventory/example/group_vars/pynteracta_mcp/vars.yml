@@ -1,0 +1,18 @@
+---
+# Valori finti e riconoscibili: nessuno è un dato vero dell'ente.
+
+# Nome DNS del server, risolto dal DNS interno, con certificato valido.
+pynteracta_mcp_server_name: mcp.esempio.invalid
+
+# Tenant Interacta del profilo.
+pynteracta_mcp_tenant_base_url: https://interacta.esempio.invalid
+
+# ID del client OAuth "Web" (non è un segreto).
+pynteracta_mcp_web_client_id: 000000000000-esempio.apps.googleusercontent.com
+
+# Certificato con la catena completa e chiave TLS, sulla postazione che lancia il playbook.
+pynteracta_mcp_tls_cert_src: "{{ lookup('env', 'HOME') }}/pynteracta-tls/fullchain.pem"
+pynteracta_mcp_tls_key_src: "{{ lookup('env', 'HOME') }}/pynteracta-tls/privkey.pem"
+
+# Il client secret NON va qui: sta in vault.yml, cifrato con ansible-vault
+# (variabile pynteracta_mcp_web_client_secret). Vedi il README.

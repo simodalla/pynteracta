@@ -1,0 +1,22 @@
+---
+# I handler girano nell'ordine in cui sono scritti qui: prima la reinstallazione, poi il
+# riavvio.
+
+# Dal branch la versione non cambia a ogni build: una wheel diversa con lo stesso numero di
+# versione va reinstallata a forza (solo pynteracta, non le dipendenze).
+- name: Reinstall pynteracta from the changed wheel
+  ansible.builtin.command:
+    argv:
+      - "{{ pynteracta_mcp_install_dir }}/venv/bin/pip"
+      - install
+      - --disable-pip-version-check
+      - --force-reinstall
+      - --no-deps
+      - "{{ pynteracta_mcp_wheel_copy.dest }}"
+  changed_when: true
+
+- name: Restart pynteracta-mcp
+  ansible.builtin.systemd_service:
+    name: "{{ pynteracta_mcp_service_name }}"
+    state: restarted
+    daemon_reload: true

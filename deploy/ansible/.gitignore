@@ -1,0 +1,10 @@
+# Dati dell'ente e segreti: mai nel repository.
+inventory/*
+!inventory/example/
+secrets*.yml
+# Eccezione: i task del ruolo che mettono a posto i segreti, senza alcun valore.
+!roles/pynteracta_mcp/tasks/secrets.yml
+*.vault.yml
+*.pem
+*.crt
+*.key
