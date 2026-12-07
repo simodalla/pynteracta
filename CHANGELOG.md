@@ -1,16 +1,56 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.19.2] - 2026-12-07
+
+### Build
+
+- Ty nel gruppo dev e configurazione [tool.ty] (16-T02)
+- Annotazioni obbligatorie con la regola ANN di ruff (16-T03)
+- Ty al posto di mypy come controllo bloccante (16-T08)
+- **deps**: Aggiornamento di httpx alla 0.29.0 e delle dipendenze di esecuzione (#43)
+- **deploy**: Playbook Ansible del server MCP di rete
+- **deploy**: Task dei segreti del ruolo Ansible esclusi per errore da git
+- **deps**: Aggiornamento delle dipendenze e di setup-uv alla v10.4.2 (#44)
+
+### CI
+
+- Hook pre-commit e job della CI con ty in matrice (16-T09)
+
+### Chores
+
+- **deps-dev**: Aggiornamento di fastmcp, syrupy e datamodel-code-generator (#37)
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.19.1
+- Ty al posto di mypy nelle guide per chi contribuisce (16-T10)
+- Chiusura della spec 16, PRD e ROADMAP (16-T11)
+- Verifica 16, ty al posto di mypy come verificatore dei tipi
+- Run della CI verde nella verifica 16
+- Release v0.19.2, riga di ROADMAP a shipped
+
+### Refactors
+
+- Generici annotati con i parametri al posto di type: ignore[type-arg] (16-T04)
+- Annotazioni list non ambigue e contextmanager con Generator (16-T05)
+- Tipi espliciti nei punti zittiti per mypy e nel listener di loopback (16-T06)
+- Ritorni tipati al posto dei valori Any (16-T07)
+
 ## [0.19.1] - 2026-12-05
 
 ### Chores
 
+- Caratterizzazione di --token-cache (16-T01)
 - Test mancanti e marker della spec 16 (16-T04)
 
 ### Documentation
 
 - Aggiornamento del CHANGELOG per v0.19.0
 - ADR 0006, ty al posto di mypy come verificatore dei tipi
+- Spec 16, ty al posto di mypy come verificatore dei tipi
+- Piano 16, ty al posto di mypy come verificatore dei tipi
+- Task 16, ty al posto di mypy come verificatore dei tipi
 - ADR 0007, titoli Markdown delle scritture MCP in grassetto
 - Spec 16, correzioni del server MCP del 2026-12-05
 - Piano 16, correzioni del server MCP del 2026-12-05
