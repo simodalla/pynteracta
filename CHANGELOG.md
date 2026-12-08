@@ -1,6 +1,39 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.19.3] - 2026-12-08
+
+### Chores
+
+- Caratterizzazione del ponte e dello stato del server di rete (18-T01)
+- Contratti su fastmcp e py-key-value per lo stato del server di rete (18-T02)
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.19.2
+- Skill release aggiornata dopo la 0.19.2
+- ADR 0008, le scritture dei task contano nel tetto del server MCP
+- Spec 18, difese del server MCP
+- Piano della spec 18, difese del server MCP
+- Task della spec 18, difese del server MCP
+- Tetto esteso ai task, traccia delle scritture e scadenza delle registrazioni (18-T11)
+- PRD e CLAUDE.md per le difese del server MCP (18-T12)
+- Verifica della spec 18, difese del server MCP
+- Release v0.19.3, riga di ROADMAP a shipped
+
+### Fixes
+
+- **mcp**: Le scritture dei task contano nel tetto di scritture (18-T03)
+- **mcp**: Descrizioni dei task con il limite di scritture, tetto per persona in rete (18-T04)
+- **mcp**: Fase di scrittura con strumento, gruppo e id e modulo della traccia (18-T05)
+- **mcp**: Traccia delle scritture su stdio (18-T06)
+- **mcp**: Traccia delle scritture in rete con l'identificativo opaco (18-T07)
+- **mcp**: Scadenza delle registrazioni dei client del server di rete (18-T08)
+- **mcp**: Pulizia delle voci scadute dello stato del server di rete (18-T09)
+- **mcp**: Scadenza alle registrazioni dei client già salvate (18-T10)
+- **mcp**: Limiti alla durata delle registrazioni e traccia che non altera l'esito
+- **mcp**: Traccia delle sole scritture partite e avvio che non aspetta la pulizia
+
 ## [0.19.2] - 2026-12-07
 
 ### Build
