@@ -18,10 +18,11 @@ from pynteracta.mcp_server.errors import (
     WRITE_LIMIT_REACHED,
     WRITE_NOT_ALLOWED,
     ArgumentError,
+    Mode,
     WriteLimitReachedError,
     WriteNotAllowedError,
     WritePhase,
-    classify,
+    error_category,
 )
 
 _log = structlog.get_logger("pynteracta.mcp_server.trace")
@@ -40,33 +41,39 @@ _REFUSALS: tuple[tuple[type[Exception], str], ...] = (
 )
 
 
-def _error_outcome(write: WritePhase, error: Exception) -> tuple[str, str | None] | None:
+def _error_outcome(
+    write: WritePhase, error: Exception, mode: Mode
+) -> tuple[str, str | None] | None:
     """L'esito di uno strumento interrotto da ``error``."""
     for kind, outcome in _REFUSALS:
         if isinstance(error, kind):
             return outcome, None
-    if write.request is None:
+    request = write.request
+    if request is None or (isinstance(error, exc.InteractaError) and not request.matches(error)):
+        # Nulla è partito: lo strumento stava ancora validando o rileggendo, oppure l'errore
+        # viene da un'altra richiesta (il rinnovo del token che precede la scrittura).
         return None
     if not isinstance(error, (ArgumentError, exc.InteractaError)):
         # Dopo l'invio un errore inatteso non dice se la scrittura è applicata (RNF-009).
         return UNKNOWN_OUTCOME, None
-    category = classify(error, phase="write", write_request=write.request)
+    category = error_category(error, phase="write", write_request=request, mode=mode)
     if category in {CONFLICT, UNKNOWN_OUTCOME}:
         return category, None
     return ERROR, category
 
 
 def write_outcome(
-    write: WritePhase, error: Exception | None = None
+    write: WritePhase, error: Exception | None = None, *, mode: Mode = "stdio"
 ) -> tuple[str, str | None] | None:
     """L'esito da tracciare di uno strumento di scrittura, o ``None`` se non va tracciato.
 
-    Restituisce ``(esito, categoria)``: la categoria c'è solo per l'esito ``error``. Non si
-    tracciano gli errori nati prima dell'invio diversi dai due rifiuti delle difese (argomenti,
-    validazione dei campi, riletture fallite).
+    Restituisce ``(esito, categoria)``: la categoria c'è solo per l'esito ``error`` ed è quella
+    dell'errore dato al client, per il trasporto ``mode``. Non si tracciano gli errori nati
+    prima dell'invio diversi dai due rifiuti delle difese (argomenti, validazione dei campi,
+    riletture fallite, rinnovo del token fallito).
     """
     if error is not None:
-        return _error_outcome(write, error)
+        return _error_outcome(write, error, mode)
     if write.dry_run:
         return DRY_RUN, None
     return (OK, None) if write.request is not None else None

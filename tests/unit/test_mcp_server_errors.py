@@ -45,9 +45,10 @@ from mcp_helpers import (
 
 from pynteracta import exceptions as exc
 from pynteracta import mcp_server
+from pynteracta.auth import GOOGLE_EXCHANGE_PATH
 from pynteracta.config import Profile
 from pynteracta.logging import setup_default_logging
-from pynteracta.mcp_server import results, server
+from pynteracta.mcp_server import errors, results, server
 from pynteracta.mcp_server.errors import (
     CONFLICT,
     HINTS,
@@ -978,3 +979,18 @@ class TestLogsWithoutContent:
         assert "http.request" in logs or "http.response" in logs
         for value in _SENSITIVE:
             assert value not in logs, value
+
+
+class TestErrorCategory:
+    """La categoria unica di un errore, usata dall'errore dello strumento e dalla traccia."""
+
+    def test_rejected_exchange_is_authentication_on_the_network(self) -> None:
+        error = exc.PermissionError("403", status_code=403)
+        error.request_method = "POST"
+        error.request_url = f"https://tenant.example/portal/api/external/v2/{GOOGLE_EXCHANGE_PATH}"
+        assert errors.error_category(error, mode="http") == "authentication"
+        assert errors.error_category(error, mode="stdio") == "permission_denied"
+
+    def test_other_errors_keep_the_category_of_classify(self) -> None:
+        error = exc.NotFoundError("404", status_code=404)
+        assert errors.error_category(error, mode="http") == errors.classify(error)

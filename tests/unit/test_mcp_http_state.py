@@ -6,6 +6,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -127,6 +129,7 @@ class TestRegistrationExpiry:
 
 _SHORT_TTL = 600
 _TICK = 0.02
+_STARTUP_TIMEOUT = 2.0
 
 
 async def _until(condition: Any, timeout: float = 5.0) -> None:
@@ -135,6 +138,43 @@ async def _until(condition: Any, timeout: float = 5.0) -> None:
     while not condition():
         assert asyncio.get_running_loop().time() < deadline, "condizione mai vera"
         await asyncio.sleep(_TICK)
+
+
+class _Passes:
+    """Le passate di pulizia finite dal server in prova."""
+
+    def __init__(self) -> None:
+        self.done = 0
+
+    async def first(self) -> None:
+        """Aspetta la fine della prima passata dell'avvio in corso, che gira in background."""
+        await _until(lambda: self.done > 0)
+
+
+@pytest.fixture
+def passes(monkeypatch: pytest.MonkeyPatch) -> _Passes:
+    """Conta le pulizie dell'archivio su file: la preparazione le precede sempre."""
+    counter = _Passes()
+    original = FileTreeStore.cull
+
+    async def counted(self: FileTreeStore) -> None:
+        try:
+            await original(self)
+        finally:
+            counter.done += 1
+
+    start = StateCleaner.lifespan
+
+    @asynccontextmanager
+    async def restarted(self: StateCleaner, server: Any) -> AsyncGenerator[dict[str, Any]]:
+        # Un server che parte ricomincia il conto: quello di prima non c'entra.
+        counter.done = 0
+        async with start(self, server) as state:
+            yield state
+
+    monkeypatch.setattr(FileTreeStore, "cull", counted)
+    monkeypatch.setattr(StateCleaner, "lifespan", restarted)
+    return counter
 
 
 class _Store:
@@ -158,9 +198,29 @@ class TestStateCleaner:
         store = _Store()
         cleaner = StateCleaner(store, interval=3600)
         async with cleaner.lifespan(None):
-            assert store.culls == 1
+            await _until(lambda: store.culls == 1)
         await asyncio.sleep(_TICK)
         assert store.culls == 1
+
+    @pytest.mark.asyncio
+    async def test_startup_does_not_wait_for_the_first_pass(self) -> None:
+        """L'avvio non aspetta né la preparazione né la prima pulizia: girano in background."""
+        store = _Store()
+        release = asyncio.Event()
+        cleaner = StateCleaner(store, interval=3600, prepare=release.wait)
+        async with asyncio.timeout(_STARTUP_TIMEOUT), cleaner.lifespan(None):
+            await asyncio.sleep(_TICK)
+            assert store.culls == 0
+            release.set()
+            await _until(lambda: store.culls == 1)
+
+    @pytest.mark.asyncio
+    async def test_shutdown_during_the_first_pass_does_not_hang(self) -> None:
+        store = _Store()
+        cleaner = StateCleaner(store, interval=3600, prepare=asyncio.Event().wait)
+        async with asyncio.timeout(_STARTUP_TIMEOUT), cleaner.lifespan(None):
+            await asyncio.sleep(_TICK)
+        assert store.culls == 0
 
     # criterio: 18-C19
     @pytest.mark.asyncio
@@ -195,7 +255,7 @@ class TestCleanupOfTheServer:
     # criterio: 18-C18
     @pytest.mark.asyncio
     async def test_startup_removes_only_expired_entries(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, passes: _Passes
     ) -> None:
         net = network_server(tmp_path, client_registration_ttl=_SHORT_TTL)
         async with http_client(net.app, PUBLIC_URL) as http:
@@ -205,6 +265,7 @@ class TestCleanupOfTheServer:
         assert len(registration_files(net.settings.state_dir)) == 2  # noqa: PLR2004
         restarted = network_server(tmp_path, client_registration_ttl=_SHORT_TTL)
         async with http_client(restarted.app, PUBLIC_URL) as http:
+            await passes.first()
             assert len(registration_files(net.settings.state_dir)) == 1
             response = await authorize(http, kept, _pkce()[1], RESOURCE)
         assert response.status_code == _FOUND, response.text
@@ -309,13 +370,16 @@ class TestLegacyRegistrations:
     # criterio: 18-C21
     @pytest.mark.asyncio
     @respx.mock
-    async def test_registration_without_expiry_gets_one_at_startup(self, tmp_path: Path) -> None:
+    async def test_registration_without_expiry_gets_one_at_startup(
+        self, tmp_path: Path, passes: _Passes
+    ) -> None:
         FakeInteracta().install()
         client_id, path = await _legacy_registration(tmp_path)
         started = datetime.now(tz=UTC)
         net = network_server(tmp_path, client_registration_ttl=_SHORT_TTL)
         with capture_logs() as logs:
             async with http_client(net.app, PUBLIC_URL) as http:
+                await passes.first()
                 expiry = _expiry(path)
                 signed = await login(http, PERSON_A, resource=RESOURCE, client_id=client_id)
         assert expiry is not None
@@ -331,11 +395,12 @@ class TestLegacyRegistrations:
     # criterio: 18-C21
     @pytest.mark.asyncio
     async def test_expiry_then_counts_from_that_startup(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, passes: _Passes
     ) -> None:
         client_id, _path = await _legacy_registration(tmp_path)
         net = network_server(tmp_path, client_registration_ttl=_SHORT_TTL)
         async with http_client(net.app, PUBLIC_URL) as http:
+            await passes.first()
             shift_state_clock(monkeypatch, _SHORT_TTL + 60)
             response = await authorize(http, client_id, _pkce()[1], RESOURCE)
         assert response.status_code != _FOUND
@@ -343,14 +408,16 @@ class TestLegacyRegistrations:
     # criterio: 18-C21
     @pytest.mark.asyncio
     async def test_second_startup_does_not_move_the_expiry(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, passes: _Passes
     ) -> None:
         _client_id, path = await _legacy_registration(tmp_path)
         async with http_client(network_server(tmp_path).app, PUBLIC_URL):
+            await passes.first()
             first = _expiry(path)
         shift_state_clock(monkeypatch, 1000)
         with capture_logs() as logs:
             async with http_client(network_server(tmp_path).app, PUBLIC_URL):
+                await passes.first()
                 second = _expiry(path)
         assert first is not None
         assert second == first
@@ -358,12 +425,15 @@ class TestLegacyRegistrations:
 
     # criterio: 18-C21
     @pytest.mark.asyncio
-    async def test_entry_of_another_key_is_left_byte_for_byte(self, tmp_path: Path) -> None:
+    async def test_entry_of_another_key_is_left_byte_for_byte(
+        self, tmp_path: Path, passes: _Passes
+    ) -> None:
         client_id, path = await _legacy_registration(tmp_path, server_key=OTHER_SERVER_KEY)
         before = path.read_bytes()
         net = network_server(tmp_path)
         with capture_logs() as logs:
             async with http_client(net.app, PUBLIC_URL) as http:
+                await passes.first()
                 response = await authorize(http, client_id, _pkce()[1], RESOURCE)
         assert path.read_bytes() == before
         assert response.status_code != _FOUND
@@ -383,13 +453,15 @@ class TestLegacyRegistrations:
         ],
         ids=["non_json", "lista", "valore_testo", "non_cifrato"],
     )
-    async def test_file_not_understood_is_left_as_it_is(self, tmp_path: Path, content: str) -> None:
+    async def test_file_not_understood_is_left_as_it_is(
+        self, tmp_path: Path, content: str, passes: _Passes
+    ) -> None:
         _client_id, path = await _legacy_registration(tmp_path)
         odd = path.with_name("S_voce_strana-00000000.json")
         odd.write_text(content, encoding="utf-8")
         with capture_logs() as logs:
             async with http_client(network_server(tmp_path).app, PUBLIC_URL):
-                pass
+                await passes.first()
         assert odd.read_text(encoding="utf-8") == content
         assert _expiry(path) is not None
         (line,) = [e for e in logs if e["event"] == "mcp.state_registrations_unreadable"]
@@ -398,20 +470,22 @@ class TestLegacyRegistrations:
 
     # criterio: 18-C21
     @pytest.mark.asyncio
-    async def test_registrations_with_an_expiry_are_not_rewritten(self, tmp_path: Path) -> None:
+    async def test_registrations_with_an_expiry_are_not_rewritten(
+        self, tmp_path: Path, passes: _Passes
+    ) -> None:
         net = network_server(tmp_path)
         async with http_client(net.app, PUBLIC_URL) as http:
             await register(http)
         (path,) = registration_files(net.settings.state_dir)
         before = path.read_bytes()
         async with http_client(network_server(tmp_path).app, PUBLIC_URL):
-            pass
+            await passes.first()
         assert path.read_bytes() == before
 
     # criterio: 18-C20
     @pytest.mark.asyncio
     async def test_failure_of_the_whole_step_does_not_stop_the_server(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, passes: _Passes
     ) -> None:
         await _legacy_registration(tmp_path)
 
@@ -421,6 +495,7 @@ class TestLegacyRegistrations:
         monkeypatch.setattr(Path, "glob", broken)
         with capture_logs() as logs:
             async with http_client(network_server(tmp_path).app, PUBLIC_URL) as http:
+                await passes.first()
                 monkeypatch.undo()
                 health = await http.get("/health")
         assert health.status_code == _OK

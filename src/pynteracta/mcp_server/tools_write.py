@@ -142,7 +142,7 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
                 "assignee_group_id": assignee_group_id,
                 "watcher_user_ids": watcher_user_ids or None,
             }
-            ctx.require_budget(WriteGroup.TASKS)
+            ctx.require_budget()
             check_post_community(ctx, client, post_id, write)
             # Lo stesso corpo che ``tasks.create`` costruisce, per la prova.
             body = build_write_body(
@@ -150,7 +150,6 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             )
             return ctx.send_write(
                 write,
-                WriteGroup.TASKS,
                 "POST",
                 _CREATE_PATH.format(post_id=post_id),
                 body,
@@ -198,7 +197,7 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             if not changes:
                 msg = "pass at least one field to change"
                 raise ArgumentError(msg)
-            ctx.require_budget(WriteGroup.TASKS)
+            ctx.require_budget()
             # Il server sostituisce il task intero: ciò che non cambia si rimanda come riletto.
             read = client.tasks.get(task_id)
             check_post_community(ctx, client, read.post_id, write)
@@ -213,7 +212,6 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             # cambiato dopo la lettura del modello, il server risponde 409.
             return ctx.send_write(
                 write,
-                WriteGroup.TASKS,
                 "PUT",
                 _EDIT_PATH.format(task_id=task_id, occ_token=occ_token),
                 request.model_dump(mode="json", exclude_none=True),
@@ -226,12 +224,11 @@ def register_write_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
         write = WritePhase(tool="delete_task", group=WriteGroup.TASKS)
         write.note(task_id=task_id)
         with ctx.session(write) as client:
-            ctx.require_budget(WriteGroup.TASKS)
+            ctx.require_budget()
             if ctx.policy.communities:
                 check_post_community(ctx, client, client.tasks.get(task_id).post_id, write)
             return ctx.send_write(
                 write,
-                WriteGroup.TASKS,
                 "DELETE",
                 _DELETE_PATH.format(task_id=task_id),
                 None,

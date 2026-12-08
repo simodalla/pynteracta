@@ -307,8 +307,10 @@ The other settings come from the `[mcp_server]` table of the service user's `con
   browser, once. The [bridge](mcp-bridge.md#claude-desktop-use-the-bridge) does it by itself.
 - At startup, and then every hour while it runs, the server deletes the files of the expired
   entries (registrations, sign-in transactions, codes, tokens) from the state directory. An
-  entry that has not expired is never touched. A failure of the cleanup does not stop the
-  server: it leaves the warning `mcp.state_cleanup_failed` with the type of the error.
+  entry that has not expired is never touched. The first pass runs in the background: the
+  server answers while it is still going, however large the directory is. A failure of the
+  cleanup does not stop the server: it leaves the warning `mcp.state_cleanup_failed` with the
+  type of the error.
 - After an upgrade from a version without the expiry, the registrations already saved get the
   configured lifetime at the first startup (`mcp.state_registrations_expiring`, with their
   number): the clients using them notice nothing, the abandoned ones disappear when they

@@ -243,13 +243,13 @@ class TestContext:
     # criterio: 15-C43
     def test_require_budget(self) -> None:
         context = _context(_policy(["comments"], [12], max_writes=1))
-        context.require_budget(WriteGroup.COMMENTS)
+        context.require_budget()
         assert context.budget.consume(LOCAL_KEY)
         with pytest.raises(WriteLimitReachedError):
-            context.require_budget(WriteGroup.COMMENTS)
+            context.require_budget()
         # ADR 0008: il tetto vale anche per i task.
         with pytest.raises(WriteLimitReachedError):
-            context.require_budget(WriteGroup.TASKS)
+            context.require_budget()
 
     # criterio: 15-C43
     def test_send_write_counts_and_begins(self) -> None:
@@ -257,7 +257,6 @@ class TestContext:
         write = WritePhase()
         result = context.send_write(
             write,
-            WriteGroup.COMMENTS,
             "POST",
             "communication/comments/1",
             {"comment": "x"},
@@ -275,19 +274,17 @@ class TestContext:
         assert context.budget.consume(LOCAL_KEY)
         sent: list[bool] = []
         with pytest.raises(WriteLimitReachedError):
-            context.send_write(
-                WritePhase(), WriteGroup.COMMENTS, "POST", "p", {}, send=lambda: sent.append(True)
-            )
+            context.send_write(WritePhase(), "POST", "p", {}, send=lambda: sent.append(True))
         assert sent == []
 
     # criterio: 18-C02
     def test_send_write_of_tasks_is_counted(self) -> None:
         """ADR 0008 supera 15-C15: anche i task consumano il tetto."""
         context = _context(_policy(["tasks", "comments"], [12], max_writes=1))
-        context.send_write(WritePhase(), WriteGroup.TASKS, "POST", "p", {}, send=lambda: None)
+        context.send_write(WritePhase(), "POST", "p", {}, send=lambda: None)
         assert context.budget.remaining(LOCAL_KEY) == 0
         with pytest.raises(WriteLimitReachedError):
-            context.require_budget(WriteGroup.TASKS)
+            context.require_budget()
 
     # criterio: 15-C15
     # criterio: 15-C17
@@ -295,16 +292,14 @@ class TestContext:
         context = _context(_policy(["comments"], [12], max_writes=1, dry_run=True))
         assert context.budget.consume(LOCAL_KEY)
         with pytest.raises(WriteLimitReachedError):
-            context.require_budget(WriteGroup.COMMENTS)
+            context.require_budget()
 
     # criterio: 15-C43
     def test_send_write_in_dry_run(self) -> None:
         context = _context(_policy(["comments"], [12], dry_run=True))
         write = WritePhase()
         sent: list[bool] = []
-        result = context.send_write(
-            write, WriteGroup.COMMENTS, "POST", "p/1", {"a": 1}, send=lambda: sent.append(True)
-        )
+        result = context.send_write(write, "POST", "p/1", {"a": 1}, send=lambda: sent.append(True))
         assert result == {"dry_run": True, "method": "POST", "path": "p/1", "body": {"a": 1}}
         assert sent == []
         assert write.request is None

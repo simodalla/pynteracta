@@ -405,7 +405,8 @@ at level `INFO` on standard error, whether or not the audit log is on:
 The line never carries titles, descriptions, comment texts, field values, names, email
 addresses, ids of users or groups, tokens or request and response bodies. Reads, invalid
 arguments and field validation errors leave no line: they are mistakes of the caller, not
-decisions of the defences. With `--log-level WARNING` or higher the trace is not written.
+decisions of the defences. A write that never left because the token renewal before it failed
+leaves no line either. The `category` is the one the client saw in the error. With `--log-level WARNING` or higher the trace is not written.
 
 ```json
 {"tool": "create_task", "group": "tasks", "outcome": "ok", "post_id": 21269, "task_id": 7001, "level": "info", "logger": "pynteracta.mcp_server.trace", "timestamp": "2026-12-07T10:15:02.151470Z", "event": "mcp.write"}

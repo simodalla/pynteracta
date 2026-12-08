@@ -303,7 +303,7 @@ def register_comment_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
         write.note(post_id=post_id)
         with ctx.session(write) as client:
             comment = markdown_to_delta(_text(text, "text"))
-            ctx.require_budget(WriteGroup.COMMENTS)
+            ctx.require_budget()
             post_community(ctx, client, post_id, write)
             fields: dict[str, Any] = {
                 "comment": comment,
@@ -315,7 +315,6 @@ def register_comment_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             CreatePostCommentRequestDTO.model_validate(body)
             return ctx.send_write(
                 write,
-                WriteGroup.COMMENTS,
                 "POST",
                 COMMENT_PATH.format(post_id=post_id),
                 body,
@@ -355,7 +354,7 @@ def register_post_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
         with ctx.session(write) as client:
             checked_title = _text(title, "title")
             delta = markdown_to_delta(description) if description is not None else None
-            ctx.require_budget(WriteGroup.POSTS)
+            ctx.require_budget()
             ctx.check_community(community_id, write)
             specs = specs_from_definition(client.communities.post_definition(community_id))
             values = validate_values(
@@ -378,7 +377,6 @@ def register_post_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             CreateCustomPostRequest.model_validate(body)
             return ctx.send_write(
                 write,
-                WriteGroup.POSTS,
                 "POST",
                 CREATE_PATH.format(community_id=community_id),
                 body,
@@ -468,7 +466,7 @@ def _register_edit_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
                 raise ArgumentError(msg)
             checked_title = _text(title, "title") if title is not None else None
             delta = markdown_to_delta(description) if description is not None else None
-            ctx.require_budget(WriteGroup.POSTS)
+            ctx.require_budget()
             form = client.posts.get_for_edit(post_id)
             ctx.check_community(form.community_id if form.community_id is not None else 0, write)
             draft = bool(form.content_data is not None and form.content_data.draft)
@@ -505,7 +503,6 @@ def _register_edit_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             # La modifica usa il token del modello, non quello della rilettura.
             return ctx.send_write(
                 write,
-                WriteGroup.POSTS,
                 "PUT",
                 EDIT_PATH.format(post_id=post_id, occ_token=occ_token),
                 request.model_dump(mode="json", exclude_none=True),
@@ -587,7 +584,7 @@ def register_workflow_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
         )
         write.note(post_id=post_id)
         with ctx.session(write) as client:
-            ctx.require_budget(WriteGroup.WORKFLOW)
+            ctx.require_budget()
             post_community(ctx, client, post_id, write)
             operation = next(
                 (
@@ -622,7 +619,6 @@ def register_workflow_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             request = ExecutePostWorkflowOperationRequestDTO.model_validate(body)
             return ctx.send_write(
                 write,
-                WriteGroup.WORKFLOW,
                 "POST",
                 EXECUTE_PATH.format(post_id=post_id, operation_id=operation_id),
                 request.model_dump(mode="json", exclude_none=True),
@@ -662,7 +658,7 @@ def register_workflow_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             if not screen_fields:
                 msg = "pass at least one field in screen_fields"
                 raise ArgumentError(msg)
-            ctx.require_budget(WriteGroup.WORKFLOW)
+            ctx.require_budget()
             post_community(ctx, client, post_id, write)
             if not client.posts.capabilities(post_id).can_edit_workflow_screen_data:
                 raise ArgumentError(NOT_EDITABLE)
@@ -674,7 +670,6 @@ def register_workflow_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             )
             return ctx.send_write(
                 write,
-                WriteGroup.WORKFLOW,
                 "PUT",
                 EDIT_SCREEN_PATH.format(post_id=post_id, screen_occ_token=screen_occ_token),
                 request.model_dump(mode="json", exclude_none=True),
