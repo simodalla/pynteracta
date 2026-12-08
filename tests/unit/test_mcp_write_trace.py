@@ -395,3 +395,47 @@ class TestNoContentOnStdio:
         values = (SECRET_TITLE, SECRET_TEXT, SECRET_COMMENT, SECRET_FIELD, "riservato")
         for value in (*values, PERSON_EMAIL, PERSON_CAPTION, "Rossi"):
             assert value not in logs, value
+
+
+class TestTraceNeverChangesTheResult:
+    """Un errore nello scrivere la riga non tocca l'esito dello strumento."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("failure", [None, httpx.Response(409, json={})], ids=["ok", "409"])
+    @pytest.mark.parametrize("broken", ["log_write", "write_outcome"])
+    @respx.mock
+    async def test_failing_trace_keeps_the_outcome_of_the_write(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Any, broken: str
+    ) -> None:
+        def broken_trace(*_args: Any, **_kwargs: Any) -> Any:
+            raise BrokenPipeError("standard error chiuso")
+
+        monkeypatch.setattr(trace, broken, broken_trace)
+        mock_sa_token()
+        interacta = WriteInteracta(failure=failure)
+        respx.route().mock(side_effect=interacta)
+        async with _server(tmp_path) as client:
+            result = await call(client, "create_task", write_calls()["create_task"])
+        assert len(interacta.writes()) == 1
+        if failure is None:
+            assert result.is_error is False, text_of(result)
+            assert result.structured_content["task_id"] == _TASK
+        else:
+            assert text_of(result).startswith("[conflict] ")
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_failing_trace_keeps_a_refusal(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def broken_trace(*_args: Any, **_kwargs: Any) -> Any:
+            raise BrokenPipeError("standard error chiuso")
+
+        monkeypatch.setattr(trace, "log_write", broken_trace)
+        mock_sa_token()
+        interacta = WriteInteracta(community_id=OTHER)
+        respx.route().mock(side_effect=interacta)
+        async with _server(tmp_path) as client:
+            result = await call(client, "add_comment", write_calls(OTHER)["add_comment"])
+        assert text_of(result).startswith("[write_not_allowed] ")
+        assert interacta.writes() == []

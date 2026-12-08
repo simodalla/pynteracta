@@ -7,6 +7,7 @@ impostazioni di fastmcp sono state forzate.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import dataclasses
 import logging
@@ -300,15 +301,22 @@ class ServerContext:
         return reduced
 
     def _trace(self, write: WritePhase | None, error: Exception | None = None) -> None:
-        """Scrive la riga della traccia di uno strumento di scrittura, se va scritta."""
+        """Scrive la riga della traccia di uno strumento di scrittura, se va scritta.
+
+        Non solleva mai: un errore nello scrivere la riga (lo standard error chiuso, per
+        esempio) non deve cambiare l'esito di una scrittura già decisa o già partita.
+        """
         if write is None:
             return
-        outcome = trace.write_outcome(write, error)
-        if outcome is None:
-            return
-        if isinstance(error, WriteNotAllowedError) and error.community_id:
-            write.note(community_id=error.community_id)
-        trace.log_write(write, outcome[0], category=outcome[1], person=self.source.trace_person())
+        with contextlib.suppress(Exception):
+            outcome = trace.write_outcome(write, error)
+            if outcome is None:
+                return
+            if isinstance(error, WriteNotAllowedError) and error.community_id:
+                write.note(community_id=error.community_id)
+            trace.log_write(
+                write, outcome[0], category=outcome[1], person=self.source.trace_person()
+            )
 
     @property
     def tenant(self) -> str:

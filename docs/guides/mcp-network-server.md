@@ -143,7 +143,7 @@ precedence option > variable > file > default.
 | `session_idle_timeout` | `--session-idle-timeout` | `3600` seconds |
 | `max_sessions` | `--max-sessions` | `200` |
 | `rate_limit` | `--rate-limit` | `60` tool calls per person per minute |
-| `client_registration_ttl` | `--client-registration-ttl` | `2592000` seconds (30 days) |
+| `client_registration_ttl` | `--client-registration-ttl` | `2592000` seconds (30 days); at most `315360000` (10 years) |
 | `enable_writes` | `--enable-writes` | none: read-only |
 | `write_communities` | `--write-communities` | none |
 | `max_writes` | `--max-writes` | `20` writes per person, tasks included |
@@ -298,6 +298,11 @@ The other settings come from the `[mcp_server]` table of the service user's `con
   default) from the last time that client obtained tokens: every code exchange and every token
   renewal postpones the expiry. A registration that gets no tokens for that long is no longer
   valid.
+- Keep `client_registration_ttl` well above the lifetime of the access tokens (about one
+  hour): with a shorter value the registration of a client in use expires between two token
+  renewals and the person signs in again every time. Below two hours the server starts with
+  the warning `mcp.client_registration_ttl_short`; above ten years (`315360000`) it refuses to
+  start, with exit code `2`.
 - A client whose registration expired registers again and the person signs in again in the
   browser, once. The [bridge](mcp-bridge.md#claude-desktop-use-the-bridge) does it by itself.
 - At startup, and then every hour while it runs, the server deletes the files of the expired
