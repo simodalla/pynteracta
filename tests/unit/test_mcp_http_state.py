@@ -427,3 +427,25 @@ class TestLegacyRegistrations:
         (line,) = [e for e in logs if e["event"] == "mcp.state_cleanup_failed"]
         assert line["error"] == "PermissionError"
         assert "riservato" not in str(logs)
+
+
+@pytest.mark.usefixtures("fresh_loggers")
+class TestShortLifetimeWarning:
+    """Una durata sotto quella dei token di accesso fa rifare il login a ogni rinnovo."""
+
+    @pytest.mark.parametrize(("ttl", "warned"), [(_SHORT_TTL, True), (7199, True), (7200, False)])
+    def test_short_lifetime_is_warned_at_startup(
+        self, tmp_path: Path, ttl: int, warned: bool
+    ) -> None:
+        with capture_logs() as logs:
+            network_server(tmp_path, client_registration_ttl=ttl)
+        lines = [line for line in logs if line["event"] == "mcp.client_registration_ttl_short"]
+        assert bool(lines) is warned
+        for line in lines:
+            assert line["log_level"] == "warning"
+            assert line["client_registration_ttl"] == ttl
+
+    def test_default_lifetime_is_not_warned(self, tmp_path: Path) -> None:
+        with capture_logs() as logs:
+            network_server(tmp_path)
+        assert not [e for e in logs if e["event"] == "mcp.client_registration_ttl_short"]

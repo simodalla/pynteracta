@@ -42,6 +42,11 @@ ENV_PREFIX = "PYNTERACTA_MCP_"
 MIN_SERVER_KEY_BYTES = 32
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1"})
 _MAX_PORT = 65535
+# Oltre, la data di scadenza di una registrazione non si calcola più (`OverflowError`).
+MAX_CLIENT_REGISTRATION_TTL = 10 * 365 * 24 * 3600
+# Sotto, la registrazione di un client attivo può scadere tra un rinnovo di token e l'altro:
+# i token di accesso durano circa un'ora.
+SHORT_CLIENT_REGISTRATION_TTL = 2 * 3600
 
 REQUIRED = ("public_url", "web_client_id", "client_secret_file", "server_key_file")
 
@@ -166,7 +171,10 @@ def _number(name: str, value: Any, kind: type[int] | type[float], minimum: float
         raise ConfigurationError(invalid) from None
     if not math.isfinite(number):
         raise ConfigurationError(invalid)
-    if number < minimum or (name == "port" and number > _MAX_PORT):
+    too_big = (name == "port" and number > _MAX_PORT) or (
+        name == "client_registration_ttl" and number > MAX_CLIENT_REGISTRATION_TTL
+    )
+    if number < minimum or too_big:
         msg = f"Setting '{name}' is out of range."
         raise ConfigurationError(msg)
     return number

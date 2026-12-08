@@ -162,6 +162,19 @@ class TestSettings:
         with pytest.raises(ConfigurationError, match="client_registration_ttl"):
             resolve_http_settings(options, environ, table)
 
+    @pytest.mark.parametrize("value", [10 * 365 * 24 * 3600 + 1, "999999999999", 10**15])
+    def test_client_registration_ttl_beyond_ten_years_is_refused(
+        self, tmp_path: Path, value: Any
+    ) -> None:
+        """Oltre il massimo la scadenza non si calcola più e la registrazione darebbe 500."""
+        with pytest.raises(ConfigurationError, match="client_registration_ttl"):
+            _resolve({**_required(tmp_path), "client_registration_ttl": value})
+
+    def test_client_registration_ttl_of_ten_years_is_accepted(self, tmp_path: Path) -> None:
+        ten_years = 10 * 365 * 24 * 3600
+        settings = _resolve({**_required(tmp_path), "client_registration_ttl": ten_years})
+        assert settings.client_registration_ttl == ten_years
+
     def test_empty_env_var_is_ignored(self, tmp_path: Path) -> None:
         settings = _resolve(_required(tmp_path), {"PYNTERACTA_MCP_PORT": ""})
         assert settings.port == 8765  # noqa: PLR2004

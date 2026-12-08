@@ -47,7 +47,11 @@ from pynteracta.mcp_server.google_check import (
     OutageMarkingClient,
     mark_renewal_unavailable,
 )
-from pynteracta.mcp_server.http_settings import HttpSecrets, HttpSettings
+from pynteracta.mcp_server.http_settings import (
+    SHORT_CLIENT_REGISTRATION_TTL,
+    HttpSecrets,
+    HttpSettings,
+)
 from pynteracta.mcp_server.keys import ServerKeys
 from pynteracta.mcp_server.rate_limit import (
     PersonQueueMiddleware,
@@ -240,6 +244,16 @@ def build_http_server(
         jwt_signing_key=keys.jwt_signing_key,
         require_authorization_consent="remember",
     )
+    if settings.client_registration_ttl < SHORT_CLIENT_REGISTRATION_TTL:
+        # Il server parte lo stesso: la durata resta una scelta di chi lo gestisce.
+        _log.warning(
+            "mcp.client_registration_ttl_short",
+            client_registration_ttl=settings.client_registration_ttl,
+            detail=(
+                "Client registrations may expire between two token renewals: people would "
+                "sign in again in the browser every time."
+            ),
+        )
     # Le registrazioni salvate senza scadenza la ricevono al primo avvio (18-C21).
     legacy = LegacyRegistrations(
         state_dir=settings.state_dir,

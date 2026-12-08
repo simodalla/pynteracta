@@ -1730,7 +1730,7 @@ option > variable > file > default); secrets are given only as files.
 | `--session-idle-timeout FLOAT` | Seconds without calls after which a person's session is closed (default `3600`). |
 | `--max-sessions INTEGER` | Sessions kept in memory (default `200`). |
 | `--rate-limit INTEGER` | Tool calls per person per minute (default `60`). |
-| `--client-registration-ttl INTEGER` | Seconds an MCP client registration lasts after its last token (default `2592000`, 30 days). |
+| `--client-registration-ttl INTEGER` | Seconds an MCP client registration lasts after its last token (default `2592000`, 30 days; at most `315360000`, 10 years). |
 
 - Refused at startup with code `2`, before opening the port: a service-account profile,
   invalid write settings, `audit_log_bodies` or `audit_log_raw` in the profile, a non-`https`

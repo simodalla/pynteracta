@@ -475,7 +475,11 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     `client_registration_ttl` (`--client-registration-ttl`,
     `PYNTERACTA_MCP_CLIENT_REGISTRATION_TTL`), in secondi, intero ≥ 1, predefinito `2592000`
     (30 giorni), con la stessa precedenza; un valore non valido fa uscire con codice `2`
-    (RNF-014d). *(Precisato dalla spec 18, 2026-12-07.)*
+    (RNF-014d). *(Precisato dalla spec 18, 2026-12-07.)* Il massimo è `315360000` (10 anni):
+    oltre, la scadenza non si calcola più e il server non parte; sotto le due ore il server
+    parte con l'avviso `mcp.client_registration_ttl_short`, perché la registrazione di un
+    client in uso scadrebbe tra un rinnovo di token e l'altro. *(Precisato dalla revisione del
+    codice della spec 18, 2026-12-07, branch `bugfix_mcp_difese_revisione`.)*
   - RF-028b. TLS terminato dal server con certificato (catena completa) e chiave, oppure da un
     reverse proxy davanti, che inoltra l'header `Host`: il server accetta solo richieste per
     l'host del proprio URL pubblico. *(Spec 14, 2026-12-01.)*
@@ -704,7 +708,9 @@ Confermato dal maintainer il 2026-10-13. Solo ciò che il codice o la configuraz
     opaco della persona, lo stesso della riga di accesso. I campi sono un elenco chiuso: mai
     titoli, testi, valori dei campi, nomi, email, id di utenti o gruppi, `sub`, token o corpi.
     Letture, errori sugli argomenti e rifiuti della validazione dei campi non lasciano righe.
-    Non dipende dall'audit log. *(Spec 18, 2026-12-07.)*
+    Non dipende dall'audit log. *(Spec 18, 2026-12-07.)* Un errore nello scrivere la riga non
+    cambia l'esito dello strumento. *(Precisato dalla revisione del codice della spec 18,
+    2026-12-07.)*
   - RNF-014d. Stato del server di rete limitato nel tempo: la registrazione di un client MCP
     scade dopo `client_registration_ttl` (predefinito 30 giorni) senza scambio o rinnovo di
     token riuscito, e ogni scambio o rinnovo rimanda la scadenza; un client con la
