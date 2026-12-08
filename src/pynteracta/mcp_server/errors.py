@@ -322,6 +322,25 @@ def _exchange_rejected(error: Exception) -> bool:
     return urlsplit(url).path.endswith("/" + GOOGLE_EXCHANGE_PATH)
 
 
+def error_category(
+    error: Exception,
+    *,
+    phase: Phase = "read",
+    write_request: WriteRequest | None = None,
+    mode: Mode = "stdio",
+) -> str:
+    """La categoria di un errore per il trasporto ``mode``.
+
+    È quella di :func:`classify`, salvo in rete il rifiuto dello scambio del token Google
+    (``401`` o ``403``, per esempio un account non collegato a un utente Interacta), che si
+    risolve rifacendo il login (RF-028f). L'errore dello strumento e la traccia delle scritture
+    la prendono da qui, così dicono la stessa cosa.
+    """
+    if mode == "http" and _exchange_rejected(error):
+        return AUTHENTICATION
+    return classify(error, phase=phase, write_request=write_request)
+
+
 def tool_error(
     error: Exception,
     *,
@@ -339,11 +358,7 @@ def tool_error(
     """
     if write_request is None and write is not None:
         write_request = write.request
-    category = classify(error, phase=phase, write_request=write_request)
-    if mode == "http" and _exchange_rejected(error):
-        # In rete un rifiuto dello scambio (``401`` o ``403``, per esempio un account Google
-        # non collegato a un utente Interacta) si risolve rifacendo il login (RF-028f).
-        category = AUTHENTICATION
+    category = error_category(error, phase=phase, write_request=write_request, mode=mode)
     message = _safe_message(error)
     if isinstance(error, exc.ValidationError):
         # Il modello deve sapere quale campo correggere: per esempio un campo obbligatorio solo

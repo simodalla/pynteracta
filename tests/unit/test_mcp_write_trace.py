@@ -42,6 +42,7 @@ from structlog.testing import capture_logs
 
 from pynteracta import exceptions as exc
 from pynteracta import mcp_server
+from pynteracta.auth import GOOGLE_EXCHANGE_PATH
 from pynteracta.logging import setup_default_logging
 from pynteracta.mcp_server import trace
 from pynteracta.mcp_server.errors import (
@@ -49,12 +50,14 @@ from pynteracta.mcp_server.errors import (
     WriteLimitReachedError,
     WriteNotAllowedError,
     WritePhase,
+    error_category,
 )
 from pynteracta.mcp_server.server import quiet_third_party_loggers
 from pynteracta.mcp_server.writes import WriteGroup
 
 _URL = "https://tenant.example/portal/api/external/v2/communication/tasks/manage/create-task/1"
 _PATH = "communication/tasks/manage/create-task/1"
+_TOKEN_URL = f"https://tenant.example/portal/api/external/v2/{GOOGLE_EXCHANGE_PATH}"
 
 
 def _sent() -> WritePhase:
@@ -129,6 +132,32 @@ class TestOutcome:
         if isinstance(error, exc.InteractaError):
             error = _from_write(error)
         assert trace.write_outcome(_sent(), error) == expected
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            exc.AuthenticationError("401", status_code=401),
+            exc.PermissionError("403", status_code=403),
+            exc.TransportError("timeout"),
+            exc.ServerError("500", status_code=500),
+        ],
+    )
+    def test_error_of_another_request_after_begin_is_no_line(
+        self, error: exc.InteractaError
+    ) -> None:
+        """Il rinnovo del token fallito prima della scrittura: nulla è partito, nessuna riga."""
+        error.request_method = "POST"
+        error.request_url = _TOKEN_URL
+        assert trace.write_outcome(_sent(), error) is None
+
+    def test_category_follows_the_transport(self) -> None:
+        """La categoria della riga è quella che il client ha visto, con lo stesso ``mode``."""
+        error = _from_write(exc.PermissionError("403", status_code=403))
+        for mode in ("stdio", "http"):
+            expected = error_category(
+                error, phase="write", write_request=_sent().request, mode=mode
+            )
+            assert trace.write_outcome(_sent(), error, mode=mode) == ("error", expected)
 
 
 @pytest.mark.usefixtures("fresh_loggers")

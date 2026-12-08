@@ -97,23 +97,33 @@ class LegacyRegistrations:
             raise ValueError from None
         return value
 
-    async def expire(self) -> None:
-        """Riscrive con la scadenza le registrazioni che ne sono prive."""
-        expiring = unreadable = 0
+    def _scan(self) -> tuple[list[dict[str, Any]], int]:
+        """Le registrazioni senza scadenza e il numero di file che non si leggono."""
+        values: list[dict[str, Any]] = []
+        unreadable = 0
         for path in self._files():
             try:
                 value = self._read(path)
             except ValueError:
                 unreadable += 1
                 continue
-            if value is None:
-                continue
+            if value is not None:
+                values.append(value)
+        return values, unreadable
+
+    async def expire(self) -> None:
+        """Riscrive con la scadenza le registrazioni che ne sono prive.
+
+        La lettura e la decifratura dei file girano in un thread: con molte registrazioni
+        non devono fermare il ciclo degli eventi, che intanto serve le richieste.
+        """
+        values, unreadable = await asyncio.to_thread(self._scan)
+        for value in values:
             await self.store.put(
                 key=value["client_id"], value=value, collection=CLIENTS_COLLECTION, ttl=self.ttl
             )
-            expiring += 1
-        if expiring:
-            _log.info("mcp.state_registrations_expiring", count=expiring)
+        if values:
+            _log.info("mcp.state_registrations_expiring", count=len(values))
         if unreadable:
             _log.warning("mcp.state_registrations_unreadable", count=unreadable)
 
@@ -121,7 +131,9 @@ class LegacyRegistrations:
 class StateCleaner:
     """Cancella le voci scadute dell'archivio all'avvio e poi ogni ``interval`` secondi.
 
-    ``prepare`` gira una volta all'avvio, prima della prima pulizia.
+    ``prepare`` gira una volta all'avvio, prima della prima pulizia. Preparazione e prima
+    pulizia girano in background: l'avvio del server non le aspetta, perché con una cartella
+    dello stato molto piena durerebbero quanto la cartella è grande.
     """
 
     def __init__(
@@ -148,16 +160,15 @@ class StateCleaner:
             _log.warning("mcp.state_cleanup_failed", error=type(error).__name__)
 
     async def _run(self) -> None:
+        if self._prepare is not None:
+            await self._guarded(self._prepare)
         while True:
-            await asyncio.sleep(self.interval)
             await self.clean()
+            await asyncio.sleep(self.interval)
 
     @asynccontextmanager
     async def lifespan(self, _server: Any) -> AsyncGenerator[dict[str, Any]]:
-        """Il ``lifespan`` del server: pulizia all'avvio, ciclo in background, arresto."""
-        if self._prepare is not None:
-            await self._guarded(self._prepare)
-        await self.clean()
+        """Il ``lifespan`` del server: avvia il ciclo in background e lo ferma all'arresto."""
         task = asyncio.create_task(self._run())
         try:
             yield {}

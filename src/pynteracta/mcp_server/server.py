@@ -259,15 +259,17 @@ class ServerContext:
     def _limit_reached(self) -> WriteLimitReachedError:
         return WriteLimitReachedError(self.policy.max_writes, idle_timeout=self.budget.idle_timeout)
 
-    def require_budget(self, group: WriteGroup) -> None:
-        """Rifiuta una scrittura se il tetto è raggiunto (anche in prova), per ogni gruppo."""
+    def require_budget(self) -> None:
+        """Rifiuta una scrittura se il tetto è raggiunto (anche in prova).
+
+        Il tetto è uno solo per tutti i gruppi (ADR 0008): non c'è un conteggio per gruppo.
+        """
         if self.budget.remaining(self.source.budget_key()) == 0:
             raise self._limit_reached()
 
     def send_write[T](  # noqa: PLR0913
         self,
         write: WritePhase,
-        group: WriteGroup,
         method: str,
         path: str,
         body: Any,
@@ -309,7 +311,7 @@ class ServerContext:
         if write is None:
             return
         with contextlib.suppress(Exception):
-            outcome = trace.write_outcome(write, error)
+            outcome = trace.write_outcome(write, error, mode=self.mode)
             if outcome is None:
                 return
             if isinstance(error, WriteNotAllowedError) and error.community_id:

@@ -710,7 +710,10 @@ Confermato dal maintainer il 2026-10-13. Solo ciò che il codice o la configuraz
     Letture, errori sugli argomenti e rifiuti della validazione dei campi non lasciano righe.
     Non dipende dall'audit log. *(Spec 18, 2026-12-07.)* Un errore nello scrivere la riga non
     cambia l'esito dello strumento. *(Precisato dalla revisione del codice della spec 18,
-    2026-12-07.)*
+    2026-12-07.)* Una scrittura mai partita perché il rinnovo del token che la precede è
+    fallito non lascia righe; la categoria della riga è quella dell'errore dato al client,
+    anche in rete. *(Precisato dalla revisione del codice della spec 18, 2026-12-08, branch
+    `bugfix_mcp_difese_rilievi_minori`.)*
   - RNF-014d. Stato del server di rete limitato nel tempo: la registrazione di un client MCP
     scade dopo `client_registration_ttl` (predefinito 30 giorni) senza scambio o rinnovo di
     token riuscito, e ogni scambio o rinnovo rimanda la scadenza; un client con la
@@ -718,7 +721,9 @@ Confermato dal maintainer il 2026-10-13. Solo ciò che il codice o la configuraz
     da sé. I file delle voci scadute sono cancellati all'avvio e poi ogni ora; un errore della
     pulizia non ferma il server e lascia un avviso con il solo tipo dell'errore. Al primo
     avvio le registrazioni salvate senza scadenza e leggibili la ricevono; quelle illeggibili
-    restano come sono. *(Spec 18, 2026-12-07.)*
+    restano come sono. *(Spec 18, 2026-12-07.)* La prima passata dell'avvio gira in
+    background: il server risponde mentre è in corso. *(Precisato dalla revisione del codice
+    della spec 18, 2026-12-08, branch `bugfix_mcp_difese_rilievi_minori`.)*
 
 ## 5. Integrazioni esterne
 
