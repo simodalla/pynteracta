@@ -17,7 +17,7 @@ from typing import Any
 
 import httpx
 
-from pynteracta.keychain import Keychain, client_secret_entry, session_entry
+from pynteracta.keychain import SERVICE, Keychain, client_secret_entry, session_entry
 from pynteracta.urls import build_api_base
 
 # Valori finti e riconoscibili (regola "Segreti fuori dal repository").
@@ -55,15 +55,29 @@ class _MemoryBackend:
 class MemoryKeychain(Keychain):
     """Un :class:`Keychain` vero su un backend in memoria: passa dalla stessa mappatura errori."""
 
-    def __init__(self, max_chars: int | None = None) -> None:
+    def __init__(
+        self,
+        max_chars: int | None = None,
+        *,
+        service: str = SERVICE,
+        backend: _MemoryBackend | None = None,
+    ) -> None:
         """``max_chars``: limite di caratteri per voce, oltre il quale la scrittura fallisce."""
-        self._memory = _MemoryBackend(max_chars)
-        super().__init__(self._memory)
+        self._memory = backend if backend is not None else _MemoryBackend(max_chars)
+        super().__init__(self._memory, service)
+
+    def for_service(self, service: str) -> MemoryKeychain:
+        """Il portachiavi di un altro servizio sullo stesso backend in memoria (spec 19)."""
+        return MemoryKeychain(service=service, backend=self._memory)
+
+    def entries_of(self, service: str) -> dict[str, str]:
+        """Le voci salvate nel servizio ``service``, per nome."""
+        return {name: value for (svc, name), value in self._memory.store.items() if svc == service}
 
     @property
     def entries(self) -> dict[str, str]:
-        """Le voci salvate, per nome (il servizio è sempre ``pynteracta``)."""
-        return {name: value for (_service, name), value in self._memory.store.items()}
+        """Le voci salvate nel servizio di questo portachiavi, per nome."""
+        return self.entries_of(self.service)
 
 
 AUTH_CODE = "4/example-authorization-code"

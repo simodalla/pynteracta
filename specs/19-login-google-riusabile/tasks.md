@@ -45,7 +45,7 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
   1. scrivere i due test, verdi sul codice di oggi;
   2. commit `test: …` (19-T02).
 
-### [ ] T03 – Portachiavi con il servizio di chi chiama
+### [x] T03 – Portachiavi con il servizio di chi chiama
 
 - Criteri: 19-C09, 19-C10 (portachiavi), 19-C20 (portachiavi), 19-C28 (apertura senza
   `keyring`), 19-C07 (voci separate per servizio, a livello di `Keychain`)
