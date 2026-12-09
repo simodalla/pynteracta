@@ -107,19 +107,28 @@ def save_session(  # noqa: PLR0913
     return entry
 
 
+GRANTED_SCOPE = "openid https://www.googleapis.com/auth/userinfo.email"
+EXPIRES_IN = 3599
+
+
 def token_response(
     *,
     access_token: str = ACCESS_TOKEN,
     refresh_token: str | None = REFRESH_TOKEN,
     id_token: str | None = ID_TOKEN,
+    scope: object = GRANTED_SCOPE,
+    expires_in: object = EXPIRES_IN,
 ) -> httpx.Response:
-    """Risposta ``200`` del token endpoint di Google."""
-    body: dict[str, object] = {
-        "access_token": access_token,
-        "expires_in": 3599,
-        "scope": "openid https://www.googleapis.com/auth/userinfo.email",
-        "token_type": "Bearer",
-    }
+    """Risposta ``200`` del token endpoint di Google.
+
+    ``scope`` ed ``expires_in`` a ``None`` tolgono il campo dalla risposta; un valore di un
+    altro tipo è mandato così com'è.
+    """
+    body: dict[str, object] = {"access_token": access_token, "token_type": "Bearer"}
+    if expires_in is not None:
+        body["expires_in"] = expires_in
+    if scope is not None:
+        body["scope"] = scope
     if refresh_token is not None:
         body["refresh_token"] = refresh_token
     if id_token is not None:

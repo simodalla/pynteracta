@@ -79,7 +79,7 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
      `build_auth_url`; `SCOPE` resta;
   3. commit `feat(auth): …` (19-T04).
 
-### [ ] T05 – Suggerimenti di chi chiama e risposta del token endpoint
+### [x] T05 – Suggerimenti di chi chiama e risposta del token endpoint
 
 - Criteri: 19-C20 (`invalid_grant`, `invalid_client`), 19-C04 (scope concessi e durata),
   19-C05 (`GoogleTokens`)

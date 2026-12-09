@@ -22,6 +22,8 @@ from google_fakes import (
     CLIENT_ID,
     CLIENT_SECRET,
     EMAIL,
+    EXPIRES_IN,
+    GRANTED_SCOPE,
     REFRESH_TOKEN,
     FakeBrowser,
     error_response,
@@ -38,6 +40,7 @@ from pynteracta.exceptions import (
     ServerError,
     TransportError,
 )
+from pynteracta.google_login import _HINTS as PYNTERACTA_LOGIN_HINTS
 from pynteracta.transport import HttpTransport
 
 _SHORT = 0.3
@@ -371,6 +374,7 @@ class TestExchangeCode:
                 client_id=CLIENT_ID,
                 client_secret=CLIENT_SECRET,
                 redirect_uri="http://127.0.0.1:1",
+                hints=PYNTERACTA_LOGIN_HINTS,
             )
         assert hooks.errors == [info.value]
 
@@ -422,7 +426,11 @@ class TestRefreshAccessToken:
         )
         with capture_logs() as logs, pytest.raises(AuthenticationError) as info:
             google_oauth.refresh_access_token(
-                transport, refresh_token=REFRESH_TOKEN, client_id=CLIENT_ID, client_secret="s"
+                transport,
+                refresh_token=REFRESH_TOKEN,
+                client_id=CLIENT_ID,
+                client_secret="s",
+                hints=PYNTERACTA_LOGIN_HINTS,
             )
         assert fragment in str(info.value)
         assert error in str(info.value)
@@ -511,6 +519,182 @@ class TestRevoke:
         google_mock.post(google_oauth.REVOKE_URL).mock(return_value=httpx.Response(503))
         with pytest.raises(ServerError):
             google_oauth.revoke(transport, REFRESH_TOKEN)
+
+
+# ---------------------------------------------------------------------------
+# Suggerimenti di chi chiama e risposta del token endpoint (spec 19)
+# ---------------------------------------------------------------------------
+
+# Stringhe dei messaggi di pynteracta che un altro pacchetto non deve vedere (19-C20).
+PYNTERACTA_TEXTS = (
+    "pynteracta auth login",
+    "--replace-client-secret",
+    "--google-token",
+    "pynteracta[google]",
+)
+CALLER_HINTS = google_oauth.LoginHints(
+    login="run `example login` again.",
+    replace_secret="run `example login --new-secret` with the current client secret.",
+)
+_GRANT_PROBLEM = "Google rejected the saved session (invalid_grant)"
+_CLIENT_PROBLEM = "Google rejected the OAuth client (invalid_client)"
+
+
+def _exchange(transport: HttpTransport, hints: google_oauth.LoginHints | None) -> object:
+    return google_oauth.exchange_code(
+        transport,
+        code=AUTH_CODE,
+        verifier="v",
+        client_id=CLIENT_ID,
+        client_secret=CLIENT_SECRET,
+        redirect_uri="http://127.0.0.1:1",
+        hints=hints,
+    )
+
+
+def _refresh(transport: HttpTransport, hints: google_oauth.LoginHints | None) -> object:
+    return google_oauth.refresh_access_token(
+        transport,
+        refresh_token=REFRESH_TOKEN,
+        client_id=CLIENT_ID,
+        client_secret=CLIENT_SECRET,
+        hints=hints,
+    )
+
+
+def _revoke(transport: HttpTransport, hints: google_oauth.LoginHints | None) -> object:
+    return google_oauth.revoke(transport, REFRESH_TOKEN, hints=hints)
+
+
+_CALLS = {"exchange": _exchange, "refresh": _refresh, "revoke": _revoke}
+
+
+class TestCallerHints:
+    def test_login_hints_are_optional_and_frozen(self) -> None:
+        hints = google_oauth.LoginHints()
+        assert (hints.login, hints.replace_secret, hints.install_keyring, hints.no_keychain) == (
+            None,
+            None,
+            None,
+            None,
+        )
+        with pytest.raises(AttributeError):
+            hints.login = "x"  # type: ignore[misc]
+
+    # criterio: 19-C20
+    @pytest.mark.parametrize("call", ["exchange", "refresh", "revoke"])
+    @pytest.mark.parametrize(
+        ("error", "status", "expected"),
+        [
+            ("invalid_grant", 400, f"{_GRANT_PROBLEM}: run `example login` again."),
+            (
+                "invalid_client",
+                401,
+                f"{_CLIENT_PROBLEM}: run `example login --new-secret` with the current "
+                "client secret.",
+            ),
+        ],
+    )
+    def test_messages_carry_the_caller_hint(  # noqa: PLR0913, PLR0917
+        self,
+        transport: HttpTransport,
+        google_mock: respx.MockRouter,
+        hooks: _RecordingHooks,
+        call: str,
+        error: str,
+        status: int,
+        expected: str,
+    ) -> None:
+        url = google_oauth.REVOKE_URL if call == "revoke" else google_oauth.TOKEN_URL
+        google_mock.post(url).mock(return_value=error_response(error, status=status))
+        with pytest.raises(AuthenticationError) as info:
+            _CALLS[call](transport, CALLER_HINTS)
+        message = info.value.args[0]
+        assert message == expected
+        assert not any(text in message for text in PYNTERACTA_TEXTS)
+        assert hooks.errors == [info.value]
+
+    # criterio: 19-C20
+    @pytest.mark.parametrize("call", ["exchange", "refresh", "revoke"])
+    @pytest.mark.parametrize("hints", [None, google_oauth.LoginHints()], ids=["none", "empty"])
+    @pytest.mark.parametrize(
+        ("error", "status", "expected"),
+        [
+            ("invalid_grant", 400, f"{_GRANT_PROBLEM}."),
+            ("invalid_client", 401, f"{_CLIENT_PROBLEM}."),
+        ],
+    )
+    def test_messages_without_hints_name_no_command(  # noqa: PLR0913, PLR0917
+        self,
+        transport: HttpTransport,
+        google_mock: respx.MockRouter,
+        call: str,
+        hints: google_oauth.LoginHints | None,
+        error: str,
+        status: int,
+        expected: str,
+    ) -> None:
+        url = google_oauth.REVOKE_URL if call == "revoke" else google_oauth.TOKEN_URL
+        google_mock.post(url).mock(return_value=error_response(error, status=status))
+        with pytest.raises(AuthenticationError) as info:
+            _CALLS[call](transport, hints)
+        message = info.value.args[0]
+        assert message == expected
+        assert not any(text in message for text in PYNTERACTA_TEXTS)
+
+
+class TestGrantedScopeAndLifetime:
+    # criterio: 19-C04
+    def test_exchange_and_refresh_report_scope_and_lifetime(
+        self, transport: HttpTransport, google_mock: respx.MockRouter
+    ) -> None:
+        google_mock.post(google_oauth.TOKEN_URL).mock(return_value=token_response())
+        for tokens in (_exchange(transport, None), _refresh(transport, None)):
+            assert isinstance(tokens, google_oauth.GoogleTokens)
+            # Così come li scrive Google, senza traduzione.
+            assert tokens.scope == GRANTED_SCOPE
+            assert tokens.expires_in == EXPIRES_IN
+
+    # criterio: 19-C04
+    @pytest.mark.parametrize(
+        ("scope", "expires_in"),
+        [
+            (None, None),
+            ("", "3599"),
+            (["email"], 3599.5),
+            (7, True),
+            (None, 0),
+            (None, -5),
+        ],
+        ids=["absent", "empty-and-text", "list-and-float", "number-and-bool", "zero", "negative"],
+    )
+    def test_absent_or_malformed_fields_are_none(
+        self,
+        transport: HttpTransport,
+        google_mock: respx.MockRouter,
+        scope: object,
+        expires_in: object,
+    ) -> None:
+        google_mock.post(google_oauth.TOKEN_URL).mock(
+            return_value=token_response(scope=scope, expires_in=expires_in)
+        )
+        tokens = _refresh(transport, None)
+        assert isinstance(tokens, google_oauth.GoogleTokens)
+        assert tokens.access_token == ACCESS_TOKEN
+        assert tokens.scope is None
+        assert tokens.expires_in is None
+
+    # criterio: 19-C05
+    def test_repr_has_no_token(self) -> None:
+        tokens = google_oauth.GoogleTokens(
+            access_token=ACCESS_TOKEN,
+            refresh_token=REFRESH_TOKEN,
+            scope=GRANTED_SCOPE,
+            expires_in=EXPIRES_IN,
+        )
+        assert ACCESS_TOKEN not in repr(tokens)
+        assert REFRESH_TOKEN not in repr(tokens)
+        assert google_oauth.GoogleTokens(access_token=ACCESS_TOKEN).scope is None
 
 
 S_FILE_SECRET = "GOCSPX-sentinel-file-secret"

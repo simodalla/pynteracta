@@ -43,6 +43,17 @@ GOOGLE_OAUTH_BASE = "https://oauth2.googleapis.com"
 
 LOGIN_HINT = "run `pynteracta auth login --google`"
 _NO_SESSION = f"No saved Google session for this profile: {LOGIN_HINT}."
+# I suggerimenti di pynteracta per le funzioni di base, che da sole non citano alcun comando
+# (spec 19): con questi i messaggi d'errore del login restano quelli di sempre.
+_HINTS = google_oauth.LoginHints(
+    login=f"{LOGIN_HINT} again.",
+    replace_secret=(
+        "run `pynteracta auth login --google --replace-client-secret` "
+        "with the current client secret."
+    ),
+    install_keyring=keychain._INSTALL_HINT,
+    no_keychain=keychain._UNAVAILABLE_HINT,
+)
 
 
 @dataclass(frozen=True)
@@ -113,6 +124,7 @@ class GoogleSessionTokenProvider:
             refresh_token=session.refresh_token,
             client_id=self._client_id,
             client_secret=secret,
+            hints=_HINTS,
         )
         if tokens.refresh_token is not None and tokens.refresh_token != session.refresh_token:
             updated = _Session(
@@ -301,6 +313,7 @@ def login(  # noqa: PLR0913
             client_id=client_id,
             client_secret=secret,
             redirect_uri=redirect_uri,
+            hints=_HINTS,
         )
         email = google_oauth.fetch_email(transport, tokens.access_token)
     user_name = _validate_with_interacta(profile, name, tokens.access_token, hooks)
@@ -459,7 +472,7 @@ def logout(
                 audit=profile.audit_log,
                 audit_bodies=profile.audit_log_bodies,
             ) as transport:
-                google_oauth.revoke(transport, session.refresh_token)
+                google_oauth.revoke(transport, session.refresh_token, hints=_HINTS)
             revoked = True
     finally:
         if had_session:

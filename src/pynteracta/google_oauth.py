@@ -179,19 +179,42 @@ class _Handler(BaseHTTPRequestHandler):
 
 @dataclass(frozen=True)
 class GoogleTokens:
-    """Token restituiti dal token endpoint; nessuno dei due compare in ``repr``."""
+    """Risposta del token endpoint; i due token non compaiono in ``repr``.
+
+    ``scope`` sono gli scope concessi così come li scrive Google (per ``email`` l'indirizzo
+    esteso), ``expires_in`` la durata dell'access token in secondi: ``None`` quando Google non
+    li manda.
+    """
 
     access_token: str = field(repr=False)
     refresh_token: str | None = field(default=None, repr=False)
+    scope: str | None = None
+    expires_in: int | None = None
 
 
-_INVALID_GRANT = (
-    "Google rejected the saved session (invalid_grant): run `pynteracta auth login --google` again."
-)
-_INVALID_CLIENT = (
-    "Google rejected the OAuth client (invalid_client): run "
-    "`pynteracta auth login --google --replace-client-secret` with the current client secret."
-)
+@dataclass(frozen=True)
+class LoginHints:
+    """Suggerimenti di chi chiama, aggiunti ai messaggi d'errore del login.
+
+    Ogni suggerimento è una frase completa, con il punto finale: il messaggio è il problema,
+    due punti e il suggerimento. Senza suggerimento il messaggio dice solo il problema e non
+    cita alcun comando né alcun pacchetto.
+
+    Attributes:
+        login: come rifare il login (sessione assente o rifiutata, ``invalid_grant``).
+        replace_secret: come sostituire il client secret (``invalid_client``).
+        install_keyring: cosa installare quando ``keyring`` manca.
+        no_keychain: cosa usare quando il sistema non ha un portachiavi accettato.
+    """
+
+    login: str | None = None
+    replace_secret: str | None = None
+    install_keyring: str | None = None
+    no_keychain: str | None = None
+
+
+_INVALID_GRANT = "Google rejected the saved session (invalid_grant)"
+_INVALID_CLIENT = "Google rejected the OAuth client (invalid_client)"
 _HTTP_5XX = 500
 
 
@@ -202,12 +225,24 @@ def _json_or_none(response: httpx.Response) -> Any:
         return None
 
 
-def _raise_for_google_error(transport: HttpTransport, response: httpx.Response, url: str) -> Any:
+def _with_hint(problem: str, hint: str | None) -> str:
+    """Il problema seguito dal suggerimento di chi chiama, o dal solo punto."""
+    return f"{problem}: {hint}" if hint else f"{problem}."
+
+
+def _raise_for_google_error(
+    transport: HttpTransport,
+    response: httpx.Response,
+    url: str,
+    hints: LoginHints | None = None,
+) -> Any:
     """Restituisce il corpo JSON di una risposta riuscita, altrimenti solleva l'errore mappato.
 
     L'eccezione porta in ``response_body`` solo ``error`` ed ``error_description``, mai il corpo
     intero, e passa da ``hooks.on_error``. Il log ``google.token_error`` ha il solo codice.
+    ``invalid_grant`` e ``invalid_client`` portano il suggerimento di chi chiama, se c'è.
     """
+    hints = hints or LoginHints()
     body = _json_or_none(response)
     common: dict[str, Any] = {
         "status_code": response.status_code,
@@ -229,9 +264,10 @@ def _raise_for_google_error(transport: HttpTransport, response: httpx.Response, 
         }
         _log.warning("google.token_error", error=code)
         if code == "invalid_grant":
-            err = AuthenticationError(_INVALID_GRANT, **common)
+            err = AuthenticationError(_with_hint(_INVALID_GRANT, hints.login), **common)
         elif code == "invalid_client":
-            err = AuthenticationError(_INVALID_CLIENT, **common)
+            message = _with_hint(_INVALID_CLIENT, hints.replace_secret)
+            err = AuthenticationError(message, **common)
         else:
             err = AuthenticationError(f"Google OAuth error: {code}.", **common)
     else:
@@ -249,8 +285,14 @@ def _tokens(transport: HttpTransport, body: dict[str, Any], url: str) -> GoogleT
         err = AuthenticationError("Google token response has no access token.", request_url=url)
         transport.notify_error(err)
         raise err
+    scope = body.get("scope")
+    expires_in = body.get("expires_in")
+    lifetime = isinstance(expires_in, int) and not isinstance(expires_in, bool) and expires_in > 0
     return GoogleTokens(
-        access_token=access, refresh_token=refresh if isinstance(refresh, str) else None
+        access_token=access,
+        refresh_token=refresh if isinstance(refresh, str) else None,
+        scope=scope if isinstance(scope, str) and scope else None,
+        expires_in=expires_in if lifetime else None,
     )
 
 
@@ -262,12 +304,16 @@ def exchange_code(  # noqa: PLR0913
     client_id: str,
     client_secret: str,
     redirect_uri: str,
+    hints: LoginHints | None = None,
 ) -> GoogleTokens:
     """Scambia il codice di autorizzazione con access e refresh token (una richiesta).
 
+    Il risultato riporta anche gli scope concessi e la durata dell'access token, quando Google
+    li manda.
+
     Raises:
-        AuthenticationError: errore OAuth di Google (``invalid_client`` indica
-            ``--replace-client-secret``) o risposta senza refresh token.
+        AuthenticationError: errore OAuth di Google (``invalid_client`` porta il suggerimento
+            ``hints.replace_secret``) o risposta senza refresh token.
         ServerError: risposta ``5xx``. TransportError: timeout o rete.
     """
     form = {
@@ -279,7 +325,8 @@ def exchange_code(  # noqa: PLR0913
         "code_verifier": verifier,
     }
     response = transport.request_external("POST", TOKEN_URL, form=form)
-    tokens = _tokens(transport, _raise_for_google_error(transport, response, TOKEN_URL), TOKEN_URL)
+    body = _raise_for_google_error(transport, response, TOKEN_URL, hints)
+    tokens = _tokens(transport, body, TOKEN_URL)
     if tokens.refresh_token is None:
         err = AuthenticationError(
             "Google did not return a refresh token: sign in again.", request_url=TOKEN_URL
@@ -290,11 +337,22 @@ def exchange_code(  # noqa: PLR0913
 
 
 def refresh_access_token(
-    transport: HttpTransport, *, refresh_token: str, client_id: str, client_secret: str
+    transport: HttpTransport,
+    *,
+    refresh_token: str,
+    client_id: str,
+    client_secret: str,
+    hints: LoginHints | None = None,
 ) -> GoogleTokens:
     """Un access token nuovo dal refresh token (una richiesta, nessun nuovo tentativo).
 
-    ``refresh_token`` del risultato è valorizzato solo se Google ne restituisce uno nuovo.
+    ``refresh_token`` del risultato è valorizzato solo se Google ne restituisce uno nuovo;
+    scope concessi e durata ci sono quando Google li manda.
+
+    Raises:
+        AuthenticationError: errore OAuth di Google (``invalid_grant`` porta il suggerimento
+            ``hints.login``, ``invalid_client`` quello ``hints.replace_secret``).
+        ServerError: risposta ``5xx``. TransportError: timeout o rete.
     """
     form = {
         "grant_type": "refresh_token",
@@ -303,7 +361,8 @@ def refresh_access_token(
         "client_secret": client_secret,
     }
     response = transport.request_external("POST", TOKEN_URL, form=form)
-    return _tokens(transport, _raise_for_google_error(transport, response, TOKEN_URL), TOKEN_URL)
+    body = _raise_for_google_error(transport, response, TOKEN_URL, hints)
+    return _tokens(transport, body, TOKEN_URL)
 
 
 def fetch_email(transport: HttpTransport, access_token: str) -> str | None:
@@ -321,10 +380,12 @@ def fetch_email(transport: HttpTransport, access_token: str) -> str | None:
     return email if isinstance(email, str) and email else None
 
 
-def revoke(transport: HttpTransport, token: str) -> None:
+def revoke(transport: HttpTransport, token: str, *, hints: LoginHints | None = None) -> None:
     """Revoca il refresh token presso Google (una richiesta).
 
-    Un token già non valido (``invalid_token``) conta come revocato.
+    Un token già non valido (``invalid_token``) conta come revocato. La revoca vale per il
+    consenso dato al client OAuth: fa decadere anche le altre sessioni dello stesso account
+    con quel client.
     """
     response = transport.request_external("POST", REVOKE_URL, form={"token": token})
     if response.is_success:
@@ -336,7 +397,7 @@ def revoke(transport: HttpTransport, token: str) -> None:
         and body.get("error") == "invalid_token"
     ):
         return
-    _raise_for_google_error(transport, response, REVOKE_URL)
+    _raise_for_google_error(transport, response, REVOKE_URL, hints)
 
 
 class LoopbackReceiver:
