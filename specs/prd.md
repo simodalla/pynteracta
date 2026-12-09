@@ -25,6 +25,10 @@ come extra opzionale (`pynteracta[mcp]`), con letture curate e la scrittura dei 
 flag esplicito (RF-027); lo stesso ADR porta nella libreria il login Google dal browser, con
 rinnovo automatico della sessione (RF-026). Il login Google è realizzato dalla
 [spec 10](10-google-login/spec.md); il server MCP dalla [spec 11](11-mcp-server/spec.md).
+Dalla [spec 19](19-login-google-riusabile/spec.md) il login Google è riusabile da altri
+pacchetti Python, attraverso un'interfaccia pubblica dichiarata, per autenticare una persona
+dell'ente su servizi Google diversi da Interacta, con scope e voci di portachiavi propri
+(RF-026h…RF-026k).
 Con [ADR 0003](adr/0003-server-mcp-di-rete-e-ampliamento-degli-strumenti.md) il server MCP
 ha anche un trasporto di rete (HTTP), con identità Google per persona, per i colleghi
 dell'ente, e un ponte locale per i client che avviano solo processi (RF-028, RF-029,
@@ -351,12 +355,38 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     dice "Token cache cleared" solo se un token è stato eliminato, altrimenti lo dice in una
     nota. *(Precisato dalla spec 12, 2026-11-28.)*
   - RF-026f. Funzioni pubbliche di libreria per login, logout e stato su un profilo
-    (`pynteracta.google_login`). *(Spec 10, 2026-11-21.)*
+    (`pynteracta.google_login`). *(Spec 10, 2026-11-21.)* Oltre a queste è pubblica
+    l'interfaccia di RF-026h, per gli altri pacchetti. *(Precisato dalla spec 19,
+    2026-12-09.)*
   - RF-026g. Extra `pynteracta[google]` (porta `keyring`); senza, il login integrato fallisce
     nominando l'extra. Anche l'extra `pynteracta[mcp]` porta `keyring`. *(Spec 10,
     2026-11-21; precisato dalla spec 11, 2026-11-28.)* L'extra `pynteracta[mcp]` porta anche
     il trasporto di rete (RF-028) e il ponte (RF-029): nessun extra distinto, con `filelock`
     per il lock tra i ponti. *(ADR 0004, 2026-11-29; realizzato dalla spec 14, 2026-12-01.)*
+  - RF-026h. Interfaccia pubblica del login Google per altri pacchetti
+    (`pynteracta.google_oauth`, `pynteracta.google_session`, `pynteracta.keychain`): funzioni
+    di base del protocollo (PKCE e `state`, indirizzo di consenso, ascolto su loopback,
+    lettura dell'indirizzo di ritorno incollato, scambio del codice, rinnovo, email
+    dell'account, revoca, file del client), portachiavi di sistema e trasporto per gli
+    endpoint di Google con `User-Agent`, tempo massimo, hook e audit di chi chiama. È
+    dichiarata in una pagina di `docs/api/` e nell'elenco dei nomi esportati dai moduli, ed è
+    protetta da un test su nomi e firme; una modifica incompatibile passa da una spec e porta
+    una nota di rottura nel changelog. *(Spec 19, 2026-12-09.)*
+  - RF-026i. Flusso generico di login senza Interacta: gli scope li indica chi chiama
+    (esattamente quelli, predefinito `email`, elenco vuoto rifiutato); il risultato contiene
+    token, email se disponibile, scope concessi come li scrive Google e durata dell'access
+    token; nulla è salvato. La sessione nel portachiavi si gestisce a passi separati
+    (salvare, stato, rinnovo, eliminazione, revoca), con servizio e voce scelti da chi
+    chiama; il client secret sta nel servizio di chi chiama, per id del client. Il login di
+    `pynteracta` usa lo stesso flusso. *(Spec 19, 2026-12-09.)*
+  - RF-026j. Login senza browser sulla stessa macchina, come funzione di libreria: indirizzo
+    di consenso con ritorno su un loopback senza ascolto e lettura dell'indirizzo di ritorno
+    incollato, con gli stessi controlli dell'ascolto. Nessun comando nella CLI di
+    `pynteracta`. *(Spec 19, 2026-12-09.)*
+  - RF-026k. I messaggi d'errore del login portano i suggerimenti forniti da chi chiama
+    (rifare il login, sostituire il client secret, portachiavi mancante); senza suggerimenti
+    non citano comandi né pacchetti. Quelli di `pynteracta` restano invariati. *(Spec 19,
+    2026-12-09.)*
 - RF-027. Server MCP locale: `pynteracta mcp serve` avvia un server MCP sul solo trasporto
   stdio, distribuito come extra opzionale (`pynteracta[mcp]`). Agisce con l'identità del
   profilo: quella prevista è Google OAuth2 personale; un profilo con service account è
@@ -621,6 +651,10 @@ Confermato dal maintainer il 2026-10-13. Solo ciò che il codice o la configuraz
   - RNF-001c. Le chiamate agli endpoint di Google (token, userinfo, revoca) sono registrate in
     log, audit log e hook con metodo, URL e stato, mai con i corpi, neppure con
     `audit_log_bodies` e `audit_log_raw`. *(Spec 10, 2026-11-21.)*
+  - RNF-001d. L'indirizzo di ritorno incollato nel login senza browser (RF-026j) non compare
+    in log, audit log, hook, messaggi di eccezione né catena delle eccezioni. Il trasporto
+    pubblico per gli endpoint di Google (RF-026h) applica RNF-001 e RNF-001c qualunque
+    configurazione scelga chi chiama. *(Spec 19, 2026-12-09.)*
 - RNF-002. Cache del token su file con permessi POSIX stretti (`0o600` file, `0o700` cartella),
   lettura rifiutata se più larghi; su Windows avviso una tantum e raccomandazione di
   `token_cache = "memory"`.
@@ -667,6 +701,11 @@ Confermato dal maintainer il 2026-10-13. Solo ciò che il codice o la configuraz
     dichiarato, Secret Service e KWallet su Linux); sono rifiutati quelli assenti o che
     conservano in chiaro su file. La voce della sessione contiene refresh token, email
     dell'account Google e data del login. *(Spec 10, 2026-11-21.)*
+  - RNF-012b. Il nome del servizio del portachiavi è scelto da chi chiama; servizi diversi
+    non condividono voci. I portachiavi accettati (RNF-012a) e il divieto di ripiego su file
+    valgono per ogni chiamante; `pynteracta` non offre custodia su file. Le voci di
+    `pynteracta` restano nel servizio `pynteracta`, con i nomi di oggi. *(Spec 19,
+    2026-12-09.)*
 - RNF-013. Canale stdio riservato al protocollo (ADR 0002, regola non negoziabile): in modalità
   server MCP lo standard output porta solo messaggi MCP; log e diagnostica vanno sullo standard
   error. *(ADR 0002, 2026-11-20; realizzato dalla spec 11, 2026-11-28.)*
@@ -735,7 +774,7 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dell'API `extern
 | Interacta REST API `external_v2` | letture e scritture | HTTPS verso `{base_url}{base_path}/api/external/v{api_version}/`, header `Authorization: Bearer <token>` e `User-Agent: pynteracta/<versione>` |
 | Interacta auth (`core/auth`) | ottenere l'access token | `create-access-token-by-service-account` con asserzione JWT RS512; `create-access-token-by-google-oauth2-access-token-credentials` con token Google |
 | Google OAuth2 | identità personale | con il token statico lo procura l'utente fuori dalla libreria, che lo inoltra una sola volta per lo scambio; con il login integrato (ADR 0002, RF-026) la libreria chiama direttamente gli endpoint di autorizzazione (nel browser della persona, redirect su loopback), di token, userinfo (email dell'account) e revoca di Google, con il client OAuth "Desktop" dell'ente in un'app "Internal" del Workspace |
-| Portachiavi di sistema | custodia del refresh token Google e del client secret (RNF-012) | Portachiavi di macOS e Gestione credenziali di Windows, tramite `keyring` (extra `pynteracta[google]`); su Linux Secret Service e KWallet, senza supporto dichiarato; rifiutati i backend assenti o in chiaro su file |
+| Portachiavi di sistema | custodia del refresh token Google e del client secret (RNF-012), nel servizio `pynteracta` per le voci della libreria e in un servizio scelto da chi chiama per gli altri pacchetti (RNF-012b) | Portachiavi di macOS e Gestione credenziali di Windows, tramite `keyring` (extra `pynteracta[google]`); su Linux Secret Service e KWallet, senza supporto dichiarato; rifiutati i backend assenti o in chiaro su file |
 | Client MCP | usa Interacta per conto della persona (ADR 0002, RF-027) | avvia `pynteracta mcp serve` in locale e parla MCP su stdio; oppure, con ADR 0003 (spec 14), si collega in HTTPS al server di rete nella rete interna (Claude Code) o avvia il ponte `pynteracta mcp bridge` su stdio (Claude Desktop: accetta solo connettori `https`, e il connettore personalizzato non raggiunge un nome interno, prova del 2026-12-01) |
 | Google OAuth2, client "Web" (ADR 0003, RF-028, spec 14) | login delle persone sul server MCP di rete | il server inoltra il login a Google con un client OAuth "Web" dell'ente nell'app "Internal" del Workspace, con redirect HTTPS su un nome con dominio pubblico risolto dal DNS interno; il tenant accetta i token emessi da questo client (verificato il 2026-11-29, `bozze/prototipo-mcp-http/README.md`, e sul campo il 2026-12-01, `bozze/verifiche-spec-14.md`); il server verifica i token presso Google (`tokeninfo`, `userinfo`) e ricorda una verifica per 5 minuti |
 | PyPI, GitHub Releases, GitHub Pages | distribuzione e documentazione | solo in CI, su tag `v*` e push su `main`; nessun uso a runtime |
@@ -943,3 +982,7 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   delle scritture nei log, scadenza delle registrazioni e pulizia dello stato del server di
   rete): RF-031 e RF-031b realizzati nella parte di ADR 0008; nuovi RNF-014c e RNF-014d;
   RF-027b, RF-028a e RNF-014b precisati; §1 e §6 nominano la traccia e la pulizia.
+- 2026-12-09: [spec 19](19-login-google-riusabile/spec.md) (login Google riusabile da altri
+  pacchetti): nuovi RF-026h…RF-026k, RNF-012b e RNF-001d; RF-026f precisato; §1 nomina il
+  login riusabile; §5 precisa la riga "Portachiavi di sistema" (servizio scelto da chi
+  chiama).

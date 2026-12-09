@@ -236,7 +236,7 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
   3. una riga in `README.md` e in `docs/index.md`;
   4. commit `docs: …` (19-T13).
 
-### [ ] T14 – Prova sul client dell'ente (manuale)
+### [x] T14 – Prova sul client dell'ente (manuale)
 
 - Criteri: verifica manuale 1, 2 e 3 della spec
 - Chi: maintainer, su macOS, con il client "Desktop" dell'ente
@@ -249,10 +249,45 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
      indirizzo di ritorno incollato, `read_redirect_url` e `complete_sign_in`;
   4. eliminare la sessione di prova (`delete_session`) senza revocarla, per non far decadere
      quella di `pynteracta`.
-- Esito: <compilato a mano; riportato nella sezione "Verifica manuale" della spec, senza token,
-  codici né segreti>
+- Esito: 2026-12-09, maintainer, macOS (Portachiavi), tenant dell'ente, client "Desktop"
+  dell'ente, codice del branch al commit `f8eb410` eseguito con `uv run`. Sulla postazione
+  c'è anche la versione precedente installata come strumento (`pynteracta` senza `uv run`):
+  un primo giro della prova 1 fatto con quella non conta, ma ha lasciato una sessione salvata
+  dalla versione precedente, usata al punto (1).
+  - (1) `auth status --check` legge e rinnova la sessione salvata dalla versione precedente,
+    senza nuovo login: `google.token_refreshed` arriva dal logger `pynteracta.google_session`
+    con la stessa voce di portachiavi, `check ok`. `users me` riuscito con il token in cache.
+    `auth login --google` riuscito: stesse quattro chiamate nello stesso ordine della versione
+    precedente (token, userinfo, scambio su Interacta, utente corrente), `google.login_ok`,
+    gli stessi due messaggi finali, client secret letto dal portachiavi senza richiesta.
+    `auth status` con sessione, account, data del nuovo login e secret salvato, senza
+    richieste di rete.
+  - (2) Script di prova non versionato, solo interfaccia pubblica: `sign_in` con `email` e
+    `https://www.googleapis.com/auth/bigquery.readonly` riuscito, refresh token e access token
+    presenti, durata dichiarata 3599 s, entrambi gli scope concessi; `repr` del risultato con
+    i soli scope e durata. `save_session` e `save_client_secret` nel servizio
+    `pynteracta-prova-spec19`, voce `sessione-di-prova`; `renew_session` riuscito senza
+    browser; `session_status` senza rete dà sessione presente, e la stessa voce cercata nel
+    servizio `pynteracta` non esiste. Poi `auth status --check` di `pynteracta`: rinnovo su
+    Google e `check ok` con la sua sessione, data del login invariata.
+  - (3) `begin_manual_sign_in`: indirizzo di consenso aperto nel browser, redirect verso una
+    porta alta di `127.0.0.1` dove nessuno ascolta (errore di connessione nel browser, come
+    previsto), indirizzo di ritorno incollato a un prompt che non lo mostra;
+    `read_redirect_url` lo accetta e `complete_sign_in` restituisce token, account, scope e
+    durata. Nulla è stato salvato.
+  - (4) `delete_session` e `delete_client_secret` sulla voce di prova, senza revoca. Dopo,
+    `auth status --check` di `pynteracta` con la cache del token in memoria, per forzare il
+    rinnovo: `google.token_refreshed` e `check ok`. La sessione di `pynteracta` ha retto a
+    due consensi successivi dello stesso account con lo stesso client.
+  - Osservazioni. Google concede gli scope in forma propria: `email` come
+    `https://www.googleapis.com/auth/userinfo.email`, più `openid` non chiesto, e in un ordine
+    diverso tra login, rinnovo e login senza browser; chi controlla che bastino li confronta
+    come insieme. Nei log comparsi durante le prove ci sono solo metodo, URL, stato e nome
+    della voce del portachiavi: nessun token, codice, secret o email. La variante facoltativa
+    della prova 3 con un indirizzo sbagliato non è stata fatta dal vero: è coperta dai test
+    automatici.
 
-### [ ] T15 – Chiusura: PRD e `CLAUDE.md`
+### [x] T15 – Chiusura: PRD e `CLAUDE.md`
 
 - Criteri: nessuno (requisiti nuovi della spec)
 - Dipende da: T01–T14

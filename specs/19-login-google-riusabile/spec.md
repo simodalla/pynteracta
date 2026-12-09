@@ -385,6 +385,26 @@ il client "Desktop" dell'ente, perché dipendono dal consenso reale di Google e 
 
 Gli esiti si riportano qui, senza token, codici né segreti.
 
+Esiti (2026-12-09, maintainer, macOS, tenant dell'ente, client "Desktop" dell'ente, codice del
+branch; dettaglio in T14):
+
+1. Riuscita. Una sessione salvata dalla versione precedente è letta e rinnovata senza nuovo
+   login; `auth login --google` fa le stesse chiamate nello stesso ordine e dà gli stessi
+   messaggi, con il client secret letto dal portachiavi; `auth status` e `users me` riusciti.
+2. Riuscita. Flusso generico con `email` e lo scope di sola lettura di BigQuery: entrambi
+   concessi, sessione salvata in un servizio e in una voce propri, rinnovo senza browser. La
+   voce non è visibile dal servizio di `pynteracta`, e `auth status --check` continua a
+   riuscire con la sessione di `pynteracta`, rinnovo su Google compreso.
+3. Riuscita. Indirizzo di consenso aperto nel browser, indirizzo di ritorno incollato e
+   accettato, scambio del codice riuscito; nulla salvato.
+
+La sessione di prova è stata eliminata senza revoca; dopo, la sessione di `pynteracta` si
+rinnova ancora. Google scrive gli scope concessi in forma propria (`email` come
+`https://www.googleapis.com/auth/userinfo.email`, più `openid`) e in un ordine che cambia da
+una risposta all'altra: chi controlla che bastino li confronta come insieme. Nei log comparsi
+durante le prove ci sono solo metodo, URL, stato e nome della voce del portachiavi: nessun
+token, codice, secret o email.
+
 19-C31 si dimostra con l'esecuzione dei test esistenti e, alla verifica, con la lettura delle
 differenze sui loro file: che un'asserzione non sia stata allentata non si prova con un test.
 
