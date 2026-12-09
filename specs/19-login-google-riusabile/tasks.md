@@ -33,7 +33,7 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
      maintainer prima di proseguire;
   3. commit `test: …` (19-T01).
 
-### [ ] T02 – Caratterizzazione di CLI e dipendenze
+### [x] T02 – Caratterizzazione di CLI e dipendenze
 
 - Criteri: 19-C19, 19-C29
 - Dipende da: nessuno

@@ -144,3 +144,41 @@ def test_contributor_docs_do_not_name_the_mypy_check(path: Path) -> None:
 
     assert "mypy src" not in text
     assert "mypy --strict" not in text
+
+
+def _package_name(requirement: str) -> str:
+    """Il nome del pacchetto di un requisito, senza vincoli di versione, extra né marker."""
+    return re.split(r"[<>=!~\[; ]", requirement, maxsplit=1)[0].lower()
+
+
+# criterio: 19-C29
+def test_dependency_names_unchanged() -> None:
+    """La spec 19 non aggiunge dipendenze: stessi pacchetti di base e negli extra.
+
+    Si confrontano i nomi, non i vincoli: un aggiornamento di versione non tocca questo test,
+    una dipendenza nuova sì, e chi la aggiunge lo aggiorna di proposito.
+    """
+    project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert sorted(_package_name(dep) for dep in project["dependencies"]) == [
+        "cryptography",
+        "httpx",
+        "platformdirs",
+        "pydantic",
+        "pydantic-settings",
+        "pyjwt",
+        "rich",
+        "structlog",
+        "tomlkit",
+        "typer",
+    ]
+    extras = {
+        name: sorted(_package_name(dep) for dep in deps)
+        for name, deps in project["optional-dependencies"].items()
+    }
+    assert extras == {
+        "yaml": ["ruamel.yaml"],
+        "parquet": ["pyarrow"],
+        "export": ["pyarrow", "ruamel.yaml"],
+        "google": ["keyring"],
+        "mcp": ["fastmcp", "filelock", "keyring", "mistune"],
+    }
