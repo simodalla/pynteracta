@@ -376,7 +376,8 @@ def renew_session(
     Il client secret è quello salvato con :func:`save_client_secret` nello stesso servizio.
     Se Google restituisce un refresh token nuovo la voce è aggiornata, con email e data del
     login invariate. Una sessione rifiutata da Google resta nel portachiavi finché non è
-    sostituita o eliminata.
+    sostituita o eliminata. Il nome della voce compare nei log (``google.token_refreshed``):
+    non deve contenere dati personali.
 
     Returns:
         L'access token, con gli scope concessi e la durata quando Google li manda.
@@ -410,7 +411,8 @@ def renew_session(
 def delete_session(kc: Keychain, entry: str) -> bool:
     """Elimina la voce della sessione, senza rete; ``True`` se c'era.
 
-    Toglie quella voce e nessun'altra: il client secret resta.
+    Toglie quella voce e nessun'altra: il client secret resta. Il nome della voce compare nei
+    log (``google.session_removed``): non deve contenere dati personali.
     """
     if kc.get(entry) is None:
         return False

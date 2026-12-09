@@ -14,6 +14,12 @@ None of these functions writes to standard output or reads standard input: termi
 and exit codes belong to the caller. Tokens, secrets and the account email never reach logs,
 audit log, hooks or exception messages.
 
+Log lines are a separate matter: they go through `structlog` and follow the configuration of
+the calling program, which `pynteracta` never sets on import. With `structlog` left
+unconfigured they are printed to standard output. Configure logging before the first call,
+with your own `structlog` setup or with `pynteracta.logging.setup_default_logging()`, which
+writes to standard error (see [Logging](../logging.md)).
+
 ## Sign-in and saved session
 
 The generic flow (`sign_in`, or `begin_manual_sign_in` and `complete_sign_in` on a machine
@@ -68,6 +74,10 @@ returns the HTTP transport to pass to these functions and to close when done (`w
         - read_client_file
 
 ## System keychain
+
+Open the keychain with `open_service_keychain`: it picks the system keychain and refuses a
+missing one, or one that keeps entries in a plain file. A `Keychain` built by hand takes the
+backend it is given, without that check.
 
 ::: pynteracta.keychain
     options:

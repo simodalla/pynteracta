@@ -328,7 +328,7 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
   5. controlli bloccanti verdi, fotografia dell'interfaccia invariata; commit
      `fix(auth): …` (19-T16).
 
-### [ ] T17 – Correzioni della verifica: documenti
+### [x] T17 – Correzioni della verifica: documenti
 
 - Criteri: 19-C30 (problema P2 e osservazione O6 di [verifica.md](verifica.md); revisione della
   spec del 2026-12-09)

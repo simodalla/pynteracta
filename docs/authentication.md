@@ -322,11 +322,20 @@ What the calling package decides:
   in again, how to replace the client secret, what to install, what to use without a
   keychain): the messages carry them. Without hints a message states the problem and names no
   command and no package.
+- **Where the log lines go.** The functions never write to standard output, but their log
+  lines go through `structlog` and follow your program's configuration: with `structlog` left
+  unconfigured they are printed to standard output, mixed with your own output. Configure
+  logging before the first call, with your own `structlog` setup or with
+  `pynteracta.logging.setup_default_logging()`, which writes to standard error (see
+  [Logging](logging.md)).
 
 **Sign in from the browser, then save**
 
 ```python
 from pynteracta import google_oauth, google_session, keychain
+from pynteracta.logging import setup_default_logging
+
+setup_default_logging()  # log lines to standard error, not to standard output
 
 CLIENT_ID = "000000000000-example.apps.googleusercontent.com"
 CLIENT_SECRET = "GOCSPX-example-not-a-secret"

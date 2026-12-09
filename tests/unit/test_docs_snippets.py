@@ -607,6 +607,10 @@ def test_reusable_google_login_pages() -> None:
     assert len(warning) == 2, "revocation warning missing from the section"  # noqa: PLR2004
     for needle in ("consent", "OAuth client", "other packages", "other machines"):
         assert needle in warning[1], f"'{needle}' missing from the revocation warning"
+    # Le righe di log seguono la configurazione di structlog di chi chiama: senza, escono
+    # sullo standard output (revisione del 2026-12-09).
+    for needle in ("structlog", "standard output", "setup_default_logging", "standard error"):
+        assert needle in section, f"'{needle}' missing from the section (logging)"
     # Valori di esempio finti e riconoscibili, e nessun numero di versione.
     assert "GOCSPX-example-not-a-secret" in section
     assert "000000000000-example.apps.googleusercontent.com" in section
@@ -618,6 +622,11 @@ def test_reusable_google_login_pages() -> None:
         "pynteracta.google_oauth",
         "pynteracta.keychain",
         "authentication.md#using-the-google-login-from-another-package",
+        # Revisione del 2026-12-09: log e ingresso del portachiavi.
+        "structlog",
+        "standard output",
+        "setup_default_logging",
+        "Open the keychain with `open_service_keychain`",
     ):
         assert needle in api, f"'{needle}' missing from docs/api/google_session.md"
     assert _VERSION_RE.search(api) is None, _VERSION_RE.search(api)
