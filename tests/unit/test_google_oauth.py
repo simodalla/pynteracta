@@ -824,6 +824,42 @@ class TestReadRedirectUrl:
             assert pasted not in seen
         assert logs == []
 
+    # criterio: 19-C16, 19-C17
+    @pytest.mark.parametrize(
+        "error",
+        ["access_denied\n", "access_denied\r\n", "\naccess_denied", "access denied"],
+        ids=["newline", "crlf", "leading-newline", "space"],
+    )
+    def test_error_that_is_not_a_plain_code_is_unknown(self, error: str) -> None:
+        # Il codice d'errore è riportato solo se ha per intero la forma di un codice OAuth: un
+        # a capo in fondo non passa, e il messaggio resta su una riga.
+        query = urllib.parse.urlencode({"state": S_PASTED_STATE, "error": error})
+        with pytest.raises(AuthenticationError) as info:
+            google_oauth.read_redirect_url(
+                f"{REDIRECT}/?{query}", redirect_uri=REDIRECT, state=S_PASTED_STATE
+            )
+        assert info.value.args[0] == "Google sign-in failed: unknown_error."
+
+    # criterio: 19-C16
+    @pytest.mark.parametrize(
+        "query",
+        [f"code={S_PASTED_CODE}", f"code={S_PASTED_CODE}&state=", f"code={S_PASTED_CODE}&state=++"],
+        ids=["no-state", "empty-state", "blank-state"],
+    )
+    @pytest.mark.parametrize("expected", ["", "  "], ids=["empty", "spaces"])
+    def test_empty_expected_state_never_matches(
+        self, google_mock: respx.MockRouter, query: str, expected: str
+    ) -> None:
+        # Uno state atteso vuoto è un errore di chi chiama: non deve far passare un indirizzo
+        # senza state.
+        with pytest.raises(AuthenticationError) as info:
+            google_oauth.read_redirect_url(
+                f"{REDIRECT}/?{query}", redirect_uri=REDIRECT, state=expected
+            )
+        assert "state mismatch" in info.value.args[0]
+        assert S_PASTED_CODE not in f"{info.value!s} {info.value!r}"
+        assert google_mock.calls.call_count == 0
+
     # criterio: 19-C18
     @pytest.mark.parametrize(
         "around",

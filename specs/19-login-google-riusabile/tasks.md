@@ -301,7 +301,7 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
   3. `spec.md`: esiti di T14 nella sezione "Verifica manuale";
   4. commit `docs: …` (19-T15). `ROADMAP.md` e `PROGRESS.md` li aggiorna la verifica.
 
-### [ ] T16 – Correzioni della verifica: codice
+### [x] T16 – Correzioni della verifica: codice
 
 - Criteri: 19-C10, 19-C14, 19-C16, 19-C17, 19-C21 (problemi P1, P3, P4, P5 e osservazione O2
   di [verifica.md](verifica.md); revisione della spec del 2026-12-09)

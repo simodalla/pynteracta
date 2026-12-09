@@ -979,6 +979,19 @@ class TestDeleteAndRevoke:
         assert google_session.revoke_session(transport, svc_a, ENTRY) is False
         assert google_mock.calls.call_count == 0
 
+    # criterio: 19-C14
+    def test_revoke_removes_an_unreadable_entry_without_a_request(
+        self, transport: HttpTransport, google_mock: respx.MockRouter, svc_a: MemoryKeychain
+    ) -> None:
+        # Non c'è nulla da revocare, ma "eliminarla comunque" vale anche qui: la voce non resta.
+        svc_a.set(ENTRY, "not json")
+        other = svc_a.for_service("svc-b")
+        other.set(ENTRY, "not json")
+        assert google_session.revoke_session(transport, svc_a, ENTRY) is False
+        assert google_mock.calls.call_count == 0
+        assert svc_a.entries == {}
+        assert ENTRY in other.entries  # solo quella voce, solo in quel servizio
+
     def test_pynteracta_entry_names_are_untouched(self, memory_keychain: MemoryKeychain) -> None:
         # Le funzioni pubbliche lavorano anche sulle voci di pynteracta, con gli stessi nomi.
         entry = save_session(memory_keychain)

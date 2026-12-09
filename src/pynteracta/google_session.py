@@ -429,7 +429,8 @@ def revoke_session(
     vuole solo togliere la propria sessione usa :func:`delete_session`.
 
     Returns:
-        ``True`` se Google ha revocato; ``False``, senza richieste, se la sessione non c'è.
+        ``True`` se Google ha revocato; ``False``, senza richieste, se la sessione non c'è
+        o il suo contenuto non è leggibile (in quel caso la voce è eliminata lo stesso).
 
     Raises:
         AuthenticationError, TransportError, ServerError: la revoca è fallita; la voce è
@@ -437,6 +438,8 @@ def revoke_session(
     """
     session = read_session(kc, entry)
     if session is None:
+        # Nulla da revocare. Una voce dal contenuto illeggibile si elimina comunque.
+        delete_session(kc, entry)
         return False
     try:
         google_oauth.revoke(transport, session.refresh_token, hints=hints)

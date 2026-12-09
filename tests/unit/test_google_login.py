@@ -1173,6 +1173,33 @@ class TestMessagesUnchanged:
         assert info.value.args[0] == _MSG_INVALID_CLIENT
 
     # criterio: 19-C21
+    @pytest.mark.parametrize(
+        ("error", "status", "message"),
+        [
+            ("invalid_grant", 400, _MSG_INVALID_GRANT),
+            ("invalid_client", 401, _MSG_INVALID_CLIENT),
+        ],
+    )
+    def test_logout_revoke_rejected_by_google(  # noqa: PLR0913, PLR0917
+        self,
+        tmp_path: Path,
+        memory_keychain: MemoryKeychain,
+        google_mock: respx.MockRouter,
+        error: str,
+        status: int,
+        message: str,
+    ) -> None:
+        # Anche la revoca del logout porta i suggerimenti di pynteracta: messaggio per intero.
+        entry = save_session(memory_keychain)
+        google_mock.post(google_oauth.REVOKE_URL).mock(
+            return_value=error_response(error, status=status)
+        )
+        with pytest.raises(AuthenticationError) as info:
+            google_login.logout(config_file=_google_config(tmp_path), revoke=True)
+        assert info.value.args[0] == message
+        assert entry not in memory_keychain.entries
+
+    # criterio: 19-C21
     def test_no_session_at_construction_and_at_call(
         self, memory_keychain: MemoryKeychain, google_transport: HttpTransport
     ) -> None:

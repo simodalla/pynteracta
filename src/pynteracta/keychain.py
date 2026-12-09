@@ -66,9 +66,17 @@ class Keychain:
     Il servizio è dell'istanza: voci con lo stesso nome in servizi diversi non si vedono. Un
     errore del backend diventa :class:`ConfigurationError` con il solo tipo dell'errore: il
     messaggio originale potrebbe contenere il valore, quindi non è riportato né concatenato.
+
+    Si ottiene da :func:`open_service_keychain`, che sceglie il backend e rifiuta i portachiavi
+    assenti o in chiaro su file. Costruita a mano prende il backend così com'è: quel controllo
+    non c'è.
+
+    Raises:
+        ConfigurationError: nome del servizio vuoto, prima di qualunque accesso al backend.
     """
 
     def __init__(self, backend: KeyringBackend, service: str = SERVICE) -> None:
+        _check_service(service)
         self._backend = backend
         self._service = service
 

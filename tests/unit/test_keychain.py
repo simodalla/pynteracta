@@ -297,6 +297,17 @@ class TestServiceKeychain:
         assert info.value.args[0] == "Keychain service name is empty."
 
     # criterio: 19-C10
+    @pytest.mark.parametrize("service", ["", "   ", "\t\n"], ids=["empty", "spaces", "blank"])
+    def test_hand_built_keychain_refuses_an_empty_service(self, service: str) -> None:
+        # Keychain è un nome pubblico: il controllo vale anche per chi lo costruisce a mano,
+        # non solo per open_service_keychain.
+        backend = _CountingBackend()
+        with pytest.raises(ConfigurationError) as info:
+            keychain.Keychain(backend, service)
+        assert info.value.args[0] == "Keychain service name is empty."
+        assert backend.calls == 0
+
+    # criterio: 19-C10
     @pytest.mark.parametrize("entry", ["", "  "], ids=["empty", "spaces"])
     def test_empty_entry_never_reaches_the_backend(self, entry: str) -> None:
         backend = _CountingBackend()

@@ -77,7 +77,7 @@ _DYNAMIC_PORT_MIN = 49152
 _PORT_END = 65536
 _PAGE_OK = "Sign-in complete. You can close this window.\n"
 _PAGE_FAILED = "Sign-in failed. Return to the terminal for details.\n"
-_SAFE_ERROR = re.compile(r"^[a-z_]{1,64}$")
+_SAFE_ERROR = re.compile(r"[a-z_]{1,64}")
 
 
 @dataclass(frozen=True)
@@ -158,7 +158,8 @@ def _outcome_from_query(query: str, expected_state: str) -> _Outcome | None:
 
     È l'unico punto che confronta lo ``state``: lo usano l'ascolto su loopback e la lettura
     dell'indirizzo incollato. Il confronto è a tempo costante e lavora sui byte, così uno
-    ``state`` con caratteri non ASCII è soltanto diverso.
+    ``state`` con caratteri non ASCII è soltanto diverso. Uno ``state`` atteso vuoto non
+    corrisponde mai: altrimenti un ritorno senza ``state`` passerebbe il controllo.
     """
     params = urllib.parse.parse_qs(query)
     code = params.get("code", [None])[0]
@@ -166,7 +167,7 @@ def _outcome_from_query(query: str, expected_state: str) -> _Outcome | None:
     if code is None and error is None:
         return None
     state = params.get("state", [""])[0] or ""
-    state_ok = secrets.compare_digest(
+    state_ok = bool(expected_state.strip()) and secrets.compare_digest(
         state.encode("utf-8", "replace"), expected_state.encode("utf-8", "replace")
     )
     return _Outcome(code=code, error=error, state_ok=state_ok)
@@ -181,7 +182,7 @@ def _code_from_outcome(outcome: _Outcome) -> str:
             codice; il nome dell'errore solo se ha la forma di un codice OAuth.
     """
     if outcome.error is not None:
-        error = outcome.error if _SAFE_ERROR.match(outcome.error) else "unknown_error"
+        error = outcome.error if _SAFE_ERROR.fullmatch(outcome.error) else "unknown_error"
         raise AuthenticationError(f"Google sign-in failed: {error}.")
     if not outcome.state_ok:
         raise AuthenticationError("Sign-in response does not match this login (state mismatch).")
@@ -348,7 +349,7 @@ def _raise_for_google_error(
         err = ServerError(f"Google server error {response.status_code}", **common)
     elif isinstance(body, dict) and isinstance(body.get("error"), str):
         raw = body["error"]
-        code = raw if _SAFE_ERROR.match(raw) else "unknown_error"
+        code = raw if _SAFE_ERROR.fullmatch(raw) else "unknown_error"
         description = body.get("error_description")
         common["response_body"] = {
             "error": code,
