@@ -99,7 +99,7 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
      aspettano i comandi di `pynteracta`; asserzioni invariate;
   5. `TestMessagesUnchanged` (T01) verde; commit `feat(auth): …` (19-T05).
 
-### [ ] T06 – Lettura dell'indirizzo di ritorno incollato
+### [x] T06 – Lettura dell'indirizzo di ritorno incollato
 
 - Criteri: 19-C16, 19-C17, 19-C18
 - Dipende da: nessuno

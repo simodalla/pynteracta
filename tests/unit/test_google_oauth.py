@@ -27,6 +27,7 @@ from google_fakes import (
     REFRESH_TOKEN,
     FakeBrowser,
     error_response,
+    pasted_redirect,
     token_response,
     userinfo_response,
     write_client_file,
@@ -695,6 +696,185 @@ class TestGrantedScopeAndLifetime:
         assert ACCESS_TOKEN not in repr(tokens)
         assert REFRESH_TOKEN not in repr(tokens)
         assert google_oauth.GoogleTokens(access_token=ACCESS_TOKEN).scope is None
+
+
+# ---------------------------------------------------------------------------
+# Indirizzo di ritorno incollato: login senza browser sulla stessa macchina (spec 19)
+# ---------------------------------------------------------------------------
+
+REDIRECT = "http://127.0.0.1:53124"
+S_PASTED_CODE = "4/sentinel-pasted-code"
+S_PASTED_STATE = "sentinel-STATE-0123456789"
+S_OTHER_STATE = "sentinel-OTHER-state-987"
+
+# (caso, indirizzo incollato, frammento del motivo)
+_REJECTED = [
+    (
+        "state-mismatch",
+        pasted_redirect(REDIRECT, code=S_PASTED_CODE, state=S_OTHER_STATE),
+        "state mismatch",
+    ),
+    ("state-missing", pasted_redirect(REDIRECT, code=S_PASTED_CODE), "state mismatch"),
+    (
+        "access-denied",
+        pasted_redirect(REDIRECT, code=None, state=S_PASTED_STATE, error="access_denied"),
+        "Google sign-in failed: access_denied.",
+    ),
+    (
+        "other-error",
+        pasted_redirect(REDIRECT, code=None, state=S_PASTED_STATE, error="server_error"),
+        "Google sign-in failed: server_error.",
+    ),
+    (
+        "unsafe-error",
+        pasted_redirect(REDIRECT, code=None, state=S_PASTED_STATE, error=S_PASTED_CODE),
+        "Google sign-in failed: unknown_error.",
+    ),
+    (
+        "code-missing",
+        pasted_redirect(REDIRECT, code=None, state=S_PASTED_STATE),
+        "no authorization code",
+    ),
+    (
+        "code-empty",
+        f"{REDIRECT}/?state={S_PASTED_STATE}&code=",
+        "no authorization code",
+    ),
+    ("free-text", f"please use {S_PASTED_CODE} and {S_PASTED_STATE}", "not the sign-in redirect"),
+    ("only-the-code", S_PASTED_CODE, "not the sign-in redirect"),
+    ("empty", "", "not the sign-in redirect"),
+    (
+        "https-scheme",
+        pasted_redirect(
+            REDIRECT.replace("http://", "https://"), code=S_PASTED_CODE, state=S_PASTED_STATE
+        ),
+        "not the sign-in redirect",
+    ),
+    (
+        "localhost-host",
+        pasted_redirect(
+            REDIRECT.replace("127.0.0.1", "localhost"), code=S_PASTED_CODE, state=S_PASTED_STATE
+        ),
+        "not the sign-in redirect",
+    ),
+    (
+        "other-port",
+        pasted_redirect("http://127.0.0.1:53125", code=S_PASTED_CODE, state=S_PASTED_STATE),
+        "not the sign-in redirect",
+    ),
+    (
+        "no-port",
+        pasted_redirect("http://127.0.0.1", code=S_PASTED_CODE, state=S_PASTED_STATE),
+        "not the sign-in redirect",
+    ),
+    (
+        "other-path",
+        pasted_redirect(f"{REDIRECT}/callback", code=S_PASTED_CODE, state=S_PASTED_STATE),
+        "not the sign-in redirect",
+    ),
+    (
+        "broken-address",
+        f"http://[::1/?code={S_PASTED_CODE}&state={S_PASTED_STATE}",
+        "not the sign-in redirect",
+    ),
+    (
+        "non-ascii-state",
+        f"{REDIRECT}/?code={S_PASTED_CODE}&state=st%C3%A0to-{S_OTHER_STATE}",
+        "state mismatch",
+    ),
+]
+
+
+class TestReadRedirectUrl:
+    # criterio: 19-C16
+    def test_returns_the_code(self) -> None:
+        pasted = pasted_redirect(REDIRECT, code=S_PASTED_CODE, state=S_PASTED_STATE)
+        code = google_oauth.read_redirect_url(pasted, redirect_uri=REDIRECT, state=S_PASTED_STATE)
+        assert code == S_PASTED_CODE
+
+    def test_address_without_trailing_slash(self) -> None:
+        pasted = f"{REDIRECT}?code={S_PASTED_CODE}&state={S_PASTED_STATE}"
+        code = google_oauth.read_redirect_url(pasted, redirect_uri=REDIRECT, state=S_PASTED_STATE)
+        assert code == S_PASTED_CODE
+
+    # criterio: 19-C16, 19-C17
+    @pytest.mark.parametrize(
+        ("pasted", "reason"),
+        [(pasted, reason) for _name, pasted, reason in _REJECTED],
+        ids=[name for name, _pasted, _reason in _REJECTED],
+    )
+    @pytest.mark.usefixtures("fresh_loggers")
+    def test_rejected_address(
+        self, google_mock: respx.MockRouter, pasted: str, reason: str
+    ) -> None:
+        with capture_logs() as logs, pytest.raises(AuthenticationError) as info:
+            google_oauth.read_redirect_url(pasted, redirect_uri=REDIRECT, state=S_PASTED_STATE)
+        # Il motivo c'è, e nessuna richiesta è partita verso Google.
+        assert reason in info.value.args[0]
+        assert google_mock.calls.call_count == 0
+        # Né l'indirizzo né il codice né lo state: nel messaggio, nella catena, nei log.
+        assert info.value.__cause__ is None
+        assert info.value.__context__ is None
+        seen = f"{info.value!s} {info.value!r} {info.value.args!r} {logs!r}"
+        for secret in (S_PASTED_CODE, S_PASTED_STATE, S_OTHER_STATE):
+            assert secret not in seen
+        if pasted:
+            assert pasted not in seen
+        assert logs == []
+
+    # criterio: 19-C18
+    @pytest.mark.parametrize(
+        "around",
+        [("  ", "  "), ("\n", "\n"), ("\t", "\r\n"), (" \n\t ", "\n\n")],
+        ids=["spaces", "newlines", "tab-and-crlf", "mixed"],
+    )
+    def test_surrounding_whitespace_is_ignored(self, around: tuple[str, str]) -> None:
+        pasted = pasted_redirect(REDIRECT, code=S_PASTED_CODE, state=S_PASTED_STATE)
+        before, after = around
+        code = google_oauth.read_redirect_url(
+            f"{before}{pasted}{after}", redirect_uri=REDIRECT, state=S_PASTED_STATE
+        )
+        assert code == S_PASTED_CODE
+
+    # criterio: 19-C18
+    def test_whitespace_around_a_rejected_address_changes_nothing(self) -> None:
+        pasted = pasted_redirect(REDIRECT, code=S_PASTED_CODE, state=S_OTHER_STATE)
+        messages = []
+        for text in (pasted, f"  {pasted}\n"):
+            with pytest.raises(AuthenticationError) as info:
+                google_oauth.read_redirect_url(text, redirect_uri=REDIRECT, state=S_PASTED_STATE)
+            messages.append(info.value.args[0])
+        assert messages[0] == messages[1]
+
+
+class TestLoopbackRedirectUri:
+    def test_random_port_in_the_dynamic_range(self) -> None:
+        ports = set()
+        for _ in range(50):
+            uri = google_oauth.loopback_redirect_uri()
+            match = re.fullmatch(r"http://127\.0\.0\.1:(\d+)", uri)
+            assert match is not None
+            ports.add(int(match.group(1)))
+        assert all(49152 <= port <= 65535 for port in ports)  # noqa: PLR2004
+        assert len(ports) > 1
+
+    def test_port_given_by_the_caller(self) -> None:
+        assert google_oauth.loopback_redirect_uri(53124) == REDIRECT
+
+    def test_same_shape_as_the_listener(self) -> None:
+        with google_oauth.LoopbackReceiver() as receiver:
+            port = receiver.address[1]
+            assert google_oauth.loopback_redirect_uri(port) == receiver.redirect_uri
+
+    def test_listener_treats_a_non_ascii_state_as_a_mismatch(self) -> None:
+        # Il confronto dello state è condiviso con l'indirizzo incollato e lavora sui byte: uno
+        # state con caratteri non ASCII è uno state diverso, non un errore del gestore.
+        browser = FakeBrowser(query={"code": AUTH_CODE, "state": "stàto"})
+        with google_oauth.LoopbackReceiver() as receiver:
+            browser(_auth_url(receiver, "giusto"))
+            with pytest.raises(AuthenticationError, match="state"):
+                receiver.wait("giusto", timeout=5)
+        browser.join()
 
 
 S_FILE_SECRET = "GOCSPX-sentinel-file-secret"

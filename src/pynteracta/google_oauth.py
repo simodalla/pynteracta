@@ -44,6 +44,9 @@ SCOPE = "email"
 DEFAULT_SCOPES: tuple[str, ...] = (SCOPE,)
 
 _LOOPBACK = "127.0.0.1"
+# Porte dinamiche (IANA): da qui si sceglie quella di un ritorno senza ascolto.
+_DYNAMIC_PORT_MIN = 49152
+_PORT_END = 65536
 _PAGE_OK = "Sign-in complete. You can close this window.\n"
 _PAGE_FAILED = "Sign-in failed. Return to the terminal for details.\n"
 _SAFE_ERROR = re.compile(r"^[a-z_]{1,64}$")
@@ -122,6 +125,42 @@ class _Outcome:
     state_ok: bool = False
 
 
+def _outcome_from_query(query: str, expected_state: str) -> _Outcome | None:
+    """L'esito del ritorno letto dalla query, o ``None`` se non ha né ``code`` né ``error``.
+
+    È l'unico punto che confronta lo ``state``: lo usano l'ascolto su loopback e la lettura
+    dell'indirizzo incollato. Il confronto è a tempo costante e lavora sui byte, così uno
+    ``state`` con caratteri non ASCII è soltanto diverso.
+    """
+    params = urllib.parse.parse_qs(query)
+    code = params.get("code", [None])[0]
+    error = params.get("error", [None])[0]
+    if code is None and error is None:
+        return None
+    state = params.get("state", [""])[0] or ""
+    state_ok = secrets.compare_digest(
+        state.encode("utf-8", "replace"), expected_state.encode("utf-8", "replace")
+    )
+    return _Outcome(code=code, error=error, state_ok=state_ok)
+
+
+def _code_from_outcome(outcome: _Outcome) -> str:
+    """Il codice di autorizzazione, se l'esito è buono.
+
+    Raises:
+        AuthenticationError: errore restituito da Google (per esempio ``access_denied``) o
+            ``state`` diverso da quello del login. Il messaggio non riporta ``state`` né
+            codice; il nome dell'errore solo se ha la forma di un codice OAuth.
+    """
+    if outcome.error is not None:
+        error = outcome.error if _SAFE_ERROR.match(outcome.error) else "unknown_error"
+        raise AuthenticationError(f"Google sign-in failed: {error}.")
+    if not outcome.state_ok:
+        raise AuthenticationError("Sign-in response does not match this login (state mismatch).")
+    assert outcome.code is not None  # senza errore c'è un codice: lo garantisce _outcome_from_query
+    return outcome.code
+
+
 class _Server(HTTPServer):
     """``HTTPServer`` su loopback che non risolve il nome dell'host (``getfqdn`` è lento)."""
 
@@ -146,19 +185,12 @@ class _Handler(BaseHTTPRequestHandler):
         return cast(_Server, self.server)
 
     def do_GET(self) -> None:
-        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-        code = query.get("code", [None])[0]
-        error = query.get("error", [None])[0]
-        if code is None and error is None:
+        query = urllib.parse.urlsplit(self.path).query
+        outcome = _outcome_from_query(query, self._receiver.expected_state)
+        if outcome is None:
             # Per esempio /favicon.ico: non è la risposta al redirect e non conta.
             self._reply(404, "Not found.\n")
             return
-        state = query.get("state", [""])[0] or ""
-        outcome = _Outcome(
-            code=code,
-            error=error,
-            state_ok=secrets.compare_digest(state, self._receiver.expected_state),
-        )
         self._receiver.outcome = outcome
         ok = outcome.code is not None and outcome.error is None and outcome.state_ok
         self._reply(200, _PAGE_OK if ok else _PAGE_FAILED)
@@ -440,16 +472,7 @@ class LoopbackReceiver:
                 self._server.handle_request()
         finally:
             self.close()
-        outcome = self._server.outcome
-        if outcome.error is not None:
-            error = outcome.error if _SAFE_ERROR.match(outcome.error) else "unknown_error"
-            raise AuthenticationError(f"Google sign-in failed: {error}.")
-        if not outcome.state_ok:
-            raise AuthenticationError(
-                "Sign-in response does not match this login (state mismatch)."
-            )
-        assert outcome.code is not None  # garantito dal handler
-        return outcome.code
+        return _code_from_outcome(self._server.outcome)
 
     def close(self) -> None:
         """Chiude il socket; chiamarlo più volte non è un errore."""
@@ -467,6 +490,63 @@ class LoopbackReceiver:
         tb: TracebackType | None,
     ) -> None:
         self.close()
+
+
+def loopback_redirect_uri(port: int | None = None) -> str:
+    """Un indirizzo di ritorno su loopback su cui nessuno ascolta (login senza browser).
+
+    Serve quando la persona dà il consenso dal browser di un'altra macchina e poi incolla
+    l'indirizzo a cui Google l'ha rimandata. Senza ``port`` la porta è casuale tra 49152 e
+    65535: è improbabile che sia in uso, e l'indirizzo di un altro login non coincide.
+    """
+    if port is None:
+        port = _DYNAMIC_PORT_MIN + secrets.randbelow(_PORT_END - _DYNAMIC_PORT_MIN)
+    return f"http://{_LOOPBACK}:{port}"
+
+
+_NOT_REDIRECT = "The pasted address is not the sign-in redirect address."
+_NO_CODE = "The pasted address has no authorization code."
+
+
+def _pasted_outcome(url: str, redirect_uri: str, state: str) -> _Outcome | str:
+    """L'esito contenuto nell'indirizzo incollato, oppure il motivo del rifiuto.
+
+    Il motivo non riporta mai l'indirizzo né una sua parte.
+    """
+    try:
+        pasted = urllib.parse.urlsplit(url.strip())
+        expected = urllib.parse.urlsplit(redirect_uri)
+    except ValueError:
+        return _NOT_REDIRECT
+    same_origin = (pasted.scheme.lower(), pasted.netloc.lower()) == (
+        expected.scheme.lower(),
+        expected.netloc.lower(),
+    )
+    if not same_origin or pasted.path.rstrip("/") != expected.path.rstrip("/"):
+        return _NOT_REDIRECT
+    return _outcome_from_query(pasted.query, state) or _NO_CODE
+
+
+def read_redirect_url(url: str, *, redirect_uri: str, state: str) -> str:
+    """Legge l'indirizzo di ritorno incollato dalla persona e restituisce il codice.
+
+    Fa gli stessi controlli dell'ascolto su loopback, senza alcuna richiesta di rete:
+    l'indirizzo deve essere quello di ritorno atteso (schema, host, porta e percorso di
+    ``redirect_uri``), lo ``state`` quello del login, senza errori riportati da Google e con
+    il codice. Spazi e a capo intorno all'indirizzo sono ignorati.
+
+    L'indirizzo contiene codice e ``state``: non è registrato, e non compare nel messaggio
+    d'errore né nella catena delle eccezioni.
+
+    Raises:
+        AuthenticationError: l'indirizzo non supera i controlli; il messaggio dice il motivo.
+    """
+    # Gli errori si sollevano fuori dai blocchi ``except``: così né ``__cause__`` né
+    # ``__context__`` portano con sé l'indirizzo o l'eccezione del parser.
+    outcome = _pasted_outcome(url, redirect_uri, state)
+    if isinstance(outcome, str):
+        raise AuthenticationError(outcome)
+    return _code_from_outcome(outcome)
 
 
 @dataclass(frozen=True)

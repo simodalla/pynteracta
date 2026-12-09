@@ -177,6 +177,22 @@ def write_client_file(path: Path, **kwargs: Any) -> Path:
     return path
 
 
+def pasted_redirect(
+    redirect_uri: str,
+    *,
+    code: str | None = AUTH_CODE,
+    state: str | None = None,
+    error: str | None = None,
+) -> str:
+    """L'indirizzo a cui Google rimanda il browser, come la persona lo copia dalla barra.
+
+    ``None`` toglie il parametro dall'indirizzo.
+    """
+    query = {"state": state, "code": code, "error": error, "scope": "email"}
+    present = {key: value for key, value in query.items() if value is not None}
+    return f"{redirect_uri}/?{urllib.parse.urlencode(present)}"
+
+
 class FakeBrowser:
     """Al posto di ``webbrowser.open``: segue il redirect verso il listener su loopback.
 
