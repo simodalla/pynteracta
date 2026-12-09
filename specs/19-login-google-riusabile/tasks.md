@@ -168,7 +168,7 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
      `revoke_session`;
   5. commit `feat(auth): …` (19-T09).
 
-### [ ] T10 – Segreti ed email fuori da log, audit e hook
+### [x] T10 – Segreti ed email fuori da log, audit e hook
 
 - Criteri: 19-C23, 19-C24
 - Dipende da: T08, T09

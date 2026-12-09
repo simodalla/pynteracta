@@ -34,10 +34,16 @@ from google_fakes import (
     token_response,
     userinfo_response,
 )
+from leak_helpers import EverythingHooks, LeakEnvironment, leak_environment, leaked_text
 from structlog.testing import capture_logs
 
 from pynteracta import config, google_login, google_oauth, google_session, keychain
-from pynteracta.exceptions import AuthenticationError, ConfigurationError, TransportError
+from pynteracta.exceptions import (
+    AuthenticationError,
+    ConfigurationError,
+    InteractaError,
+    TransportError,
+)
 from pynteracta.keychain import client_secret_entry, session_entry
 from pynteracta.transport import HttpTransport
 
@@ -981,3 +987,226 @@ class TestDeleteAndRevoke:
         assert session is not None
         assert session.refresh_token == REFRESH_TOKEN
         assert google_session.read_client_secret(memory_keychain, CLIENT_ID) == CLIENT_SECRET
+
+
+# ---------------------------------------------------------------------------
+# Segreti ed email fuori da log, audit, hook ed eccezioni
+# ---------------------------------------------------------------------------
+
+S_REFRESH = "1//sentinel-refresh-token"
+S_ROTATED = "1//sentinel-rotated-refresh-token"
+S_CODE = "4/sentinel-authorization-code"
+S_MANUAL_CODE = "4/sentinel-pasted-authorization-code"
+S_VERIFIER = "sentinel-pkce-verifier-0123456789abcdefghijklmnopqrstuvwxyz"
+S_STATE = "sentinel-STATE-of-this-login-0123456789"
+S_ID_TOKEN = "sentinel-id-token"
+S_SECRET = "GOCSPX-sentinel-client-secret"
+S_ACCESS = "ya29.sentinel-google-access-token"
+S_EMAIL = "sentinel.person@example.org"
+SECRETS = (
+    S_REFRESH,
+    S_ROTATED,
+    S_CODE,
+    S_MANUAL_CODE,
+    S_VERIFIER,
+    S_STATE,
+    S_ID_TOKEN,
+    S_SECRET,
+    S_ACCESS,
+)
+
+_REAL_NEW_PKCE = google_oauth.new_pkce
+
+
+def _sentinel_pkce() -> google_oauth.Pkce:
+    real = _REAL_NEW_PKCE()
+    return google_oauth.Pkce(verifier=S_VERIFIER, challenge=real.challenge, state=S_STATE)
+
+
+def _sentinel_error(error: str, status: int = 400) -> httpx.Response:
+    """Errore di Google con le sentinelle nei campi che la libreria non deve riportare."""
+    return httpx.Response(
+        status,
+        json={
+            "error": error,
+            "error_description": "Bad Request",
+            "refresh_token": S_REFRESH,
+            "client_secret": S_SECRET,
+            "access_token": S_ACCESS,
+            "id_token": S_ID_TOKEN,
+        },
+    )
+
+
+def _sentinel_tokens(refresh_token: str | None = S_REFRESH) -> httpx.Response:
+    return token_response(access_token=S_ACCESS, refresh_token=refresh_token, id_token=S_ID_TOKEN)
+
+
+@pytest.fixture
+def leak_env(tmp_path: Path, fresh_loggers: None) -> Iterator[LeakEnvironment]:
+    with leak_environment(tmp_path) as env:
+        yield env
+
+
+class TestNoSecretsLeak:
+    # criterio: 19-C23, 19-C24
+    def test_sign_in_manual_sign_in_renewal_revoke_and_errors(  # noqa: PLR0915
+        self,
+        leak_env: LeakEnvironment,
+        monkeypatch: pytest.MonkeyPatch,
+        google_mock: respx.MockRouter,
+        svc_a: MemoryKeychain,
+        service_keychains: list[dict[str, str | None]],
+    ) -> None:
+        monkeypatch.setattr(google_oauth, "new_pkce", _sentinel_pkce)
+        hooks = EverythingHooks()
+        errors: list[BaseException] = []
+        token_route = google_mock.post(google_oauth.TOKEN_URL)
+        token_route.side_effect = [
+            _sentinel_error("invalid_client", 401),  # login con secret sbagliato
+            _sentinel_tokens(),  # login dal browser riuscito
+            _sentinel_tokens(),  # login senza browser riuscito
+            _sentinel_tokens(S_ROTATED),  # rinnovo con refresh token nuovo
+            _sentinel_error("invalid_grant"),  # rinnovo rifiutato
+            _sentinel_error("server_error", 500),  # Google in errore
+            _sentinel_error("unauthorized_client"),  # un altro errore OAuth
+        ]
+        google_mock.get(google_oauth.USERINFO_URL).mock(return_value=userinfo_response(S_EMAIL))
+        google_mock.post(google_oauth.REVOKE_URL).mock(
+            return_value=_sentinel_error("server_error", 503)
+        )
+
+        def _browser_sign_in(t: HttpTransport) -> google_session.GoogleSignIn:
+            fake = FakeBrowser(code=S_CODE)
+            monkeypatch.setattr(webbrowser, "open", fake)
+            try:
+                return google_session.sign_in(
+                    t,
+                    client_id=CLIENT_ID,
+                    client_secret=S_SECRET,
+                    scopes=SCOPES,
+                    hints=CALLER_HINTS,
+                )
+            finally:
+                fake.join()
+
+        with google_oauth.google_transport(
+            hooks=hooks, audit=True, audit_bodies=True, user_agent="dtm-example/0.0"
+        ) as t:
+            # 1. login con invalid_client, 2. login riuscito
+            with pytest.raises(AuthenticationError) as rejected_client:
+                _browser_sign_in(t)
+            errors.append(rejected_client.value)
+            signed = _browser_sign_in(t)
+            assert (signed.refresh_token, signed.email) == (S_REFRESH, S_EMAIL)
+
+            # 3. login senza browser: indirizzo rifiutato, poi quello giusto
+            manual = google_session.begin_manual_sign_in(client_id=CLIENT_ID, scopes=SCOPES)
+            wrong = pasted_redirect(manual.redirect_uri, code=S_MANUAL_CODE, state="not-this-one")
+            with pytest.raises(AuthenticationError) as rejected_address:
+                google_oauth.read_redirect_url(
+                    wrong, redirect_uri=manual.redirect_uri, state=manual.pkce.state
+                )
+            errors.append(rejected_address.value)
+            pasted = pasted_redirect(manual.redirect_uri, code=S_MANUAL_CODE, state=S_STATE)
+            code = google_oauth.read_redirect_url(
+                pasted, redirect_uri=manual.redirect_uri, state=manual.pkce.state
+            )
+            pasted_in = google_session.complete_sign_in(
+                t,
+                code=code,
+                verifier=manual.pkce.verifier,
+                client_id=CLIENT_ID,
+                client_secret=S_SECRET,
+                redirect_uri=manual.redirect_uri,
+            )
+            assert pasted_in == signed
+
+            # 4. salvataggio e stato
+            google_session.save_session(svc_a, ENTRY, signed)
+            google_session.save_client_secret(svc_a, CLIENT_ID, S_SECRET)
+            status = google_session.session_status("svc-a", ENTRY, hints=CALLER_HINTS)
+            assert status.account == S_EMAIL
+            assert len(service_keychains) == 1
+
+            # 5. rinnovo riuscito con refresh token nuovo, poi invalid_grant, 500 e un altro
+            # errore OAuth
+            renewed = google_session.renew_session(t, svc_a, ENTRY, client_id=CLIENT_ID)
+            assert renewed.access_token == S_ACCESS
+            assert json.loads(svc_a.entries[ENTRY])["refresh_token"] == S_ROTATED
+            for _ in range(3):
+                with pytest.raises(InteractaError) as failed_renewal:
+                    google_session.renew_session(
+                        t, svc_a, ENTRY, client_id=CLIENT_ID, hints=CALLER_HINTS
+                    )
+                errors.append(failed_renewal.value)
+
+            # 6. revoca fallita (503): la voce è eliminata lo stesso
+            with pytest.raises(InteractaError) as failed_revoke:
+                google_session.revoke_session(t, svc_a, ENTRY, hints=CALLER_HINTS)
+            errors.append(failed_revoke.value)
+            assert google_session.delete_session(svc_a, ENTRY) is False
+
+        assert token_route.call_count == 7  # noqa: PLR2004
+        assert len(errors) == 6  # noqa: PLR2004
+        leaked = leaked_text(leak_env, hooks, errors)
+        for secret in (*SECRETS, wrong, pasted, "not-this-one"):
+            assert secret not in leaked, f"{secret} trapelato"
+        # 19-C24: l'email non è nei log applicativi (e nemmeno in audit, hook ed eccezioni).
+        assert S_EMAIL not in leak_env.app_log()
+        assert S_EMAIL not in leaked
+        # Qualcosa è stato registrato davvero: gli hook hanno visto le chiamate, e i log
+        # applicativi hanno gli eventi del rinnovo e dell'eliminazione, con il nome della voce.
+        assert hooks.seen
+        assert "google.token_refreshed" in leak_env.app_log()
+        assert "google.session_removed" in leak_env.app_log()
+        assert "google.token_error" in leak_env.app_log()
+
+        # 19-C23: le chiamate a Google sono nell'audit con metodo, URL e stato, senza corpo.
+        events = leak_env.audit_events()
+        assert events
+        assert all("googleapis.com" in str(e.get("url", "")) for e in events)
+        for url in (google_oauth.TOKEN_URL, google_oauth.USERINFO_URL, google_oauth.REVOKE_URL):
+            requests = [e for e in events if e["event"] == "audit.request" and e["url"] == url]
+            responses = [e for e in events if e["event"] == "audit.response" and e["url"] == url]
+            assert requests, url
+            assert responses, url
+            assert all(e.get("method") in {"GET", "POST"} for e in requests)
+            assert all(isinstance(e.get("status"), int) for e in responses)
+        assert all(e.get("body") is None for e in events)
+        # Gli hook ricevono le stesse chiamate, anche loro senza corpo.
+        hook_text = "\n".join(hooks.seen)
+        for url in (google_oauth.TOKEN_URL, google_oauth.USERINFO_URL, google_oauth.REVOKE_URL):
+            assert url in hook_text
+        assert "grant_type" not in hook_text
+        assert "grant_type" not in leaked
+
+    # criterio: 19-C24
+    @pytest.mark.usefixtures("fresh_loggers", "service_keychains")
+    def test_account_email_is_never_in_application_logs(
+        self,
+        transport: HttpTransport,
+        google_mock: respx.MockRouter,
+        monkeypatch: pytest.MonkeyPatch,
+        svc_a: MemoryKeychain,
+    ) -> None:
+        google_mock.post(google_oauth.TOKEN_URL).mock(return_value=token_response())
+        google_mock.get(google_oauth.USERINFO_URL).mock(return_value=userinfo_response(S_EMAIL))
+        google_mock.post(google_oauth.REVOKE_URL).mock(return_value=httpx.Response(200))
+        fake = FakeBrowser()
+        monkeypatch.setattr(webbrowser, "open", fake)
+        with capture_logs() as logs:
+            signed = _sign_in(transport)
+            fake.join()
+            google_session.save_session(svc_a, ENTRY, signed)
+            google_session.save_client_secret(svc_a, CLIENT_ID, CLIENT_SECRET)
+            assert google_session.session_status("svc-a", ENTRY).account == S_EMAIL
+            google_session.renew_session(transport, svc_a, ENTRY, client_id=CLIENT_ID)
+            assert google_session.revoke_session(transport, svc_a, ENTRY) is True
+            google_session.save_session(svc_a, ENTRY, signed)
+            assert google_session.delete_session(svc_a, ENTRY) is True
+        assert signed.email == S_EMAIL
+        assert {e["event"] for e in logs} >= {"google.token_refreshed", "google.session_removed"}
+        assert S_EMAIL not in repr(logs)
+        assert REFRESH_TOKEN not in repr(logs)
+        assert CLIENT_SECRET not in repr(logs)
