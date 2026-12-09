@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import json
 import os
-import webbrowser
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -31,6 +30,7 @@ from pynteracta.config import (
     write_profile_fields,
 )
 from pynteracta.exceptions import AuthenticationError, ConfigurationError
+from pynteracta.google_session import _open_auth_url
 from pynteracta.hooks import ClientHooks
 from pynteracta.keychain import Keychain, client_secret_entry, session_entry
 from pynteracta.transport import HttpTransport
@@ -171,19 +171,6 @@ def _resolve(
         msg = f"Cannot resolve profile '{name}': set base_url in the profile or pass it."
         raise ConfigurationError(msg) from exc
     return name, profile
-
-
-def _open_auth_url(
-    url: str, *, open_browser: bool, on_auth_url: Callable[[str], Any] | None
-) -> None:
-    opened = False
-    if open_browser:
-        try:
-            opened = bool(webbrowser.open(url))
-        except Exception:
-            opened = False
-    if not opened and on_auth_url is not None:
-        on_auth_url(url)
 
 
 def _user_name(me: Any) -> str:

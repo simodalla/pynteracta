@@ -131,7 +131,7 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
      `google_transport`; `client.py`: lo stesso per il trasporto dedicato a Google;
   4. commit `feat(auth): …` (19-T07).
 
-### [ ] T08 – Flusso generico di login
+### [x] T08 – Flusso generico di login
 
 - Criteri: 19-C02 (`sign_in`, `begin_manual_sign_in`), 19-C03, 19-C04 (email), 19-C05
   (`GoogleSignIn`, `ManualSignIn`), 19-C06, 19-C15
