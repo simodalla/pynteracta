@@ -184,7 +184,7 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
      messaggio;
   3. commit `test: …` (19-T10), oppure `fix(auth): …` se è servita una correzione.
 
-### [ ] T11 – `google_login` si appoggia a `google_session`
+### [x] T11 – `google_login` si appoggia a `google_session`
 
 - Criteri: 19-C25, 19-C31
 - Dipende da: T01, T08, T09

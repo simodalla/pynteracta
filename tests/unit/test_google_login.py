@@ -12,6 +12,7 @@ import webbrowser
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx
 import jwt
@@ -1356,3 +1357,92 @@ class TestLogEventsUnchanged:
                 "log_level": "info",
             }
         ]
+
+
+class TestSessionSavedBeforeSpec19:
+    """Una sessione salvata prima della spec 19 si usa senza un nuovo login (19-C25)."""
+
+    # criterio: 19-C25
+    def test_client_renews_from_an_entry_written_by_hand(
+        self, tmp_path: Path, memory_keychain: MemoryKeychain, google_mock: respx.MockRouter
+    ) -> None:
+        # Le voci sono scritte nel backend con servizio, nomi e contenuto per esteso, senza
+        # passare dalle funzioni del codice. Il fixture automatico _no_real_browser fa fallire
+        # il test se il browser è aperto.
+        from pynteracta.client import InteractaClient  # noqa: PLC0415
+
+        store = memory_keychain._memory.store
+        session = json.dumps({"refresh_token": REFRESH_TOKEN, "email": EMAIL, "login_at": LOGIN_AT})
+        store["pynteracta", _SESSION_ENTRY_NAME] = session
+        store["pynteracta", _SECRET_ENTRY_NAME] = CLIENT_SECRET
+        routes = mock_login_flow(google_mock, token=token_response(refresh_token=None))
+
+        with InteractaClient(profile_name="default", config_file=_google_config(tmp_path)) as c:
+            me = c.users.me()
+
+        assert me is not None
+        assert routes["token"].call_count == 1
+        assert _form(routes["token"].calls[0]) == {
+            "grant_type": "refresh_token",
+            "refresh_token": REFRESH_TOKEN,
+            "client_id": CLIENT_ID,
+            "client_secret": CLIENT_SECRET,
+        }
+        assert ACCESS_TOKEN.encode() in routes["exchange"].calls[0].request.content
+        assert routes["userinfo"].call_count == 0
+        # Stesse voci e stesso contenuto di prima.
+        assert store == {
+            ("pynteracta", _SESSION_ENTRY_NAME): session,
+            ("pynteracta", _SECRET_ENTRY_NAME): CLIENT_SECRET,
+        }
+
+    # criterio: 19-C25
+    def test_rotated_refresh_token_keeps_name_and_fields(
+        self, tmp_path: Path, memory_keychain: MemoryKeychain, google_mock: respx.MockRouter
+    ) -> None:
+        from pynteracta.client import InteractaClient  # noqa: PLC0415
+
+        store = memory_keychain._memory.store
+        store["pynteracta", _SESSION_ENTRY_NAME] = json.dumps(
+            {"refresh_token": REFRESH_TOKEN, "email": EMAIL, "login_at": LOGIN_AT}
+        )
+        store["pynteracta", _SECRET_ENTRY_NAME] = CLIENT_SECRET
+        mock_login_flow(google_mock, token=token_response(refresh_token="1//example-rotated"))
+        with InteractaClient(profile_name="default", config_file=_google_config(tmp_path)) as c:
+            c.users.me()
+        assert set(store) == {
+            ("pynteracta", _SESSION_ENTRY_NAME),
+            ("pynteracta", _SECRET_ENTRY_NAME),
+        }
+        assert json.loads(store["pynteracta", _SESSION_ENTRY_NAME]) == {
+            "refresh_token": "1//example-rotated",
+            "email": EMAIL,
+            "login_at": LOGIN_AT,
+        }
+
+    def test_google_transport_is_closed_after_a_consent_timeout(
+        self,
+        tmp_path: Path,
+        memory_keychain: MemoryKeychain,
+        monkeypatch: pytest.MonkeyPatch,
+        google_mock: respx.MockRouter,
+    ) -> None:
+        # Con la spec 19 il trasporto per Google si apre prima del consenso: se il login si
+        # interrompe va chiuso comunque.
+        created: list[HttpTransport] = []
+        real = google_oauth.google_transport
+
+        def recording(**kwargs: Any) -> HttpTransport:
+            transport = real(**kwargs)
+            created.append(transport)
+            return transport
+
+        monkeypatch.setattr(google_oauth, "google_transport", recording)
+        monkeypatch.setattr(webbrowser, "open", FakeBrowser(follow=False))
+        with pytest.raises(AuthenticationError, match="No sign-in response"):
+            google_login.login(
+                config_file=write_config(tmp_path), client_secret=CLIENT_SECRET, timeout=0.3
+            )
+        assert all(transport._client.is_closed for transport in created)
+        assert google_mock.calls.call_count == 0
+        assert memory_keychain.entries == {}
