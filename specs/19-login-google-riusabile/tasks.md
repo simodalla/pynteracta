@@ -301,6 +301,57 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
   3. `spec.md`: esiti di T14 nella sezione "Verifica manuale";
   4. commit `docs: …` (19-T15). `ROADMAP.md` e `PROGRESS.md` li aggiorna la verifica.
 
+### [ ] T16 – Correzioni della verifica: codice
+
+- Criteri: 19-C10, 19-C14, 19-C16, 19-C17, 19-C21 (problemi P1, P3, P4, P5 e osservazione O2
+  di [verifica.md](verifica.md); revisione della spec del 2026-12-09)
+- Dipende da: T01–T15
+- Test (scritti prima, rossi tranne l'ultimo):
+  - `tests/unit/test_keychain.py`: `Keychain(backend, "")` solleva `ConfigurationError`
+    (`Keychain service name is empty.`) senza alcuna chiamata al backend (19-C10);
+  - `tests/unit/test_google_session.py`: `revoke_session` su una voce dal contenuto non
+    leggibile non fa richieste a Google, elimina la voce e restituisce `False` (19-C14);
+  - `tests/unit/test_google_oauth.py`: un `error` con un a capo finale nell'indirizzo
+    incollato dà `Google sign-in failed: unknown_error.`, senza a capo nel messaggio (19-C16,
+    19-C17); con `state` atteso vuoto, un indirizzo senza `state` o con `state` vuoto è
+    rifiutato come "state mismatch", senza richieste (19-C16);
+  - `tests/unit/test_google_login.py`: caratterizzazione, verde subito: quando la revoca del
+    logout riceve `invalid_client` da Google il messaggio è quello di `main`, carattere per
+    carattere (19-C21); si prova che diventa rosso togliendo `hints=` dalla revoca del logout.
+- Passi:
+  1. scrivere i test;
+  2. `keychain.py`: il costruttore di `Keychain` controlla il nome del servizio;
+  3. `google_session.py`: `revoke_session` elimina anche una voce illeggibile; docstring
+     allineata;
+  4. `google_oauth.py`: il filtro del codice d'errore confronta l'intera stringa, nei due
+     punti in cui è usato; uno `state` atteso vuoto non corrisponde mai;
+  5. controlli bloccanti verdi, fotografia dell'interfaccia invariata; commit
+     `fix(auth): …` (19-T16).
+
+### [ ] T17 – Correzioni della verifica: documenti
+
+- Criteri: 19-C30 (problema P2 e osservazione O6 di [verifica.md](verifica.md); revisione della
+  spec del 2026-12-09)
+- Dipende da: T16
+- Test: `tests/unit/test_docs_snippets.py::test_reusable_google_login_pages`, esteso e rosso
+  prima delle modifiche: le due pagine dicono che le righe di log seguono la configurazione
+  di structlog di chi chiama e che senza configurazione escono sullo standard output; la
+  pagina di riferimento dice che il portachiavi si apre con `open_service_keychain`
+- Passi:
+  1. estendere il test;
+  2. `docs/api/google_session.md` e la sezione "Using the Google login from another package"
+     di `docs/authentication.md`: frase sullo standard output precisata, con l'indicazione di
+     configurare i log (per esempio sullo standard error); nella pagina di riferimento,
+     `open_service_keychain` come ingresso del portachiavi, perché un `Keychain` costruito a
+     mano salta il controllo dei portachiavi accettati;
+  3. docstring di `renew_session` e `delete_session`: il nome della voce compare nei log;
+  4. `uv run mkdocs build --strict`, controlli bloccanti verdi; commit `docs: …` (19-T17).
+     PRD e `CLAUDE.md` non cambiano.
+
+Fuori da questi task, da portare tra i follow-up di `PROGRESS.md` alla chiusura: la catena
+delle eccezioni di `TransportError` e di `Keychain` (osservazioni O1 e O7 della verifica), che
+riguarda `transport.py` e ogni chiamata, non solo il login.
+
 ## Copertura dei criteri
 
 | Criterio | Task |
@@ -314,18 +365,18 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
 | 19-C07 | T03, T09 |
 | 19-C08 | T09 |
 | 19-C09 | T03 |
-| 19-C10 | T03, T09 |
+| 19-C10 | T03, T09, T16 |
 | 19-C11 | T09 |
 | 19-C12 | T09 |
 | 19-C13 | T09 |
-| 19-C14 | T09 |
+| 19-C14 | T09, T16 |
 | 19-C15 | T08 |
-| 19-C16 | T06 |
-| 19-C17 | T06 |
+| 19-C16 | T06, T16 |
+| 19-C17 | T06, T16 |
 | 19-C18 | T06 |
 | 19-C19 | T02 |
 | 19-C20 | T03, T05, T09 |
-| 19-C21 | T01 |
+| 19-C21 | T01, T16 |
 | 19-C22 | T07 |
 | 19-C23 | T10 |
 | 19-C24 | T10 |
@@ -334,6 +385,6 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
 | 19-C27 | T12 |
 | 19-C28 | T03, T12 |
 | 19-C29 | T02 |
-| 19-C30 | T13 |
+| 19-C30 | T13, T17 |
 | 19-C31 | T11 |
 | Verifica manuale | T14 |

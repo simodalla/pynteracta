@@ -54,7 +54,9 @@ dell'ente presso un servizio Google diverso da Interacta. L'identità è sempre 
 utente Google; il client OAuth "Desktop" è quello dell'ente, fornito da chi usa il pacchetto,
 mai distribuito con il codice (PRD §7). `pynteracta` non scrive mai sullo standard output e non
 legge lo standard input in nessuna delle funzioni qui descritte: terminale, prompt e codici di
-uscita sono di chi chiama.
+uscita sono di chi chiama. Le righe di log non sono scritture di queste funzioni: passano da
+structlog e seguono la configurazione di chi chiama (RNF-005), che senza configurazione le
+stampa sullo standard output; la documentazione lo dice.
 
 ### Interfaccia pubblica e stabilità
 
@@ -407,6 +409,21 @@ token, codice, secret o email.
 
 19-C31 si dimostra con l'esecuzione dei test esistenti e, alla verifica, con la lettura delle
 differenze sui loro file: che un'asserzione non sia stata allentata non si prova con un test.
+
+## Revisioni
+
+- 2026-12-09, dopo la verifica ([verifica.md](verifica.md), problemi P1…P5), approvate dal
+  maintainer con i task T16 e T17. Nessun criterio nuovo; precisati:
+  - "Chi la usa": le righe di log seguono la configurazione di structlog di chi chiama, e
+    senza configurazione escono sullo standard output. 19-C30 comprende questa indicazione
+    nelle due pagine, e quella che il portachiavi si apre con la funzione pubblica.
+  - 19-C10 vale anche per un portachiavi costruito direttamente dal suo tipo pubblico, non
+    solo per la funzione che lo apre.
+  - 19-C14: una voce dal contenuto non leggibile non ha nulla da revocare; la revoca non
+    chiama Google e la elimina comunque.
+  - 19-C16: un codice d'errore di Google che non ha la forma attesa, compreso uno seguito da
+    un a capo, è riportato come errore sconosciuto; uno `state` atteso vuoto non corrisponde a
+    nessun indirizzo.
 
 ## Domande aperte
 
