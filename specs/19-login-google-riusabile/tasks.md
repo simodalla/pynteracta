@@ -66,7 +66,7 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
   4. controllare che `TestMessagesUnchanged` (T01) e i test `10-C05`, `10-C06` restino verdi;
   5. commit `feat(auth): …` (19-T03).
 
-### [ ] T04 – Scope come parametro dell'indirizzo di consenso
+### [x] T04 – Scope come parametro dell'indirizzo di consenso
 
 - Criteri: 19-C01, 19-C02 (`build_auth_url`)
 - Dipende da: nessuno

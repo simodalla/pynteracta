@@ -16,6 +16,7 @@ import secrets
 import socketserver
 import time
 import urllib.parse
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -40,6 +41,7 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 SCOPE = "email"
+DEFAULT_SCOPES: tuple[str, ...] = (SCOPE,)
 
 _LOOPBACK = "127.0.0.1"
 _PAGE_OK = "Sign-in complete. You can close this window.\n"
@@ -64,17 +66,46 @@ def new_pkce() -> Pkce:
     return Pkce(verifier=verifier, challenge=challenge, state=secrets.token_urlsafe(32))
 
 
-def build_auth_url(*, client_id: str, redirect_uri: str, challenge: str, state: str) -> str:
-    """L'indirizzo di consenso: scope ``email`` soltanto, PKCE ``S256``, refresh token chiesto.
+def _check_scopes(scopes: Sequence[str]) -> tuple[str, ...]:
+    """Gli scope da chiedere, così come sono indicati, o un errore di configurazione.
 
-    ``access_type=offline`` e ``prompt=consent`` fanno restituire il refresh token anche quando
-    il consenso è già stato dato.
+    Una stringa nuda è rifiutata: è una sequenza di caratteri, e accettarla chiederebbe a Google
+    uno scope per lettera. Il messaggio non riporta mai il valore ricevuto.
+    """
+    if isinstance(scopes, str):
+        raise ConfigurationError("Invalid OAuth scope.")
+    checked = tuple(scopes)
+    if not checked:
+        raise ConfigurationError("No OAuth scope requested.")
+    for scope in checked:
+        if not isinstance(scope, str) or not scope or any(ch.isspace() for ch in scope):
+            raise ConfigurationError("Invalid OAuth scope.")
+    return checked
+
+
+def build_auth_url(
+    *,
+    client_id: str,
+    redirect_uri: str,
+    challenge: str,
+    state: str,
+    scopes: Sequence[str] = DEFAULT_SCOPES,
+) -> str:
+    """L'indirizzo di consenso: PKCE ``S256``, refresh token chiesto, scope di chi chiama.
+
+    Il consenso chiede esattamente ``scopes``, nell'ordine dato, e nessun altro; senza
+    indicazione il solo ``email``. ``access_type=offline`` e ``prompt=consent`` fanno
+    restituire il refresh token anche quando il consenso è già stato dato.
+
+    Raises:
+        ConfigurationError: elenco vuoto, scope vuoto o con spazi, stringa al posto
+            dell'elenco.
     """
     params = {
         "client_id": client_id,
         "redirect_uri": redirect_uri,
         "response_type": "code",
-        "scope": SCOPE,
+        "scope": " ".join(_check_scopes(scopes)),
         "code_challenge": challenge,
         "code_challenge_method": "S256",
         "state": state,

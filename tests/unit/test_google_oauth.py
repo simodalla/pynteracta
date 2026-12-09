@@ -11,6 +11,7 @@ import socket
 import urllib.parse
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -86,6 +87,92 @@ class TestBuildAuthUrl:
         assert q["redirect_uri"] == ["http://127.0.0.1:5555"]
         assert q["access_type"] == ["offline"]
         assert q["prompt"] == ["consent"]
+
+    # criterio: 19-C01
+    def test_scopes_given_by_the_caller(self) -> None:
+        scopes = ["email", "https://www.googleapis.com/auth/bigquery.readonly", "email"]
+        url = google_oauth.build_auth_url(
+            client_id=CLIENT_ID,
+            redirect_uri="http://127.0.0.1:5555",
+            challenge="chal",
+            state="st",
+            scopes=scopes,
+        )
+        q = _query(url)
+        # Esattamente quelli, nell'ordine dato, ripetizioni comprese; nessuno aggiunto.
+        assert q["scope"] == ["email https://www.googleapis.com/auth/bigquery.readonly email"]
+        assert set(q) == {
+            "client_id",
+            "redirect_uri",
+            "response_type",
+            "scope",
+            "code_challenge",
+            "code_challenge_method",
+            "state",
+            "access_type",
+            "prompt",
+        }
+        assert q["client_id"] == [CLIENT_ID]
+        assert q["redirect_uri"] == ["http://127.0.0.1:5555"]
+        assert q["response_type"] == ["code"]
+        assert q["code_challenge"] == ["chal"]
+        assert q["code_challenge_method"] == ["S256"]
+        assert q["state"] == ["st"]
+        assert q["access_type"] == ["offline"]
+        assert q["prompt"] == ["consent"]
+
+    # criterio: 19-C01
+    def test_default_scope_is_email_only(self) -> None:
+        assert google_oauth.DEFAULT_SCOPES == ("email",)
+        url = google_oauth.build_auth_url(
+            client_id=CLIENT_ID, redirect_uri="http://127.0.0.1:5555", challenge="c", state="s"
+        )
+        assert _query(url)["scope"] == ["email"]
+        one = google_oauth.build_auth_url(
+            client_id=CLIENT_ID,
+            redirect_uri="http://127.0.0.1:5555",
+            challenge="c",
+            state="s",
+            scopes=("https://www.googleapis.com/auth/bigquery.readonly",),
+        )
+        assert _query(one)["scope"] == ["https://www.googleapis.com/auth/bigquery.readonly"]
+
+    # criterio: 19-C02
+    @pytest.mark.parametrize(
+        ("scopes", "message"),
+        [
+            ([], "No OAuth scope requested."),
+            ((), "No OAuth scope requested."),
+            ([""], "Invalid OAuth scope."),
+            (["email", ""], "Invalid OAuth scope."),
+            (["email profile"], "Invalid OAuth scope."),
+            (["email", " profile"], "Invalid OAuth scope."),
+            (["email\n"], "Invalid OAuth scope."),
+            ("email", "Invalid OAuth scope."),
+            (["email", 7], "Invalid OAuth scope."),
+        ],
+        ids=[
+            "empty-list",
+            "empty-tuple",
+            "empty-scope",
+            "one-empty",
+            "inner-space",
+            "leading-space",
+            "newline",
+            "bare-string",
+            "not-a-string",
+        ],
+    )
+    def test_invalid_scopes_are_a_configuration_error(self, scopes: Any, message: str) -> None:
+        with pytest.raises(ConfigurationError) as info:
+            google_oauth.build_auth_url(
+                client_id=CLIENT_ID,
+                redirect_uri="http://127.0.0.1:5555",
+                challenge="c",
+                state="s",
+                scopes=scopes,
+            )
+        assert info.value.args[0] == message
 
 
 def _auth_url(receiver: google_oauth.LoopbackReceiver, state: str) -> str:
