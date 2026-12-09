@@ -7,7 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from pynteracta import google_login
+from pynteracta import google_login, google_oauth
 from pynteracta.api.admin_manage import AdminManageAPI
 from pynteracta.api.attachments import AttachmentsAPI
 from pynteracta.api.auth import AuthAPI
@@ -32,7 +32,7 @@ from pynteracta.auth import (
 )
 from pynteracta.config import Profile, resolve_profile, resolve_profile_name
 from pynteracta.exceptions import AuthenticationError, ConfigurationError
-from pynteracta.google_login import GOOGLE_OAUTH_BASE, GoogleSessionTokenProvider
+from pynteracta.google_login import GoogleSessionTokenProvider
 from pynteracta.hooks import ClientHooks
 from pynteracta.transport import HttpTransport
 from pynteracta.urls import WebUrls, build_api_base
@@ -132,8 +132,7 @@ class InteractaClient:
         ):
             # Né token né provider: si usa la sessione salvata dal login integrato (spec 10).
             # Le chiamate a Google passano da un transport dedicato, con gli stessi hook e audit.
-            self._google_oauth_transport = HttpTransport(
-                base_url=GOOGLE_OAUTH_BASE,
+            self._google_oauth_transport = google_oauth.google_transport(
                 hooks=hooks,
                 timeout=timeout_seconds,
                 audit=audit,

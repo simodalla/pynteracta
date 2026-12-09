@@ -51,6 +51,7 @@ nav:
       - Client: api/client.md
       - Auth: api/auth.md
       - Google login: api/google_login.md
+      - Reusable Google login: api/google_session.md
       - MCP server: api/mcp_server.md
       - Users: api/users.md
       - Posts: api/posts.md

@@ -15,6 +15,9 @@ that grows one resource group at a time; the current version and its contents ar
   browser (`auth login --google`, with the `pynteracta[google]` extra; the session stays in the
   system keychain and is renewed automatically) or exchange a Google access token you already
   hold.
+- **Reusable Google login** — other packages can reuse the Google sign-in for their own
+  Google services, with their own scopes and their own entries in the system keychain,
+  through a [public, stable interface](authentication.md#using-the-google-login-from-another-package).
 - **Read resources** — `auth`, `users`, `posts`, `communities`, `catalogs`, `attachments`,
   `tasks`, `groups`, `hashtags`, `admin_manage` (manage/edit forms). Each response is wrapped in a
   hand-written facade with a `.raw` escape hatch to the generated DTO.

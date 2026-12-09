@@ -570,3 +570,76 @@ def test_mcp_write_groups_pages() -> None:
     for page in (_ROOT / "docs" / "index.md", _ROOT / "README.md"):
         text = page.read_text(encoding="utf-8")
         assert "write groups" in text, f"'write groups' missing from {page.name}"
+
+
+# Un numero di versione (1.2 o 1.2.3), non un indirizzo IP come 127.0.0.1.
+_VERSION_RE = re.compile(r"(?<![\d.])v?\d+\.\d+(?:\.\d+)?(?![\d.])")
+
+
+# criterio: 19-C30
+def test_reusable_google_login_pages() -> None:
+    """Le pagine pubbliche descrivono il login Google riusabile da altri pacchetti (spec 19)."""
+    auth = (_ROOT / "docs" / "authentication.md").read_text(encoding="utf-8")
+    heading = "### Using the Google login from another package"
+    assert heading in auth, "section missing from docs/authentication.md"
+    section = auth.split(heading, 1)[1].split("\n## ", 1)[0]
+    for needle in (
+        "pynteracta[google]",
+        "scopes",
+        "open_service_keychain",
+        "google_transport",
+        "sign_in",
+        "save_session",
+        "renew_session",
+        "session_status",
+        "begin_manual_sign_in",
+        "read_redirect_url",
+        "complete_sign_in",
+        "delete_session",
+        "revoke_session",
+        "LoginHints",
+        "refresh_access_token",
+        "api/google_session.md",
+    ):
+        assert needle in section, f"'{needle}' missing from the section"
+    # L'avvertenza sulla revoca: vale per il consenso al client, quindi anche per gli altri.
+    warning = section.split('!!! warning "Revocation', 1)
+    assert len(warning) == 2, "revocation warning missing from the section"  # noqa: PLR2004
+    for needle in ("consent", "OAuth client", "other packages", "other machines"):
+        assert needle in warning[1], f"'{needle}' missing from the revocation warning"
+    # Le righe di log seguono la configurazione di structlog di chi chiama: senza, escono
+    # sullo standard output (revisione del 2026-12-09).
+    for needle in ("structlog", "standard output", "setup_default_logging", "standard error"):
+        assert needle in section, f"'{needle}' missing from the section (logging)"
+    # Valori di esempio finti e riconoscibili, e nessun numero di versione.
+    assert "GOCSPX-example-not-a-secret" in section
+    assert "000000000000-example.apps.googleusercontent.com" in section
+    assert _VERSION_RE.search(section) is None, _VERSION_RE.search(section)
+
+    api = (_ROOT / "docs" / "api" / "google_session.md").read_text(encoding="utf-8")
+    for needle in (
+        "pynteracta.google_session",
+        "pynteracta.google_oauth",
+        "pynteracta.keychain",
+        "authentication.md#using-the-google-login-from-another-package",
+        # Revisione del 2026-12-09: log e ingresso del portachiavi.
+        "structlog",
+        "standard output",
+        "setup_default_logging",
+        "Open the keychain with `open_service_keychain`",
+    ):
+        assert needle in api, f"'{needle}' missing from docs/api/google_session.md"
+    assert _VERSION_RE.search(api) is None, _VERSION_RE.search(api)
+    nav = (_ROOT / "mkdocs.yml").read_text(encoding="utf-8")
+    assert "Reusable Google login: api/google_session.md" in nav
+
+    for page in (_ROOT / "README.md", _ROOT / "docs" / "index.md"):
+        lines = [
+            line
+            for line in page.read_text(encoding="utf-8").split("\n- ")
+            if "Reusable Google login" in line
+        ]
+        assert len(lines) == 1, f"'Reusable Google login' missing from {page.name}"
+        item = lines[0].split("\n\n", 1)[0]
+        assert "other packages" in item, page.name
+        assert _VERSION_RE.search(item) is None, f"version number in {page.name}"

@@ -9,19 +9,16 @@ modulo scrive sullo standard output, e nessun log contiene token, segreti o l'em
 
 from __future__ import annotations
 
-import json
 import os
-import webbrowser
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import structlog
 from pydantic import ValidationError
 
-from pynteracta import google_oauth, keychain
+from pynteracta import google_oauth, google_session, keychain
 from pynteracta.auth import clear_cached_token
 from pynteracta.config import (
     Profile,
@@ -38,45 +35,27 @@ from pynteracta.urls import build_api_base
 
 _log = structlog.get_logger("pynteracta.google_login")
 
-# Base del transport dedicato agli endpoint di Google: request_external usa URL assoluti.
-GOOGLE_OAUTH_BASE = "https://oauth2.googleapis.com"
+# La base del transport per Google sta in google_oauth; resta importabile anche da qui.
+GOOGLE_OAUTH_BASE = google_oauth.GOOGLE_OAUTH_BASE
 
 LOGIN_HINT = "run `pynteracta auth login --google`"
 _NO_SESSION = f"No saved Google session for this profile: {LOGIN_HINT}."
+# I suggerimenti di pynteracta per le funzioni di base, che da sole non citano alcun comando
+# (spec 19): con questi i messaggi d'errore del login restano quelli di sempre.
+_HINTS = google_oauth.LoginHints(
+    login=f"{LOGIN_HINT} again.",
+    replace_secret=(
+        "run `pynteracta auth login --google --replace-client-secret` "
+        "with the current client secret."
+    ),
+    install_keyring=keychain._INSTALL_HINT,
+    no_keychain=keychain._UNAVAILABLE_HINT,
+)
 
 
-@dataclass(frozen=True)
-class _Session:
-    """Contenuto della voce della sessione; refresh token ed email non compaiono in ``repr``."""
-
-    refresh_token: str = field(repr=False)
-    email: str | None = field(repr=False)
-    login_at: str
-
-    def dumps(self) -> str:
-        return json.dumps(
-            {"refresh_token": self.refresh_token, "email": self.email, "login_at": self.login_at}
-        )
-
-
-def _read_session(kc: Keychain, entry: str) -> _Session | None:
-    """La sessione salvata, o ``None`` se la voce manca o non è leggibile."""
-    raw = kc.get(entry)
-    if raw is None:
-        return None
-    try:
-        data = json.loads(raw)
-    except ValueError:
-        return None
-    if not isinstance(data, dict) or not isinstance(data.get("refresh_token"), str):
-        return None
-    email = data.get("email")
-    login_at = data.get("login_at")
-    return _Session(
-        refresh_token=data["refresh_token"],
-        email=email if isinstance(email, str) else None,
-        login_at=login_at if isinstance(login_at, str) else "",
-    )
+# Forma e lettura della sessione stanno in google_session (spec 19); i nomi di prima restano.
+_Session = google_session.GoogleSession
+_read_session = google_session.read_session
 
 
 def _api_base(profile: Profile) -> str:
@@ -104,22 +83,19 @@ class GoogleSessionTokenProvider:
         return f"GoogleSessionTokenProvider(entry={self._entry!r})"
 
     def __call__(self) -> str:
-        session = _read_session(self._keychain, self._entry)
-        secret = self._keychain.get(client_secret_entry(self._client_id))
+        # Il messaggio di sessione assente di pynteracta parla del profilo: il controllo resta
+        # qui, poi il rinnovo è quello di google_session.
+        session = google_session.read_session(self._keychain, self._entry)
+        secret = google_session.read_client_secret(self._keychain, self._client_id)
         if session is None or secret is None:
             raise AuthenticationError(_NO_SESSION)
-        tokens = google_oauth.refresh_access_token(
+        tokens = google_session.renew_session(
             self._transport,
-            refresh_token=session.refresh_token,
+            self._keychain,
+            self._entry,
             client_id=self._client_id,
-            client_secret=secret,
+            hints=_HINTS,
         )
-        if tokens.refresh_token is not None and tokens.refresh_token != session.refresh_token:
-            updated = _Session(
-                refresh_token=tokens.refresh_token, email=session.email, login_at=session.login_at
-            )
-            self._keychain.set(self._entry, updated.dumps())
-        _log.info("google.token_refreshed", session=self._entry)
         return tokens.access_token
 
 
@@ -159,19 +135,6 @@ def _resolve(
         msg = f"Cannot resolve profile '{name}': set base_url in the profile or pass it."
         raise ConfigurationError(msg) from exc
     return name, profile
-
-
-def _open_auth_url(
-    url: str, *, open_browser: bool, on_auth_url: Callable[[str], Any] | None
-) -> None:
-    opened = False
-    if open_browser:
-        try:
-            opened = bool(webbrowser.open(url))
-        except Exception:
-            opened = False
-    if not opened and on_auth_url is not None:
-        on_auth_url(url)
 
 
 def _user_name(me: Any) -> str:
@@ -275,47 +238,28 @@ def login(  # noqa: PLR0913
     if not secret:
         raise ConfigurationError(_NO_SECRET)
 
-    pkce = google_oauth.new_pkce()
-    with google_oauth.LoopbackReceiver() as receiver:
-        url = google_oauth.build_auth_url(
-            client_id=client_id,
-            redirect_uri=receiver.redirect_uri,
-            challenge=pkce.challenge,
-            state=pkce.state,
-        )
-        _open_auth_url(url, open_browser=open_browser, on_auth_url=on_auth_url)
-        code = receiver.wait(pkce.state, timeout)
-        redirect_uri = receiver.redirect_uri
-
-    with HttpTransport(
-        GOOGLE_OAUTH_BASE,
+    with google_oauth.google_transport(
         hooks=hooks,
         timeout=profile.timeout_seconds,
         audit=profile.audit_log,
         audit_bodies=profile.audit_log_bodies,
     ) as transport:
-        tokens = google_oauth.exchange_code(
+        signed = google_session.sign_in(
             transport,
-            code=code,
-            verifier=pkce.verifier,
             client_id=client_id,
             client_secret=secret,
-            redirect_uri=redirect_uri,
+            open_browser=open_browser,
+            timeout=timeout,
+            on_auth_url=on_auth_url,
+            hints=_HINTS,
         )
-        email = google_oauth.fetch_email(transport, tokens.access_token)
-    user_name = _validate_with_interacta(profile, name, tokens.access_token, hooks)
+    user_name = _validate_with_interacta(profile, name, signed.access_token, hooks)
 
     # --- solo da qui si scrive ---
     api_base = _api_base(profile)
     entry = session_entry(api_base, name)
     previous_session = kc.get(entry)
-    assert tokens.refresh_token is not None  # garantito da exchange_code
-    session = _Session(
-        refresh_token=tokens.refresh_token,
-        email=email,
-        login_at=datetime.now(tz=UTC).isoformat(timespec="seconds"),
-    )
-    kc.set(entry, session.dumps())
+    google_session.save_session(kc, entry, signed)
     try:
         if secret != stored_secret:
             kc.set(secret_name, secret)
@@ -337,12 +281,12 @@ def login(  # noqa: PLR0913
     return GoogleLoginResult(
         profile_name=name,
         base_url=str(profile.base_url).rstrip("/"),
-        email=email,
+        email=signed.email,
         user_name=user_name,
     )
 
 
-KEYCHAIN_AVAILABLE = "available"
+KEYCHAIN_AVAILABLE = google_session.KEYCHAIN_AVAILABLE
 
 
 @dataclass(frozen=True)
@@ -375,14 +319,16 @@ def status(
     name, profile = _resolve(profile_name, config_file, overrides)
     client_id = profile.google_client_id
     keychain_state = KEYCHAIN_AVAILABLE
-    session: _Session | None = None
+    session: google_session.GoogleSession | None = None
     has_session: bool | None = None
     secret_saved: bool | None = None
     try:
         kc = keychain.open_keychain()
-        session = _read_session(kc, session_entry(_api_base(profile), name))
+        session = google_session.read_session(kc, session_entry(_api_base(profile), name))
         has_session = session is not None
-        secret_saved = client_id is not None and kc.get(client_secret_entry(client_id)) is not None
+        secret_saved = (
+            client_id is not None and google_session.read_client_secret(kc, client_id) is not None
+        )
     except ConfigurationError as exc:
         keychain_state = str(exc)
     return GoogleSessionStatus(
@@ -444,30 +390,23 @@ def logout(
             keychain_error=str(exc),
         )
     entry = session_entry(api_base, name)
+    # Conta anche una voce non leggibile: si elimina, ma non c'è nulla da revocare.
     had_session = kc.get(entry) is not None
-    session = _read_session(kc, entry)
-    secret_name = (
-        client_secret_entry(profile.google_client_id) if profile.google_client_id else None
-    )
+    client_id = profile.google_client_id
     secret_removed = False
     revoked = False
     try:
-        if revoke and session is not None:
-            with HttpTransport(
-                GOOGLE_OAUTH_BASE,
+        if revoke and google_session.read_session(kc, entry) is not None:
+            with google_oauth.google_transport(
                 timeout=profile.timeout_seconds,
                 audit=profile.audit_log,
                 audit_bodies=profile.audit_log_bodies,
             ) as transport:
-                google_oauth.revoke(transport, session.refresh_token)
-            revoked = True
+                revoked = google_session.revoke_session(transport, kc, entry, hints=_HINTS)
     finally:
-        if had_session:
-            kc.delete(entry)
-            _log.info("google.session_removed", session=entry)
-        if forget_client_secret and secret_name is not None and kc.get(secret_name) is not None:
-            kc.delete(secret_name)
-            secret_removed = True
+        google_session.delete_session(kc, entry)
+        if forget_client_secret and client_id:
+            secret_removed = google_session.delete_client_secret(kc, client_id)
     return GoogleLogoutResult(
         profile_name=name,
         cache_cleared=cache_cleared,
@@ -490,7 +429,7 @@ def session_token_provider(
     """
     kc = keychain.open_keychain()
     entry = session_entry(_api_base(profile), profile_name)
-    if profile.google_client_id is None or _read_session(kc, entry) is None:
+    if profile.google_client_id is None or google_session.read_session(kc, entry) is None:
         raise AuthenticationError(_NO_SESSION)
     return GoogleSessionTokenProvider(
         keychain=kc, entry=entry, client_id=profile.google_client_id, transport=transport

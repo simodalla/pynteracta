@@ -1951,3 +1951,42 @@ class TestAuthLogoutNothingToDo:
         result = self._logout(runner, config_file)
         assert result.exit_code == 0, result.output
         assert "Note:" not in result.output
+
+
+# ---------------------------------------------------------------------------
+# Caratterizzazione prima della spec 19: la CLI non prende opzioni nuove
+# ---------------------------------------------------------------------------
+
+
+# criterio: 19-C19
+def test_auth_options_unchanged() -> None:
+    """Le opzioni di ``auth login``, ``auth status`` e ``auth logout`` sono quelle di prima."""
+    auth = typer.main.get_command(app).commands["auth"]  # type: ignore[attr-defined]
+    options = {
+        name: sorted(opt for param in auth.commands[name].params for opt in param.opts)
+        for name in ("login", "status", "logout")
+    }
+    assert options == {
+        "login": [
+            "--client-secret-stdin",
+            "--google",
+            "--google-client-file",
+            "--google-client-id",
+            "--google-token",
+            "--login-timeout",
+            "--no-browser",
+            "--profile",
+            "--replace-client-secret",
+            "--service-account-key",
+        ],
+        "status": [
+            "--check",
+            "--export",
+            "--export-format",
+            "--fields",
+            "--full",
+            "--output",
+            "-o",
+        ],
+        "logout": ["--forget-client-secret", "--revoke"],
+    }

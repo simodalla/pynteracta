@@ -136,6 +136,30 @@ def memory_keychain(monkeypatch: pytest.MonkeyPatch) -> MemoryKeychain:
 
 
 @pytest.fixture
+def service_keychains(
+    monkeypatch: pytest.MonkeyPatch, memory_keychain: MemoryKeychain
+) -> list[dict[str, str | None]]:
+    """Portachiavi in memoria per qualunque servizio (spec 19).
+
+    ``keychain.open_service_keychain`` restituisce il portachiavi del servizio chiesto sullo
+    stesso backend di ``memory_keychain``; il valore del fixture è l'elenco delle aperture, con
+    il servizio e i suggerimenti ricevuti.
+    """
+    calls: list[dict[str, str | None]] = []
+
+    def opener(
+        service: str, *, install_hint: str | None = None, unavailable_hint: str | None = None
+    ) -> MemoryKeychain:
+        calls.append(
+            {"service": service, "install_hint": install_hint, "unavailable_hint": unavailable_hint}
+        )
+        return memory_keychain.for_service(service)
+
+    monkeypatch.setattr(keychain, "open_service_keychain", opener)
+    return calls
+
+
+@pytest.fixture
 def fresh_loggers(monkeypatch: pytest.MonkeyPatch) -> None:
     """Proxy di log nuovi per i moduli del login Google, per i test con ``capture_logs``.
 
