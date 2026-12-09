@@ -104,6 +104,9 @@ pynteracta --version
   cache (POSIX `0o600`/`0o700` enforcement), or Google OAuth2: sign in once from the browser
   (`auth login --google`, session kept in the system keychain and renewed automatically) or
   exchange a Google access token you already hold.
+- **Reusable Google login** — other packages can reuse the Google sign-in for their own
+  Google services, with their own scopes and their own entries in the system keychain,
+  through a [public, stable interface](https://github.com/simodalla/pynteracta/blob/main/docs/authentication.md#using-the-google-login-from-another-package).
 - **Read resources** — `auth`, `users`, `posts`, `communities`, `catalogs`, `attachments`,
   `tasks`, `groups`, `hashtags`, `admin_manage` (manage/edit forms). One facade per response with
   a `.raw` escape hatch to the generated DTO.

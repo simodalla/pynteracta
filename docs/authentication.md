@@ -298,6 +298,139 @@ the `email` scope, or your own OAuth client. Google access tokens last about one
 the Interacta token derived from a static token expires, `pynteracta` re-exchanges the same
 Google token, so you must provide a fresh one (e.g. via `google_token_provider`).
 
+### Using the Google login from another package
+
+Another Python package can reuse this sign-in to authenticate a person of your organisation
+with a Google service other than Interacta (BigQuery, for example). It depends on
+`pynteracta[google]` and uses only the names listed in the
+[API reference](api/google_session.md), which are a public and stable interface. The OAuth
+client is still the organisation's "Desktop app" client: `pynteracta` never ships one.
+
+What the calling package decides:
+
+- **The scopes.** The consent asks exactly the `scopes` you pass, in that order, and nothing
+  else; without them, only `email`. Add `email` yourself if you want the account email: with
+  scopes that do not allow reading it the sign-in still succeeds, with an unknown account. The
+  result reports the scopes Google granted, as Google writes them: whether they are enough is
+  for you to check.
+- **Where the session lives.** The sign-in saves nothing. Saving is a separate step, so you can
+  validate the account with your own service first and save only if that succeeds. In the
+  system keychain you choose your own service name and entry name; entries of one service are
+  not visible from another, `pynteracta` included. The entry name appears in logs, so keep
+  personal data out of it.
+- **The hints in error messages.** Pass a `LoginHints` with your own instructions (how to sign
+  in again, how to replace the client secret, what to install, what to use without a
+  keychain): the messages carry them. Without hints a message states the problem and names no
+  command and no package.
+
+**Sign in from the browser, then save**
+
+```python
+from pynteracta import google_oauth, google_session, keychain
+
+CLIENT_ID = "000000000000-example.apps.googleusercontent.com"
+CLIENT_SECRET = "GOCSPX-example-not-a-secret"
+SCOPES = ["email", "https://www.googleapis.com/auth/bigquery.readonly"]
+HINTS = google_oauth.LoginHints(
+    login="run `example-tool login` again.",
+    replace_secret="run `example-tool login --new-secret` with the current client secret.",
+    install_keyring='install "example-tool[keychain]".',
+    no_keychain="set EXAMPLE_TOOL_TOKEN instead.",
+)
+
+kc = keychain.open_service_keychain(
+    "example-tool", install_hint=HINTS.install_keyring, unavailable_hint=HINTS.no_keychain
+)
+
+with google_oauth.google_transport(user_agent="example-tool") as transport:
+    signed = google_session.sign_in(
+        transport,
+        client_id=CLIENT_ID,
+        client_secret=CLIENT_SECRET,
+        scopes=SCOPES,
+        on_auth_url=print,  # called when the browser cannot be opened
+        hints=HINTS,
+    )
+    # Validate the account with your own service here: nothing has been saved yet.
+    google_session.save_session(kc, "session:default", signed)
+    google_session.save_client_secret(kc, CLIENT_ID, CLIENT_SECRET)
+
+    # Later, without the browser: one request to Google, never retried.
+    tokens = google_session.renew_session(
+        transport, kc, "session:default", client_id=CLIENT_ID, hints=HINTS
+    )
+
+print(google_session.session_status("example-tool", "session:default", hints=HINTS))
+```
+
+`session_status` reads the entry without network and without secrets; `renew_session` returns
+the access token with the granted scopes and its lifetime, and stores a rotated refresh token.
+
+**Sign in on a machine without a browser**
+
+On a server the person gives the consent from the browser of another machine and pastes back
+the address Google sent that browser to. Nothing listens on that address, so the browser shows
+a connection error: that is expected, the address bar holds what is needed.
+
+```python
+from pynteracta import google_oauth, google_session
+
+CLIENT_ID = "000000000000-example.apps.googleusercontent.com"
+CLIENT_SECRET = "GOCSPX-example-not-a-secret"
+
+manual = google_session.begin_manual_sign_in(client_id=CLIENT_ID, scopes=["email"])
+print(manual.auth_url)  # the person opens it in a browser on another machine
+pasted = input("Paste the address the browser was sent to: ")
+
+code = google_oauth.read_redirect_url(
+    pasted, redirect_uri=manual.redirect_uri, state=manual.pkce.state
+)
+with google_oauth.google_transport(user_agent="example-tool") as transport:
+    signed = google_session.complete_sign_in(
+        transport,
+        code=code,
+        verifier=manual.pkce.verifier,
+        client_id=CLIENT_ID,
+        client_secret=CLIENT_SECRET,
+        redirect_uri=manual.redirect_uri,
+    )
+```
+
+`read_redirect_url` makes no request and runs the same checks as the browser flow: the address
+must be the expected one, the `state` must be the one of this sign-in, Google must not report
+an error and the code must be there; otherwise it raises `AuthenticationError` with the
+reason. The pasted address carries the authorization code: treat it as a secret, and do not
+log or echo it. `pynteracta` never reports it in an error.
+
+**Remove or revoke**
+
+`delete_session` removes your entry, offline, and leaves the client secret in place.
+`revoke_session` asks Google to revoke first, then removes the entry anyway and re-raises the
+error of a failed revocation.
+
+!!! warning "Revocation reaches the other sessions too"
+    `revoke_session` withdraws the consent given to the OAuth client, so it also ends the
+    sessions of the same Google account kept by other packages (`pynteracta` included) and on
+    other machines with the same client; they are asked to sign in again at their next
+    renewal. To remove only your own session use `delete_session`.
+
+**Keeping the session somewhere else**
+
+`pynteracta` stores sessions only in the system keychain: a missing keychain, or one that keeps
+entries in a plain file, is refused for every service, with no fallback. A package that needs
+another place (a file with strict permissions on a server, for example) takes the refresh
+token from the sign-in result, keeps it under its own rules, and renews with
+`google_oauth.refresh_access_token`, which takes refresh token, client id and client secret
+as plain values.
+
+**Secrets and logs**
+
+The same guarantees as the sign-in of `pynteracta`, whatever the caller chooses for hooks and
+audit: the calls to Google appear in logs, audit log and hooks with method, URL and status and
+never with their bodies; refresh token, authorization code, PKCE verifier, client secret,
+access token and the pasted address never appear in logs, audit log, hooks or exception
+messages; the account email is never logged.
+
 ## Token cache
 
 ### File cache (default)

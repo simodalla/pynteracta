@@ -220,7 +220,7 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
   4. generare lo snapshot e rileggerlo; `uv run mkdocs build --strict`;
   5. commit `feat(auth): …` (19-T12).
 
-### [ ] T13 – Documentazione per chi usa il login da un altro pacchetto
+### [x] T13 – Documentazione per chi usa il login da un altro pacchetto
 
 - Criteri: 19-C30
 - Dipende da: T12

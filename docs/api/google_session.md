@@ -3,7 +3,7 @@
 The Google sign-in of `pynteracta`, for another package that authenticates a person of the
 organisation with a Google service other than Interacta. Requires the `google` extra
 (`pip install "pynteracta[google]"`); see
-[Authentication → Google OAuth2](../authentication.md#google-oauth2).
+[Authentication → Using the Google login from another package](../authentication.md#using-the-google-login-from-another-package).
 
 The names on this page are the public interface: a test compares them with a saved picture, and
 an incompatible change goes through a spec and a breaking-change note in the changelog.
