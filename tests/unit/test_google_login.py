@@ -1100,3 +1100,259 @@ class TestLoginClientFile:
         )
         browser.join()
         assert memory_keychain.get(client_secret_entry(CLIENT_ID)) == CLIENT_SECRET
+
+
+# ---------------------------------------------------------------------------
+# Caratterizzazione prima della spec 19: ciò che non deve cambiare per chi usa pynteracta
+# ---------------------------------------------------------------------------
+
+from signature_helpers import describe_callable, describe_fields  # noqa: E402
+
+_SESSION_ENTRY_NAME = "google-session:62392783f257e4a2-default"
+_SECRET_ENTRY_NAME = f"google-client-secret:{CLIENT_ID}"
+
+_MSG_INVALID_GRANT = (
+    "Google rejected the saved session (invalid_grant): run `pynteracta auth login --google` again."
+)
+_MSG_INVALID_CLIENT = (
+    "Google rejected the OAuth client (invalid_client): run "
+    "`pynteracta auth login --google --replace-client-secret` with the current client secret."
+)
+_MSG_NO_SESSION = "No saved Google session for this profile: run `pynteracta auth login --google`."
+_MSG_NO_KEYRING = (
+    "The integrated Google login needs the system keychain support: install pynteracta[google]."
+)
+_MSG_NO_KEYCHAIN = (
+    "No system keychain available: use a static Google token instead "
+    "(--google-token or $PYNTERACTA_GOOGLE_OAUTH2_TOKEN)."
+)
+
+
+class TestMessagesUnchanged:
+    """I messaggi d'errore di pynteracta, per intero (19-C21)."""
+
+    # criterio: 19-C21
+    @pytest.mark.parametrize(
+        ("error", "status", "message"),
+        [
+            ("invalid_grant", 400, _MSG_INVALID_GRANT),
+            ("invalid_client", 401, _MSG_INVALID_CLIENT),
+        ],
+    )
+    def test_renewal_rejected_by_google(  # noqa: PLR0913, PLR0917
+        self,
+        memory_keychain: MemoryKeychain,
+        google_transport: HttpTransport,
+        google_mock: respx.MockRouter,
+        error: str,
+        status: int,
+        message: str,
+    ) -> None:
+        save_session(memory_keychain)
+        google_mock.post(google_oauth.TOKEN_URL).mock(
+            return_value=error_response(error, status=status)
+        )
+        provider = google_login.session_token_provider(_profile(), "default", google_transport)
+        with pytest.raises(AuthenticationError) as info:
+            provider()
+        assert info.value.args[0] == message
+
+    # criterio: 19-C21
+    def test_login_with_rejected_client_secret(
+        self,
+        tmp_path: Path,
+        memory_keychain: MemoryKeychain,
+        browser: FakeBrowser,
+        google_mock: respx.MockRouter,
+    ) -> None:
+        mock_login_flow(google_mock, token=error_response("invalid_client", status=401))
+        with pytest.raises(AuthenticationError) as info:
+            google_login.login(config_file=write_config(tmp_path), client_secret=CLIENT_SECRET)
+        browser.join()
+        assert info.value.args[0] == _MSG_INVALID_CLIENT
+
+    # criterio: 19-C21
+    def test_no_session_at_construction_and_at_call(
+        self, memory_keychain: MemoryKeychain, google_transport: HttpTransport
+    ) -> None:
+        with pytest.raises(AuthenticationError) as info:
+            google_login.session_token_provider(_profile(), "default", google_transport)
+        assert info.value.args[0] == _MSG_NO_SESSION
+        entry = save_session(memory_keychain)
+        provider = google_login.session_token_provider(_profile(), "default", google_transport)
+        memory_keychain.delete(entry)
+        with pytest.raises(AuthenticationError) as info:
+            provider()
+        assert info.value.args[0] == _MSG_NO_SESSION
+
+    # criterio: 19-C21
+    def test_keyring_not_installed(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setitem(sys.modules, "keyring", None)
+        with pytest.raises(ConfigurationError) as info:
+            google_login.login(config_file=write_config(tmp_path), client_secret=CLIENT_SECRET)
+        assert info.value.args[0] == _MSG_NO_KEYRING
+        assert google_login.status(config_file=_google_config(tmp_path)).keychain == _MSG_NO_KEYRING
+
+    # criterio: 19-C21
+    def test_keychain_not_available(self, tmp_path: Path) -> None:
+        # Il fixture automatico _no_system_keychain dà il backend "fail".
+        with pytest.raises(ConfigurationError) as info:
+            google_login.login(config_file=write_config(tmp_path), client_secret=CLIENT_SECRET)
+        assert info.value.args[0] == _MSG_NO_KEYCHAIN
+        result = google_login.logout(config_file=_google_config(tmp_path))
+        assert result.keychain_error == _MSG_NO_KEYCHAIN
+
+
+class TestPublicSignaturesUnchanged:
+    """Firme e risultati di ``pynteracta.google_login``, come prima della spec 19 (19-C26)."""
+
+    # criterio: 19-C26
+    def test_function_signatures(self) -> None:
+        assert describe_callable(google_login.login) == [
+            "positional-or-keyword profile_name: str | None = None",
+            "keyword-only config_file: Path | None = None",
+            "keyword-only overrides: dict[str, Any] | None = None",
+            "keyword-only client_id: str | None = None",
+            "keyword-only client_secret: str | None = None",
+            "keyword-only client_file: str | os.PathLike[str] | None = None",
+            "keyword-only replace_client_secret: bool = False",
+            "keyword-only open_browser: bool = True",
+            "keyword-only timeout: float = 300.0",
+            "keyword-only on_auth_url: Callable[[str], Any] | None = None",
+            "keyword-only hooks: ClientHooks | None = None",
+            "-> GoogleLoginResult",
+        ]
+        assert describe_callable(google_login.status) == [
+            "positional-or-keyword profile_name: str | None = None",
+            "keyword-only config_file: Path | None = None",
+            "keyword-only overrides: dict[str, Any] | None = None",
+            "-> GoogleSessionStatus",
+        ]
+        assert describe_callable(google_login.logout) == [
+            "positional-or-keyword profile_name: str | None = None",
+            "keyword-only config_file: Path | None = None",
+            "keyword-only overrides: dict[str, Any] | None = None",
+            "keyword-only forget_client_secret: bool = False",
+            "keyword-only revoke: bool = False",
+            "-> GoogleLogoutResult",
+        ]
+        assert describe_callable(google_login.session_token_provider) == [
+            "positional-or-keyword profile: Profile",
+            "positional-or-keyword profile_name: str",
+            "positional-or-keyword transport: HttpTransport",
+            "-> GoogleSessionTokenProvider",
+        ]
+        assert describe_callable(google_login.GoogleSessionTokenProvider) == [
+            "keyword-only keychain: Keychain",
+            "keyword-only entry: str",
+            "keyword-only client_id: str",
+            "keyword-only transport: HttpTransport",
+            "-> None",
+        ]
+
+    # criterio: 19-C26
+    def test_result_fields(self) -> None:
+        assert describe_fields(google_login.GoogleLoginResult) == [
+            "profile_name: str",
+            "base_url: str",
+            "email: str | None (no repr)",
+            "user_name: str",
+        ]
+        assert describe_fields(google_login.GoogleSessionStatus) == [
+            "profile: str",
+            "base_url: str",
+            "auth_method: str",
+            "google_client_id: str | None",
+            "keychain: str",
+            "google_session: bool | None",
+            "google_account: str | None (no repr)",
+            "google_login_at: str | None",
+            "client_secret_saved: bool | None",
+        ]
+        assert describe_fields(google_login.GoogleLogoutResult) == [
+            "profile_name: str",
+            "cache_cleared: bool",
+            "session_removed: bool",
+            "client_secret_removed: bool",
+            "revoked: bool",
+            "keychain_error: str | None (default)",
+        ]
+
+
+class TestKeychainEntriesUnchanged:
+    """Servizio, nomi e contenuto delle voci scritte dal login, per esteso (19-C25)."""
+
+    # criterio: 19-C25
+    def test_entries_written_by_login(
+        self,
+        tmp_path: Path,
+        memory_keychain: MemoryKeychain,
+        browser: FakeBrowser,
+        google_mock: respx.MockRouter,
+    ) -> None:
+        mock_login_flow(google_mock)
+        google_login.login(config_file=write_config(tmp_path), client_secret=CLIENT_SECRET)
+        browser.join()
+        store = memory_keychain._memory.store
+        assert set(store) == {
+            ("pynteracta", _SESSION_ENTRY_NAME),
+            ("pynteracta", _SECRET_ENTRY_NAME),
+        }
+        session = json.loads(store[("pynteracta", _SESSION_ENTRY_NAME)])
+        assert set(session) == {"refresh_token", "email", "login_at"}
+        assert session["refresh_token"] == REFRESH_TOKEN
+        assert session["email"] == EMAIL
+        assert store[("pynteracta", _SECRET_ENTRY_NAME)] == CLIENT_SECRET
+
+
+@pytest.mark.usefixtures("fresh_loggers")
+class TestLogEventsUnchanged:
+    """Nome e campi degli eventi di log di login, rinnovo e logout (il logger non conta)."""
+
+    def test_login_event(
+        self,
+        tmp_path: Path,
+        memory_keychain: MemoryKeychain,
+        browser: FakeBrowser,
+        google_mock: respx.MockRouter,
+    ) -> None:
+        mock_login_flow(google_mock)
+        with capture_logs() as logs:
+            google_login.login(config_file=write_config(tmp_path), client_secret=CLIENT_SECRET)
+        browser.join()
+        assert [e for e in logs if e["event"] == "google.login_ok"] == [
+            {"event": "google.login_ok", "session": _SESSION_ENTRY_NAME, "log_level": "info"}
+        ]
+
+    def test_renewal_event(
+        self,
+        memory_keychain: MemoryKeychain,
+        google_transport: HttpTransport,
+        google_mock: respx.MockRouter,
+    ) -> None:
+        save_session(memory_keychain)
+        google_mock.post(google_oauth.TOKEN_URL).mock(
+            return_value=token_response(refresh_token=None)
+        )
+        provider = google_login.session_token_provider(_profile(), "default", google_transport)
+        with capture_logs() as logs:
+            provider()
+        assert [e for e in logs if e["event"].startswith("google.")] == [
+            {
+                "event": "google.token_refreshed",
+                "session": _SESSION_ENTRY_NAME,
+                "log_level": "info",
+            }
+        ]
+
+    def test_logout_event(self, tmp_path: Path, memory_keychain: MemoryKeychain) -> None:
+        save_session(memory_keychain)
+        with capture_logs() as logs:
+            google_login.logout(config_file=_google_config(tmp_path))
+        assert [e for e in logs if e["event"].startswith("google.")] == [
+            {
+                "event": "google.session_removed",
+                "session": _SESSION_ENTRY_NAME,
+                "log_level": "info",
+            }
+        ]

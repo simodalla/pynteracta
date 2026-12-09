@@ -14,7 +14,7 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
 
 ## Elenco
 
-### [ ] T01 – Caratterizzazione del login di `pynteracta`
+### [x] T01 – Caratterizzazione del login di `pynteracta`
 
 - Criteri: 19-C21, 19-C26; prepara 19-C25 e 19-C31
 - Dipende da: nessuno
