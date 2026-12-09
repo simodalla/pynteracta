@@ -1,6 +1,46 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.20.0] - 2026-12-09
+
+### Chores
+
+- Caratterizzazione del login Google di pynteracta (19-T01)
+- Caratterizzazione delle opzioni di auth e dei nomi delle dipendenze (19-T02)
+- Segreti ed email del login riusabile fuori da log, audit e hook (19-T10)
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.19.3
+- Spec 19, login Google riusabile da altri pacchetti
+- Piano della spec 19, login Google riusabile da altri pacchetti
+- Task della spec 19, login Google riusabile da altri pacchetti
+- Login Google riusabile da altri pacchetti (19-T13)
+- Chiusura della spec 19, PRD e CLAUDE.md (19-T15)
+- Prima verifica della spec 19, task T16 e T17 per le correzioni
+- Correzioni della verifica alle pagine del login riusabile (19-T17)
+- Verifica della spec 19, login Google riusabile da altri pacchetti
+- Release v0.20.0, riga di ROADMAP a shipped
+
+### Features
+
+- **auth**: Portachiavi con il servizio di chi chiama (19-T03)
+- **auth**: Scope come parametro dell'indirizzo di consenso (19-T04)
+- **auth**: Suggerimenti di chi chiama e risposta del token endpoint (19-T05)
+- **auth**: Lettura dell'indirizzo di ritorno incollato (19-T06)
+- **auth**: Trasporto per gli endpoint di Google (19-T07)
+- **auth**: Flusso generico di login Google (19-T08)
+- **auth**: Sessione e client secret nel portachiavi di chi chiama (19-T09)
+- **auth**: Interfaccia pubblica del login Google dichiarata e fotografata (19-T12)
+
+### Fixes
+
+- **auth**: Correzioni della verifica al login Google riusabile (19-T16)
+
+### Refactors
+
+- **auth**: Google_login si appoggia a google_session (19-T11)
+
 ## [0.19.3] - 2026-12-08
 
 ### Chores
