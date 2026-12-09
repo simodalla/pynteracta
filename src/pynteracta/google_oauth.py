@@ -32,6 +32,7 @@ from pynteracta.exceptions import (
     InteractaError,
     ServerError,
 )
+from pynteracta.hooks import ClientHooks
 from pynteracta.transport import HttpTransport
 
 _log = structlog.get_logger("pynteracta.google_oauth")
@@ -40,6 +41,8 @@ AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
+# Base del transport dedicato agli endpoint di Google: request_external usa URL assoluti.
+GOOGLE_OAUTH_BASE = "https://oauth2.googleapis.com"
 SCOPE = "email"
 DEFAULT_SCOPES: tuple[str, ...] = (SCOPE,)
 
@@ -248,6 +251,38 @@ class LoginHints:
 _INVALID_GRANT = "Google rejected the saved session (invalid_grant)"
 _INVALID_CLIENT = "Google rejected the OAuth client (invalid_client)"
 _HTTP_5XX = 500
+
+
+def google_transport(
+    *,
+    timeout: float = 30.0,
+    hooks: ClientHooks | None = None,
+    audit: bool = False,
+    audit_bodies: bool = False,
+    user_agent: str | None = None,
+) -> HttpTransport:
+    """Il trasporto HTTP da passare alle funzioni che parlano con Google.
+
+    Per chi chiama è un oggetto da passare e da chiudere (``with`` o ``close()``): gli altri
+    suoi metodi non sono interfaccia pubblica. Qualunque scelta si faccia qui, le chiamate a
+    token endpoint, userinfo e revoca arrivano a log, audit log e hook con metodo, URL e stato
+    e mai con i corpi, e non portano mai un token Interacta.
+
+    Args:
+        timeout: tempo massimo di una richiesta, in secondi.
+        hooks: hook di chi chiama (richiesta, risposta, errore).
+        audit: registra le chiamate nell'audit log; spento se non chiesto.
+        audit_bodies: con l'audit, i corpi delle chiamate a Interacta; per Google non vale.
+        user_agent: ``User-Agent`` delle richieste; quello di ``pynteracta`` se non indicato.
+    """
+    return HttpTransport(
+        GOOGLE_OAUTH_BASE,
+        hooks=hooks,
+        timeout=timeout,
+        user_agent=user_agent,
+        audit=audit,
+        audit_bodies=audit_bodies,
+    )
 
 
 def _json_or_none(response: httpx.Response) -> Any:

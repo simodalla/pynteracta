@@ -38,8 +38,8 @@ from pynteracta.urls import build_api_base
 
 _log = structlog.get_logger("pynteracta.google_login")
 
-# Base del transport dedicato agli endpoint di Google: request_external usa URL assoluti.
-GOOGLE_OAUTH_BASE = "https://oauth2.googleapis.com"
+# La base del transport per Google sta in google_oauth; resta importabile anche da qui.
+GOOGLE_OAUTH_BASE = google_oauth.GOOGLE_OAUTH_BASE
 
 LOGIN_HINT = "run `pynteracta auth login --google`"
 _NO_SESSION = f"No saved Google session for this profile: {LOGIN_HINT}."
@@ -299,8 +299,7 @@ def login(  # noqa: PLR0913
         code = receiver.wait(pkce.state, timeout)
         redirect_uri = receiver.redirect_uri
 
-    with HttpTransport(
-        GOOGLE_OAUTH_BASE,
+    with google_oauth.google_transport(
         hooks=hooks,
         timeout=profile.timeout_seconds,
         audit=profile.audit_log,
@@ -466,8 +465,7 @@ def logout(
     revoked = False
     try:
         if revoke and session is not None:
-            with HttpTransport(
-                GOOGLE_OAUTH_BASE,
+            with google_oauth.google_transport(
                 timeout=profile.timeout_seconds,
                 audit=profile.audit_log,
                 audit_bodies=profile.audit_log_bodies,

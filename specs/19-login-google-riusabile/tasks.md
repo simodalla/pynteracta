@@ -117,7 +117,7 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
      con gli errori sollevati fuori dai blocchi `except`;
   4. commit `feat(auth): …` (19-T06).
 
-### [ ] T07 – Trasporto per gli endpoint di Google
+### [x] T07 – Trasporto per gli endpoint di Google
 
 - Criteri: 19-C22
 - Dipende da: nessuno

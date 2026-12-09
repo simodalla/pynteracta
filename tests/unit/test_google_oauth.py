@@ -34,7 +34,8 @@ from google_fakes import (
 )
 from structlog.testing import capture_logs
 
-from pynteracta import google_oauth
+import pynteracta
+from pynteracta import google_login, google_oauth
 from pynteracta.exceptions import (
     AuthenticationError,
     ConfigurationError,
@@ -283,9 +284,10 @@ class TestLoopbackReceiver:
 class _RecordingHooks:
     def __init__(self) -> None:
         self.errors: list[BaseException] = []
+        self.requests: list[object] = []
 
     def on_request(self, req: object) -> None:
-        return
+        self.requests.append(req)
 
     def on_response(self, resp: object) -> None:
         return
@@ -875,6 +877,84 @@ class TestLoopbackRedirectUri:
             with pytest.raises(AuthenticationError, match="state"):
                 receiver.wait("giusto", timeout=5)
         browser.join()
+
+
+# ---------------------------------------------------------------------------
+# Trasporto per gli endpoint di Google (spec 19)
+# ---------------------------------------------------------------------------
+
+
+def _call_every_endpoint(t: HttpTransport, router: respx.MockRouter) -> list[httpx.Request]:
+    """Scambio, rinnovo, userinfo e revoca con ``t``; restituisce le richieste partite."""
+    router.post(google_oauth.TOKEN_URL).mock(return_value=token_response())
+    router.get(google_oauth.USERINFO_URL).mock(return_value=userinfo_response())
+    router.post(google_oauth.REVOKE_URL).mock(return_value=httpx.Response(200))
+    _exchange(t, None)
+    _refresh(t, None)
+    google_oauth.fetch_email(t, ACCESS_TOKEN)
+    google_oauth.revoke(t, REFRESH_TOKEN)
+    return [call.request for call in router.calls]
+
+
+class TestGoogleTransport:
+    # criterio: 19-C22
+    def test_user_agent_of_the_caller(self, google_mock: respx.MockRouter) -> None:
+        with google_oauth.google_transport(user_agent="dtm-example/0.0") as t:
+            requests = _call_every_endpoint(t, google_mock)
+        assert [str(r.url) for r in requests] == [
+            google_oauth.TOKEN_URL,
+            google_oauth.TOKEN_URL,
+            google_oauth.USERINFO_URL,
+            google_oauth.REVOKE_URL,
+        ]
+        assert [r.headers["User-Agent"] for r in requests] == ["dtm-example/0.0"] * 4
+
+    # criterio: 19-C22
+    def test_default_user_agent_is_pynteracta(self, google_mock: respx.MockRouter) -> None:
+        with google_oauth.google_transport() as t:
+            requests = _call_every_endpoint(t, google_mock)
+        agents = {r.headers["User-Agent"] for r in requests}
+        assert len(agents) == 1
+        assert agents.pop().startswith(f"pynteracta/{pynteracta.__version__}")
+
+    # criterio: 19-C22
+    def test_no_interacta_token_is_ever_sent(self, google_mock: respx.MockRouter) -> None:
+        with google_oauth.google_transport(user_agent="dtm-example/0.0") as t:
+            requests = _call_every_endpoint(t, google_mock)
+        authorization = [r.headers.get("Authorization") for r in requests]
+        # Solo userinfo porta un token, ed è l'access token Google passato da chi chiama.
+        assert authorization == [None, None, f"Bearer {ACCESS_TOKEN}", None]
+
+    def test_closes_with_the_context_manager(self) -> None:
+        with google_oauth.google_transport() as t:
+            assert isinstance(t, HttpTransport)
+            assert not t._client.is_closed
+        assert t._client.is_closed
+
+    # I proxy di log nuovi e capture_logs tengono gli eventi di audit dentro questo test: senza,
+    # il logger dell'audit resterebbe legato alla configurazione di qui per i test successivi.
+    @pytest.mark.usefixtures("fresh_loggers")
+    def test_timeout_hooks_and_audit_of_the_caller(
+        self, google_mock: respx.MockRouter, hooks: _RecordingHooks
+    ) -> None:
+        with (
+            capture_logs() as logs,
+            google_oauth.google_transport(
+                timeout=7.5, hooks=hooks, audit=True, audit_bodies=True
+            ) as t,
+        ):
+            assert t._client.timeout == httpx.Timeout(7.5)
+            assert (t._audit, t._audit_bodies) == (True, True)
+            _call_every_endpoint(t, google_mock)
+        assert len(hooks.requests) == 4  # noqa: PLR2004
+        assert len([e for e in logs if e["event"] == "audit.request"]) == 4  # noqa: PLR2004
+        with google_oauth.google_transport() as t:
+            assert t._client.timeout == httpx.Timeout(30.0)
+            assert (t._audit, t._audit_bodies) == (False, False)
+
+    def test_base_address_is_shared_with_the_profile_login(self) -> None:
+        assert google_oauth.GOOGLE_OAUTH_BASE == "https://oauth2.googleapis.com"
+        assert google_login.GOOGLE_OAUTH_BASE == google_oauth.GOOGLE_OAUTH_BASE
 
 
 S_FILE_SECRET = "GOCSPX-sentinel-file-secret"
