@@ -149,7 +149,7 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
   3. `ManualSignIn` e `begin_manual_sign_in`;
   4. commit `feat(auth): …` (19-T08).
 
-### [ ] T09 – Sessione e client secret nel portachiavi di chi chiama
+### [x] T09 – Sessione e client secret nel portachiavi di chi chiama
 
 - Criteri: 19-C07, 19-C08, 19-C10 (funzioni della sessione), 19-C11, 19-C12, 19-C13, 19-C14,
   19-C20 (sessione assente), 19-C05 (`GoogleSession`, `SessionStatus`)

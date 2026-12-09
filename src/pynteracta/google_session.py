@@ -13,15 +13,19 @@ nessun log contiene token, segreti o l'email dell'account.
 
 from __future__ import annotations
 
+import json
 import webbrowser
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 import structlog
 
-from pynteracta import google_oauth
-from pynteracta.google_oauth import DEFAULT_SCOPES, LoginHints, Pkce
+from pynteracta import google_oauth, keychain
+from pynteracta.exceptions import AuthenticationError, ConfigurationError
+from pynteracta.google_oauth import DEFAULT_SCOPES, GoogleTokens, LoginHints, Pkce
+from pynteracta.keychain import Keychain
 from pynteracta.transport import HttpTransport
 
 _log = structlog.get_logger("pynteracta.google_session")
@@ -206,3 +210,234 @@ def begin_manual_sign_in(
         scopes=checked,
     )
     return ManualSignIn(auth_url=auth_url, redirect_uri=redirect_uri, pkce=pkce)
+
+
+# ---------------------------------------------------------------------------
+# Sessione e client secret nel portachiavi di chi chiama
+# ---------------------------------------------------------------------------
+
+KEYCHAIN_AVAILABLE = "available"
+_NO_SESSION = "No saved Google session"
+
+
+@dataclass(frozen=True)
+class GoogleSession:
+    """Una sessione salvata nel portachiavi; refresh token ed email non compaiono in ``repr``.
+
+    Attributes:
+        refresh_token: il refresh token Google.
+        email: email dell'account, o ``None`` se sconosciuta.
+        login_at: data e ora del login, ISO 8601 in UTC.
+    """
+
+    refresh_token: str = field(repr=False)
+    email: str | None = field(repr=False)
+    login_at: str
+
+
+@dataclass(frozen=True)
+class SessionStatus:
+    """Stato di una voce di sessione, letto senza rete e senza segreti.
+
+    Attributes:
+        keychain: :data:`KEYCHAIN_AVAILABLE`, oppure il motivo per cui il portachiavi non è
+            leggibile; in quel caso gli altri campi sono ``None``.
+        session: se la sessione c'è.
+        account: email dell'account (fuori dal ``repr``); ``None`` se sconosciuta.
+        login_at: data e ora del login.
+    """
+
+    keychain: str
+    session: bool | None
+    account: str | None = field(repr=False)
+    login_at: str | None
+
+
+def _dump(session: GoogleSession) -> str:
+    """Il contenuto della voce: non è interfaccia pubblica, si usa solo da qui."""
+    return json.dumps(
+        {
+            "refresh_token": session.refresh_token,
+            "email": session.email,
+            "login_at": session.login_at,
+        }
+    )
+
+
+def save_session(kc: Keychain, entry: str, signed_in: GoogleSignIn) -> GoogleSession:
+    """Salva nel portachiavi la sessione di un login riuscito, al posto di quella presente.
+
+    È un passo distinto dal login: chi chiama lo fa dopo aver convalidato l'account presso il
+    proprio servizio. Il nome della voce compare nei log: non deve contenere dati personali.
+
+    Args:
+        kc: da :func:`pynteracta.keychain.open_service_keychain`, con il servizio di chi chiama.
+        entry: nome della voce della sessione, scelto da chi chiama.
+        signed_in: l'esito di :func:`sign_in` o di :func:`complete_sign_in`.
+
+    Raises:
+        ConfigurationError: nome della voce vuoto, errore del portachiavi.
+    """
+    session = GoogleSession(
+        refresh_token=signed_in.refresh_token,
+        email=signed_in.email,
+        login_at=datetime.now(tz=UTC).isoformat(timespec="seconds"),
+    )
+    kc.set(entry, _dump(session))
+    return session
+
+
+def read_session(kc: Keychain, entry: str) -> GoogleSession | None:
+    """La sessione salvata, o ``None`` se la voce manca o non è leggibile."""
+    raw = kc.get(entry)
+    if raw is None:
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("refresh_token"), str):
+        return None
+    email = data.get("email")
+    login_at = data.get("login_at")
+    return GoogleSession(
+        refresh_token=data["refresh_token"],
+        email=email if isinstance(email, str) else None,
+        login_at=login_at if isinstance(login_at, str) else "",
+    )
+
+
+def session_status(service: str, entry: str, *, hints: LoginHints | None = None) -> SessionStatus:
+    """Lo stato di una voce di sessione, senza richieste di rete.
+
+    Apre da sé il portachiavi del servizio: se non è leggibile (``keyring`` non installato,
+    nessun portachiavi accettato) non solleva, e riporta il motivo in ``keychain`` con i
+    suggerimenti ``hints.install_keyring`` e ``hints.no_keychain``.
+
+    Raises:
+        ConfigurationError: nome del servizio o della voce vuoto.
+    """
+    keychain._check_service(service)
+    keychain._check_entry(entry)
+    hints = hints or LoginHints()
+    try:
+        kc = keychain.open_service_keychain(
+            service, install_hint=hints.install_keyring, unavailable_hint=hints.no_keychain
+        )
+        session = read_session(kc, entry)
+    except ConfigurationError as exc:
+        return SessionStatus(keychain=str(exc), session=None, account=None, login_at=None)
+    if session is None:
+        return SessionStatus(
+            keychain=KEYCHAIN_AVAILABLE, session=False, account=None, login_at=None
+        )
+    return SessionStatus(
+        keychain=KEYCHAIN_AVAILABLE,
+        session=True,
+        account=session.email,
+        login_at=session.login_at or None,
+    )
+
+
+def renew_session(
+    transport: HttpTransport,
+    kc: Keychain,
+    entry: str,
+    *,
+    client_id: str,
+    hints: LoginHints | None = None,
+) -> GoogleTokens:
+    """Un access token nuovo dalla sessione salvata (una richiesta, nessun nuovo tentativo).
+
+    Il client secret è quello salvato con :func:`save_client_secret` nello stesso servizio.
+    Se Google restituisce un refresh token nuovo la voce è aggiornata, con email e data del
+    login invariate. Una sessione rifiutata da Google resta nel portachiavi finché non è
+    sostituita o eliminata.
+
+    Returns:
+        L'access token, con gli scope concessi e la durata quando Google li manda.
+
+    Raises:
+        AuthenticationError: sessione o client secret assenti (nessuna richiesta), sessione
+            rifiutata (``invalid_grant``), client rifiutato (``invalid_client``).
+        TransportError: timeout o errore di rete.
+    """
+    session = read_session(kc, entry)
+    secret = read_client_secret(kc, client_id)
+    if session is None or secret is None:
+        login_hint = hints.login if hints is not None else None
+        raise AuthenticationError(google_oauth._with_hint(_NO_SESSION, login_hint))
+    tokens = google_oauth.refresh_access_token(
+        transport,
+        refresh_token=session.refresh_token,
+        client_id=client_id,
+        client_secret=secret,
+        hints=hints,
+    )
+    if tokens.refresh_token is not None and tokens.refresh_token != session.refresh_token:
+        updated = GoogleSession(
+            refresh_token=tokens.refresh_token, email=session.email, login_at=session.login_at
+        )
+        kc.set(entry, _dump(updated))
+    _log.info("google.token_refreshed", session=entry)
+    return tokens
+
+
+def delete_session(kc: Keychain, entry: str) -> bool:
+    """Elimina la voce della sessione, senza rete; ``True`` se c'era.
+
+    Toglie quella voce e nessun'altra: il client secret resta.
+    """
+    if kc.get(entry) is None:
+        return False
+    kc.delete(entry)
+    _log.info("google.session_removed", session=entry)
+    return True
+
+
+def revoke_session(
+    transport: HttpTransport, kc: Keychain, entry: str, *, hints: LoginHints | None = None
+) -> bool:
+    """Revoca la sessione presso Google e la elimina comunque dal portachiavi.
+
+    La revoca vale per il consenso dato al client OAuth: fa decadere anche le sessioni dello
+    stesso account tenute da altri pacchetti o su altre postazioni con lo stesso client. Chi
+    vuole solo togliere la propria sessione usa :func:`delete_session`.
+
+    Returns:
+        ``True`` se Google ha revocato; ``False``, senza richieste, se la sessione non c'è.
+
+    Raises:
+        AuthenticationError, TransportError, ServerError: la revoca è fallita; la voce è
+            eliminata lo stesso e l'errore è rilanciato.
+    """
+    session = read_session(kc, entry)
+    if session is None:
+        return False
+    try:
+        google_oauth.revoke(transport, session.refresh_token, hints=hints)
+    finally:
+        delete_session(kc, entry)
+    return True
+
+
+def save_client_secret(kc: Keychain, client_id: str, secret: str) -> None:
+    """Salva il client secret nel servizio di ``kc``, in una voce legata all'id del client.
+
+    Ogni pacchetto tiene il proprio: quello salvato qui non si vede da un altro servizio.
+    """
+    kc.set(keychain.client_secret_entry(client_id), secret)
+
+
+def read_client_secret(kc: Keychain, client_id: str) -> str | None:
+    """Il client secret salvato per ``client_id`` nel servizio di ``kc``, o ``None``."""
+    return kc.get(keychain.client_secret_entry(client_id))
+
+
+def delete_client_secret(kc: Keychain, client_id: str) -> bool:
+    """Elimina il client secret di ``client_id`` dal servizio di ``kc``; ``True`` se c'era."""
+    entry = keychain.client_secret_entry(client_id)
+    if kc.get(entry) is None:
+        return False
+    kc.delete(entry)
+    return True

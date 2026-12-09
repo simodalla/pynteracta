@@ -103,6 +103,12 @@ class Keychain:
             raise _keychain_error("delete", exc) from None
 
 
+def _check_service(service: str) -> None:
+    """Rifiuta un nome di servizio vuoto prima di qualunque accesso al portachiavi."""
+    if not service.strip():
+        raise ConfigurationError("Keychain service name is empty.")
+
+
 def _check_entry(entry: str) -> None:
     """Rifiuta un nome di voce vuoto prima di qualunque chiamata al backend."""
     if not entry.strip():
@@ -155,8 +161,7 @@ def open_service_keychain(
             accettato (assente, nullo, in chiaro su file, sconosciuto). Senza suggerimenti il
             messaggio dice solo il problema.
     """
-    if not service.strip():
-        raise ConfigurationError("Keychain service name is empty.")
+    _check_service(service)
     try:
         keyring = importlib.import_module("keyring")
     except ImportError:

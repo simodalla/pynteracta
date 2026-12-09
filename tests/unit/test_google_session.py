@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import json
 import socket
+import sys
 import urllib.parse
 import webbrowser
 from collections.abc import Iterator
@@ -15,7 +17,9 @@ import pytest
 import respx
 from google_fakes import (
     ACCESS_TOKEN,
+    API_BASE,
     AUTH_CODE,
+    BASE,
     CLIENT_ID,
     CLIENT_SECRET,
     EMAIL,
@@ -23,15 +27,18 @@ from google_fakes import (
     GRANTED_SCOPE,
     REFRESH_TOKEN,
     FakeBrowser,
+    MemoryKeychain,
     error_response,
     pasted_redirect,
+    save_session,
     token_response,
     userinfo_response,
 )
 from structlog.testing import capture_logs
 
-from pynteracta import config, google_oauth, google_session, keychain
+from pynteracta import config, google_login, google_oauth, google_session, keychain
 from pynteracta.exceptions import AuthenticationError, ConfigurationError, TransportError
+from pynteracta.keychain import client_secret_entry, session_entry
 from pynteracta.transport import HttpTransport
 
 _SHORT = 0.3
@@ -489,3 +496,488 @@ class TestManualSignIn:
             )
         assert "example login --new-secret" in info.value.args[0]
         assert not any(text in info.value.args[0] for text in PYNTERACTA_TEXTS)
+
+
+# ---------------------------------------------------------------------------
+# Sessione e client secret nel portachiavi di chi chiama
+# ---------------------------------------------------------------------------
+
+ENTRY = "example-session:default"
+NEW_REFRESH = "1//example-rotated-refresh-token"
+SIGNED = google_session.GoogleSignIn(
+    access_token=ACCESS_TOKEN,
+    refresh_token=REFRESH_TOKEN,
+    email=EMAIL,
+    scope=GRANTED_SCOPE,
+    expires_in=EXPIRES_IN,
+)
+
+
+@pytest.fixture
+def svc_a(memory_keychain: MemoryKeychain) -> MemoryKeychain:
+    """Il portachiavi del servizio di un altro pacchetto, sullo stesso backend di pynteracta."""
+    return memory_keychain.for_service("svc-a")
+
+
+def _saved(kc: MemoryKeychain, entry: str = ENTRY, *, secret: bool = True) -> str:
+    """Una sessione salvata con le funzioni pubbliche; restituisce il contenuto della voce."""
+    google_session.save_session(kc, entry, SIGNED)
+    if secret:
+        google_session.save_client_secret(kc, CLIENT_ID, CLIENT_SECRET)
+    return kc.entries[entry]
+
+
+class _CountingBackend:
+    """Backend che conta le chiamate: serve a provare che non ne arriva nessuna."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def get_password(self, service: str, username: str) -> str | None:
+        self.calls += 1
+        return None
+
+    def set_password(self, service: str, username: str, password: str) -> None:
+        self.calls += 1
+
+    def delete_password(self, service: str, username: str) -> None:
+        self.calls += 1
+
+
+class TestSessionEntries:
+    def test_save_returns_the_session_and_replaces_the_previous_one(
+        self, svc_a: MemoryKeychain
+    ) -> None:
+        first = google_session.save_session(svc_a, ENTRY, SIGNED)
+        assert (first.refresh_token, first.email) == (REFRESH_TOKEN, EMAIL)
+        assert first.login_at.endswith("+00:00")
+        assert set(json.loads(svc_a.entries[ENTRY])) == {"refresh_token", "email", "login_at"}
+        other = google_session.GoogleSignIn(
+            access_token=ACCESS_TOKEN, refresh_token=NEW_REFRESH, email=None
+        )
+        google_session.save_session(svc_a, ENTRY, other)
+        read = google_session.read_session(svc_a, ENTRY)
+        assert read is not None
+        assert (read.refresh_token, read.email) == (NEW_REFRESH, None)
+        assert list(svc_a.entries) == [ENTRY]
+
+    # criterio: 19-C07
+    def test_session_is_seen_only_with_the_same_service_and_entry(
+        self, memory_keychain: MemoryKeychain, svc_a: MemoryKeychain
+    ) -> None:
+        saved = google_session.save_session(svc_a, ENTRY, SIGNED)
+        assert google_session.read_session(svc_a, ENTRY) == saved
+        assert google_session.read_session(svc_a, "example-session:other") is None
+        assert google_session.read_session(memory_keychain.for_service("svc-b"), ENTRY) is None
+        assert google_session.read_session(memory_keychain, ENTRY) is None
+        assert memory_keychain.entries == {}
+
+    # criterio: 19-C07
+    def test_pynteracta_session_is_not_seen_from_another_service(
+        self, memory_keychain: MemoryKeychain, svc_a: MemoryKeychain
+    ) -> None:
+        entry = save_session(memory_keychain)
+        assert google_session.read_session(memory_keychain, entry) is not None
+        assert google_session.read_session(svc_a, entry) is None
+        assert google_session.read_client_secret(svc_a, CLIENT_ID) is None
+        assert svc_a.entries == {}
+
+    # criterio: 19-C08
+    def test_client_secret_belongs_to_one_service(
+        self, memory_keychain: MemoryKeychain, svc_a: MemoryKeychain
+    ) -> None:
+        svc_b = memory_keychain.for_service("svc-b")
+        google_session.save_client_secret(svc_a, CLIENT_ID, "GOCSPX-example-secret-of-a")
+        assert google_session.read_client_secret(svc_a, CLIENT_ID) == "GOCSPX-example-secret-of-a"
+        assert google_session.read_client_secret(svc_b, CLIENT_ID) is None
+        assert google_session.read_client_secret(memory_keychain, CLIENT_ID) is None
+        assert google_session.read_client_secret(svc_a, "another-client-id") is None
+
+    # criterio: 19-C08
+    def test_forgetting_the_secret_in_one_service_leaves_the_other(
+        self, memory_keychain: MemoryKeychain, svc_a: MemoryKeychain, tmp_path: Path
+    ) -> None:
+        save_session(memory_keychain)  # sessione e secret di pynteracta
+        google_session.save_client_secret(svc_a, CLIENT_ID, "GOCSPX-example-secret-of-a")
+        assert google_session.delete_client_secret(svc_a, CLIENT_ID) is True
+        assert google_session.delete_client_secret(svc_a, CLIENT_ID) is False
+        assert memory_keychain.get(client_secret_entry(CLIENT_ID)) == CLIENT_SECRET
+        # E viceversa: il logout di pynteracta che dimentica il secret lascia quello dell'altro.
+        google_session.save_client_secret(svc_a, CLIENT_ID, "GOCSPX-example-secret-of-a")
+        config_file = tmp_path / "config.toml"
+        config_file.write_text(
+            'current_profile = "default"\n\n[profiles.default]\n'
+            f'base_url = "{BASE}"\nauth_method = "google_oauth2"\n'
+            f'google_client_id = "{CLIENT_ID}"\ntoken_cache_dir = "{tmp_path / "tokens"}"\n',
+            encoding="utf-8",
+        )
+        result = google_login.logout(config_file=config_file, forget_client_secret=True)
+        assert result.client_secret_removed is True
+        assert memory_keychain.entries == {}
+        assert google_session.read_client_secret(svc_a, CLIENT_ID) == "GOCSPX-example-secret-of-a"
+
+    # criterio: 19-C10
+    def test_empty_entry_never_reaches_the_keychain(self, transport: HttpTransport) -> None:
+        backend = _CountingBackend()
+        kc = keychain.Keychain(backend, "svc-a")
+        calls = (
+            lambda: google_session.save_session(kc, "", SIGNED),
+            lambda: google_session.read_session(kc, " "),
+            lambda: google_session.renew_session(transport, kc, "", client_id=CLIENT_ID),
+            lambda: google_session.delete_session(kc, ""),
+            lambda: google_session.revoke_session(transport, kc, "  "),
+        )
+        for call in calls:
+            with pytest.raises(ConfigurationError) as info:
+                call()
+            assert info.value.args[0] == "Keychain entry name is empty."
+        assert backend.calls == 0
+
+    # criterio: 19-C10
+    @pytest.mark.parametrize(
+        ("service", "entry", "message"),
+        [
+            ("", ENTRY, "Keychain service name is empty."),
+            ("  ", ENTRY, "Keychain service name is empty."),
+            ("svc-a", "", "Keychain entry name is empty."),
+        ],
+    )
+    def test_status_with_empty_names_never_opens_the_keychain(
+        self, monkeypatch: pytest.MonkeyPatch, service: str, entry: str, message: str
+    ) -> None:
+        def forbidden(*_args: object, **_kwargs: object) -> None:
+            pytest.fail("the keychain was opened for an empty name")
+
+        monkeypatch.setattr(keychain, "open_service_keychain", forbidden)
+        with pytest.raises(ConfigurationError) as info:
+            google_session.session_status(service, entry)
+        assert info.value.args[0] == message
+
+    # criterio: 19-C05
+    def test_repr_has_no_token_and_no_email(self, svc_a: MemoryKeychain) -> None:
+        session = google_session.save_session(svc_a, ENTRY, SIGNED)
+        status = google_session.SessionStatus(
+            keychain=google_session.KEYCHAIN_AVAILABLE,
+            session=True,
+            account=EMAIL,
+            login_at=session.login_at,
+        )
+        for value in (REFRESH_TOKEN, EMAIL):
+            assert value not in repr(session)
+            assert value not in repr(status)
+
+
+class TestSessionStatus:
+    # criterio: 19-C11
+    def test_saved_session(
+        self,
+        svc_a: MemoryKeychain,
+        service_keychains: list[dict[str, str | None]],
+        google_mock: respx.MockRouter,
+    ) -> None:
+        saved = google_session.save_session(svc_a, ENTRY, SIGNED)
+        google_session.save_client_secret(svc_a, CLIENT_ID, CLIENT_SECRET)
+        status = google_session.session_status("svc-a", ENTRY, hints=CALLER_HINTS)
+        assert status == google_session.SessionStatus(
+            keychain="available", session=True, account=EMAIL, login_at=saved.login_at
+        )
+        assert google_session.KEYCHAIN_AVAILABLE == "available"
+        # Senza rete, senza segreti tra i campi, e con i suggerimenti di chi chiama.
+        assert google_mock.calls.call_count == 0
+        assert REFRESH_TOKEN not in f"{status!r} {vars(status)!r}"
+        assert CLIENT_SECRET not in f"{status!r} {vars(status)!r}"
+        assert service_keychains == [
+            {
+                "service": "svc-a",
+                "install_hint": "install example[extra].",
+                "unavailable_hint": "set EXAMPLE_TOKEN instead.",
+            }
+        ]
+
+    # criterio: 19-C11
+    @pytest.mark.usefixtures("service_keychains")
+    def test_no_session_and_unknown_account(
+        self, memory_keychain: MemoryKeychain, svc_a: MemoryKeychain
+    ) -> None:
+        save_session(memory_keychain)  # quella di pynteracta non conta
+        absent = google_session.session_status("svc-a", ENTRY)
+        assert absent == google_session.SessionStatus(
+            keychain="available", session=False, account=None, login_at=None
+        )
+        unknown = google_session.GoogleSignIn(
+            access_token=ACCESS_TOKEN, refresh_token=REFRESH_TOKEN, email=None
+        )
+        saved = google_session.save_session(svc_a, ENTRY, unknown)
+        status = google_session.session_status("svc-a", ENTRY)
+        assert (status.session, status.account, status.login_at) == (True, None, saved.login_at)
+
+    # criterio: 19-C11
+    @pytest.mark.usefixtures("service_keychains")
+    @pytest.mark.parametrize(
+        "content", ["not json", "[1, 2]", '{"email": "x"}', '{"refresh_token": 7}']
+    )
+    def test_unreadable_entry_counts_as_absent(self, svc_a: MemoryKeychain, content: str) -> None:
+        svc_a.set(ENTRY, content)
+        status = google_session.session_status("svc-a", ENTRY)
+        assert (status.session, status.account, status.login_at) == (False, None, None)
+        assert google_session.read_session(svc_a, ENTRY) is None
+
+    # criterio: 19-C11
+    def test_keyring_not_installed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setitem(sys.modules, "keyring", None)
+        status = google_session.session_status("svc-a", ENTRY, hints=CALLER_HINTS)
+        assert status == google_session.SessionStatus(
+            keychain=(
+                "The integrated Google login needs the system keychain support: "
+                "install example[extra]."
+            ),
+            session=None,
+            account=None,
+            login_at=None,
+        )
+
+    # criterio: 19-C11, 19-C20
+    def test_keychain_not_available(self) -> None:
+        # Il fixture automatico _no_system_keychain dà il backend "fail".
+        with_hint = google_session.session_status("svc-a", ENTRY, hints=CALLER_HINTS)
+        assert with_hint.keychain == "No system keychain available: set EXAMPLE_TOKEN instead."
+        assert (with_hint.session, with_hint.account, with_hint.login_at) == (None, None, None)
+        without = google_session.session_status("svc-a", ENTRY)
+        assert without.keychain == "No system keychain available."
+        assert not any(text in without.keychain for text in PYNTERACTA_TEXTS)
+
+
+class TestRenewSession:
+    # criterio: 19-C12
+    @pytest.mark.usefixtures("fresh_loggers")
+    def test_one_request_with_scope_and_lifetime(
+        self, transport: HttpTransport, google_mock: respx.MockRouter, svc_a: MemoryKeychain
+    ) -> None:
+        before = _saved(svc_a)
+        route = google_mock.post(google_oauth.TOKEN_URL).mock(
+            return_value=token_response(refresh_token=None)
+        )
+        with capture_logs() as logs:
+            tokens = google_session.renew_session(transport, svc_a, ENTRY, client_id=CLIENT_ID)
+        assert tokens.access_token == ACCESS_TOKEN
+        assert tokens.scope == GRANTED_SCOPE
+        assert tokens.expires_in == EXPIRES_IN
+        assert route.call_count == 1
+        assert google_mock.calls.call_count == 1
+        assert _form(route.calls[0]) == {
+            "grant_type": "refresh_token",
+            "refresh_token": REFRESH_TOKEN,
+            "client_id": CLIENT_ID,
+            "client_secret": CLIENT_SECRET,
+        }
+        assert svc_a.entries[ENTRY] == before  # nessun refresh token nuovo: voce non riscritta
+        assert [e for e in logs if e["event"].startswith("google.")] == [
+            {"event": "google.token_refreshed", "session": ENTRY, "log_level": "info"}
+        ]
+
+    # criterio: 19-C12
+    def test_rotated_refresh_token_is_saved(
+        self, transport: HttpTransport, google_mock: respx.MockRouter, svc_a: MemoryKeychain
+    ) -> None:
+        before = json.loads(_saved(svc_a))
+        google_mock.post(google_oauth.TOKEN_URL).mock(
+            return_value=token_response(refresh_token=NEW_REFRESH)
+        )
+        google_session.renew_session(transport, svc_a, ENTRY, client_id=CLIENT_ID)
+        after = json.loads(svc_a.entries[ENTRY])
+        assert after == {**before, "refresh_token": NEW_REFRESH}
+        assert (after["email"], after["login_at"]) == (EMAIL, before["login_at"])
+
+    # criterio: 19-C12
+    def test_same_refresh_token_does_not_rewrite_the_entry(
+        self,
+        transport: HttpTransport,
+        google_mock: respx.MockRouter,
+        svc_a: MemoryKeychain,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        _saved(svc_a)
+        google_mock.post(google_oauth.TOKEN_URL).mock(return_value=token_response())
+
+        def forbidden(*_args: object) -> None:
+            pytest.fail("the entry was rewritten")
+
+        monkeypatch.setattr(svc_a, "set", forbidden)
+        google_session.renew_session(transport, svc_a, ENTRY, client_id=CLIENT_ID)
+
+    # criterio: 19-C13, 19-C20
+    @pytest.mark.parametrize("missing", ["session", "secret", "both"])
+    def test_missing_session_or_secret(
+        self,
+        transport: HttpTransport,
+        google_mock: respx.MockRouter,
+        svc_a: MemoryKeychain,
+        missing: str,
+    ) -> None:
+        _saved(svc_a)
+        if missing in {"session", "both"}:
+            svc_a.delete(ENTRY)
+        if missing in {"secret", "both"}:
+            google_session.delete_client_secret(svc_a, CLIENT_ID)
+        with pytest.raises(AuthenticationError) as info:
+            google_session.renew_session(
+                transport, svc_a, ENTRY, client_id=CLIENT_ID, hints=CALLER_HINTS
+            )
+        assert info.value.args[0] == "No saved Google session: run `example login` again."
+        with pytest.raises(AuthenticationError) as info:
+            google_session.renew_session(transport, svc_a, ENTRY, client_id=CLIENT_ID)
+        assert info.value.args[0] == "No saved Google session."
+        assert not any(text in info.value.args[0] for text in PYNTERACTA_TEXTS)
+        assert google_mock.calls.call_count == 0
+
+    # criterio: 19-C13
+    def test_session_of_another_service_is_missing(
+        self,
+        transport: HttpTransport,
+        google_mock: respx.MockRouter,
+        memory_keychain: MemoryKeychain,
+        svc_a: MemoryKeychain,
+    ) -> None:
+        entry = save_session(memory_keychain)
+        with pytest.raises(AuthenticationError, match="No saved Google session"):
+            google_session.renew_session(transport, svc_a, entry, client_id=CLIENT_ID)
+        assert google_mock.calls.call_count == 0
+
+    # criterio: 19-C13, 19-C20
+    @pytest.mark.parametrize(
+        ("error", "status", "hint"),
+        [
+            ("invalid_grant", 400, "run `example login` again."),
+            ("invalid_client", 401, "run `example login --new-secret`"),
+        ],
+    )
+    def test_rejected_by_google_keeps_the_entry(  # noqa: PLR0913, PLR0917
+        self,
+        transport: HttpTransport,
+        google_mock: respx.MockRouter,
+        svc_a: MemoryKeychain,
+        error: str,
+        status: int,
+        hint: str,
+    ) -> None:
+        before = _saved(svc_a)
+        route = google_mock.post(google_oauth.TOKEN_URL).mock(
+            return_value=error_response(error, status=status)
+        )
+        with pytest.raises(AuthenticationError) as info:
+            google_session.renew_session(
+                transport, svc_a, ENTRY, client_id=CLIENT_ID, hints=CALLER_HINTS
+            )
+        assert error in info.value.args[0]
+        assert hint in info.value.args[0]
+        assert not any(text in info.value.args[0] for text in PYNTERACTA_TEXTS)
+        assert route.call_count == 1
+        assert svc_a.entries[ENTRY] == before
+
+    # criterio: 19-C13
+    @pytest.mark.parametrize(
+        "exc", [httpx.ConnectTimeout("timeout"), httpx.ConnectError("refused")]
+    )
+    def test_network_error_after_a_single_request(
+        self,
+        transport: HttpTransport,
+        google_mock: respx.MockRouter,
+        svc_a: MemoryKeychain,
+        exc: Exception,
+    ) -> None:
+        before = _saved(svc_a)
+        route = google_mock.post(google_oauth.TOKEN_URL).mock(side_effect=exc)
+        with pytest.raises(TransportError):
+            google_session.renew_session(transport, svc_a, ENTRY, client_id=CLIENT_ID)
+        assert route.call_count == 1
+        assert svc_a.entries[ENTRY] == before
+
+
+class TestDeleteAndRevoke:
+    # criterio: 19-C14
+    @pytest.mark.usefixtures("fresh_loggers")
+    def test_delete_removes_that_entry_only_without_network(
+        self, google_mock: respx.MockRouter, memory_keychain: MemoryKeychain, svc_a: MemoryKeychain
+    ) -> None:
+        _saved(svc_a)
+        _saved(svc_a, "example-session:other", secret=False)
+        mine = save_session(memory_keychain)
+        with capture_logs() as logs:
+            assert google_session.delete_session(svc_a, ENTRY) is True
+            assert google_session.delete_session(svc_a, ENTRY) is False
+        assert set(svc_a.entries) == {"example-session:other", client_secret_entry(CLIENT_ID)}
+        assert mine in memory_keychain.entries
+        assert google_mock.calls.call_count == 0
+        assert [e for e in logs if e["event"].startswith("google.")] == [
+            {"event": "google.session_removed", "session": ENTRY, "log_level": "info"}
+        ]
+
+    # criterio: 19-C14
+    def test_delete_removes_an_unreadable_entry(self, svc_a: MemoryKeychain) -> None:
+        svc_a.set(ENTRY, "not json")
+        assert google_session.delete_session(svc_a, ENTRY) is True
+        assert svc_a.entries == {}
+
+    # criterio: 19-C14
+    def test_revoke_then_delete(
+        self, transport: HttpTransport, google_mock: respx.MockRouter, svc_a: MemoryKeychain
+    ) -> None:
+        _saved(svc_a)
+        route = google_mock.post(google_oauth.REVOKE_URL).mock(return_value=httpx.Response(200))
+        assert google_session.revoke_session(transport, svc_a, ENTRY) is True
+        assert _form(route.calls[0]) == {"token": REFRESH_TOKEN}
+        assert google_mock.calls.call_count == 1
+        assert ENTRY not in svc_a.entries
+        # Il client secret resta: è di chi chiama decidere se dimenticarlo.
+        assert google_session.read_client_secret(svc_a, CLIENT_ID) == CLIENT_SECRET
+
+    # criterio: 19-C14
+    @pytest.mark.parametrize(
+        ("response", "error"),
+        [
+            (httpx.ConnectError("refused"), TransportError),
+            (httpx.Response(400, json={"error": "invalid_request"}), AuthenticationError),
+        ],
+        ids=["network", "refused-by-google"],
+    )
+    def test_failed_revoke_still_deletes_and_raises(
+        self,
+        transport: HttpTransport,
+        google_mock: respx.MockRouter,
+        svc_a: MemoryKeychain,
+        response: Any,
+        error: type[Exception],
+    ) -> None:
+        _saved(svc_a)
+        route = google_mock.post(google_oauth.REVOKE_URL)
+        if isinstance(response, Exception):
+            route.mock(side_effect=response)
+        else:
+            route.mock(return_value=response)
+        with pytest.raises(error):
+            google_session.revoke_session(transport, svc_a, ENTRY, hints=CALLER_HINTS)
+        assert route.call_count == 1
+        assert ENTRY not in svc_a.entries
+
+    # criterio: 19-C14
+    @pytest.mark.parametrize("content", [None, "not json"], ids=["absent", "unreadable"])
+    def test_revoke_without_session_makes_no_request(
+        self,
+        transport: HttpTransport,
+        google_mock: respx.MockRouter,
+        svc_a: MemoryKeychain,
+        content: str | None,
+    ) -> None:
+        if content is not None:
+            svc_a.set(ENTRY, content)
+        assert google_session.revoke_session(transport, svc_a, ENTRY) is False
+        assert google_mock.calls.call_count == 0
+
+    def test_pynteracta_entry_names_are_untouched(self, memory_keychain: MemoryKeychain) -> None:
+        # Le funzioni pubbliche lavorano anche sulle voci di pynteracta, con gli stessi nomi.
+        entry = save_session(memory_keychain)
+        assert entry == session_entry(API_BASE, "default")
+        session = google_session.read_session(memory_keychain, entry)
+        assert session is not None
+        assert session.refresh_token == REFRESH_TOKEN
+        assert google_session.read_client_secret(memory_keychain, CLIENT_ID) == CLIENT_SECRET
