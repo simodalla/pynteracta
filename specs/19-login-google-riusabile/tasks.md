@@ -203,7 +203,7 @@ per i soli documenti. Nessun test marcato `10-C*`, `12-C*` o `13-C*` cambia nell
      loro file: nessuna asserzione modificata;
   5. commit `refactor(auth): …` (19-T11).
 
-### [ ] T12 – Interfaccia pubblica dichiarata e fotografata
+### [x] T12 – Interfaccia pubblica dichiarata e fotografata
 
 - Criteri: 19-C27, 19-C28 (importazione dei moduli)
 - Dipende da: T03, T04, T05, T06, T07, T08, T09

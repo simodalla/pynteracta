@@ -349,7 +349,8 @@ class TestServiceKeychain:
         code = (
             "import sys; sys.modules['keyring'] = None\n"
             "import pynteracta\n"
-            "from pynteracta import keychain\n"
+            "from pynteracta import google_oauth, google_session, keychain\n"
+            "assert google_session.__all__ and google_oauth.__all__ and keychain.__all__\n"
             "from pynteracta.exceptions import ConfigurationError\n"
             "try:\n"
             "    keychain.open_service_keychain('svc', install_hint='install example[extra].')\n"

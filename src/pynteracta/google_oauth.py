@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Protocollo OAuth 2.0 di Google per il login integrato (spec 10).
 
-PKCE, indirizzo di consenso e listener del redirect su loopback. Nessuna funzione di questo
+PKCE, indirizzo di consenso, listener del redirect su loopback, lettura di un indirizzo di
+ritorno incollato, chiamate a token endpoint, userinfo e revoca. Nessuna funzione di questo
 modulo scrive sullo standard output né registra codici, verificatori o token.
+
+I nomi in ``__all__`` sono l'interfaccia pubblica per gli altri pacchetti (spec 19): una
+modifica incompatibile passa da una spec e da una nota di rottura nel changelog. Il resto del
+modulo è interno.
 """
 
 from __future__ import annotations
@@ -35,6 +40,25 @@ from pynteracta.exceptions import (
 from pynteracta.hooks import ClientHooks
 from pynteracta.transport import HttpTransport
 
+__all__ = [
+    "DEFAULT_SCOPES",
+    "GoogleTokens",
+    "LoginHints",
+    "LoopbackReceiver",
+    "OAuthClient",
+    "Pkce",
+    "build_auth_url",
+    "exchange_code",
+    "fetch_email",
+    "google_transport",
+    "loopback_redirect_uri",
+    "new_pkce",
+    "read_client_file",
+    "read_redirect_url",
+    "refresh_access_token",
+    "revoke",
+]
+
 _log = structlog.get_logger("pynteracta.google_oauth")
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -45,6 +69,7 @@ REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 GOOGLE_OAUTH_BASE = "https://oauth2.googleapis.com"
 SCOPE = "email"
 DEFAULT_SCOPES: tuple[str, ...] = (SCOPE,)
+"""Gli scope chiesti al consenso quando chi chiama non li indica: il solo ``email``."""
 
 _LOOPBACK = "127.0.0.1"
 # Porte dinamiche (IANA): da qui si sceglie quella di un ritorno senza ascolto.

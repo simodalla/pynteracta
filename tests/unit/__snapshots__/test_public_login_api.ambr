@@ -1,0 +1,315 @@
+# serializer version: 1
+# name: test_names_and_signatures_match_the_saved_picture
+  dict({
+    'pynteracta.google_oauth': dict({
+      'DEFAULT_SCOPES': dict({
+        'kind': 'constant',
+        'value': "('email',)",
+      }),
+      'GoogleTokens': dict({
+        'fields': list([
+          'access_token: str (no repr)',
+          'refresh_token: str | None (default) (no repr)',
+          'scope: str | None (default)',
+          'expires_in: int | None (default)',
+        ]),
+        'kind': 'dataclass',
+      }),
+      'LoginHints': dict({
+        'fields': list([
+          'login: str | None (default)',
+          'replace_secret: str | None (default)',
+          'install_keyring: str | None (default)',
+          'no_keychain: str | None (default)',
+        ]),
+        'kind': 'dataclass',
+      }),
+      'LoopbackReceiver': dict({
+        'init': list([
+          '-> None',
+        ]),
+        'kind': 'class',
+        'members': dict({
+          'address': list([
+            'property',
+            '-> tuple[str, int]',
+          ]),
+          'close': list([
+            'positional-or-keyword self: <none>',
+            '-> None',
+          ]),
+          'redirect_uri': list([
+            'property',
+            '-> str',
+          ]),
+          'wait': list([
+            'positional-or-keyword self: <none>',
+            'positional-or-keyword state: str',
+            'positional-or-keyword timeout: float',
+            '-> str',
+          ]),
+        }),
+      }),
+      'OAuthClient': dict({
+        'fields': list([
+          'client_id: str',
+          'client_secret: str (no repr)',
+        ]),
+        'kind': 'dataclass',
+      }),
+      'Pkce': dict({
+        'fields': list([
+          'verifier: str (no repr)',
+          'challenge: str',
+          'state: str (no repr)',
+        ]),
+        'kind': 'dataclass',
+      }),
+      'build_auth_url': list([
+        'keyword-only client_id: str',
+        'keyword-only redirect_uri: str',
+        'keyword-only challenge: str',
+        'keyword-only state: str',
+        "keyword-only scopes: Sequence[str] = ('email',)",
+        '-> str',
+      ]),
+      'exchange_code': list([
+        'positional-or-keyword transport: HttpTransport',
+        'keyword-only code: str',
+        'keyword-only verifier: str',
+        'keyword-only client_id: str',
+        'keyword-only client_secret: str',
+        'keyword-only redirect_uri: str',
+        'keyword-only hints: LoginHints | None = None',
+        '-> GoogleTokens',
+      ]),
+      'fetch_email': list([
+        'positional-or-keyword transport: HttpTransport',
+        'positional-or-keyword access_token: str',
+        '-> str | None',
+      ]),
+      'google_transport': list([
+        'keyword-only timeout: float = 30.0',
+        'keyword-only hooks: ClientHooks | None = None',
+        'keyword-only audit: bool = False',
+        'keyword-only audit_bodies: bool = False',
+        'keyword-only user_agent: str | None = None',
+        '-> HttpTransport',
+      ]),
+      'loopback_redirect_uri': list([
+        'positional-or-keyword port: int | None = None',
+        '-> str',
+      ]),
+      'new_pkce': list([
+        '-> Pkce',
+      ]),
+      'read_client_file': list([
+        'positional-or-keyword path: str | os.PathLike[str]',
+        '-> OAuthClient',
+      ]),
+      'read_redirect_url': list([
+        'positional-or-keyword url: str',
+        'keyword-only redirect_uri: str',
+        'keyword-only state: str',
+        '-> str',
+      ]),
+      'refresh_access_token': list([
+        'positional-or-keyword transport: HttpTransport',
+        'keyword-only refresh_token: str',
+        'keyword-only client_id: str',
+        'keyword-only client_secret: str',
+        'keyword-only hints: LoginHints | None = None',
+        '-> GoogleTokens',
+      ]),
+      'revoke': list([
+        'positional-or-keyword transport: HttpTransport',
+        'positional-or-keyword token: str',
+        'keyword-only hints: LoginHints | None = None',
+        '-> None',
+      ]),
+    }),
+    'pynteracta.google_session': dict({
+      'GoogleSession': dict({
+        'fields': list([
+          'refresh_token: str (no repr)',
+          'email: str | None (no repr)',
+          'login_at: str',
+        ]),
+        'kind': 'dataclass',
+      }),
+      'GoogleSignIn': dict({
+        'fields': list([
+          'access_token: str (no repr)',
+          'refresh_token: str (no repr)',
+          'email: str | None (no repr)',
+          'scope: str | None (default)',
+          'expires_in: int | None (default)',
+        ]),
+        'kind': 'dataclass',
+      }),
+      'KEYCHAIN_AVAILABLE': dict({
+        'kind': 'constant',
+        'value': "'available'",
+      }),
+      'ManualSignIn': dict({
+        'fields': list([
+          'auth_url: str (no repr)',
+          'redirect_uri: str',
+          'pkce: Pkce',
+        ]),
+        'kind': 'dataclass',
+      }),
+      'SessionStatus': dict({
+        'fields': list([
+          'keychain: str',
+          'session: bool | None',
+          'account: str | None (no repr)',
+          'login_at: str | None',
+        ]),
+        'kind': 'dataclass',
+      }),
+      'begin_manual_sign_in': list([
+        'keyword-only client_id: str',
+        "keyword-only scopes: Sequence[str] = ('email',)",
+        'keyword-only port: int | None = None',
+        '-> ManualSignIn',
+      ]),
+      'complete_sign_in': list([
+        'positional-or-keyword transport: HttpTransport',
+        'keyword-only code: str',
+        'keyword-only verifier: str',
+        'keyword-only client_id: str',
+        'keyword-only client_secret: str',
+        'keyword-only redirect_uri: str',
+        'keyword-only hints: LoginHints | None = None',
+        '-> GoogleSignIn',
+      ]),
+      'delete_client_secret': list([
+        'positional-or-keyword kc: Keychain',
+        'positional-or-keyword client_id: str',
+        '-> bool',
+      ]),
+      'delete_session': list([
+        'positional-or-keyword kc: Keychain',
+        'positional-or-keyword entry: str',
+        '-> bool',
+      ]),
+      'read_client_secret': list([
+        'positional-or-keyword kc: Keychain',
+        'positional-or-keyword client_id: str',
+        '-> str | None',
+      ]),
+      'read_session': list([
+        'positional-or-keyword kc: Keychain',
+        'positional-or-keyword entry: str',
+        '-> GoogleSession | None',
+      ]),
+      'renew_session': list([
+        'positional-or-keyword transport: HttpTransport',
+        'positional-or-keyword kc: Keychain',
+        'positional-or-keyword entry: str',
+        'keyword-only client_id: str',
+        'keyword-only hints: LoginHints | None = None',
+        '-> GoogleTokens',
+      ]),
+      'revoke_session': list([
+        'positional-or-keyword transport: HttpTransport',
+        'positional-or-keyword kc: Keychain',
+        'positional-or-keyword entry: str',
+        'keyword-only hints: LoginHints | None = None',
+        '-> bool',
+      ]),
+      'save_client_secret': list([
+        'positional-or-keyword kc: Keychain',
+        'positional-or-keyword client_id: str',
+        'positional-or-keyword secret: str',
+        '-> None',
+      ]),
+      'save_session': list([
+        'positional-or-keyword kc: Keychain',
+        'positional-or-keyword entry: str',
+        'positional-or-keyword signed_in: GoogleSignIn',
+        '-> GoogleSession',
+      ]),
+      'session_status': list([
+        'positional-or-keyword service: str',
+        'positional-or-keyword entry: str',
+        'keyword-only hints: LoginHints | None = None',
+        '-> SessionStatus',
+      ]),
+      'sign_in': list([
+        'positional-or-keyword transport: HttpTransport',
+        'keyword-only client_id: str',
+        'keyword-only client_secret: str',
+        "keyword-only scopes: Sequence[str] = ('email',)",
+        'keyword-only open_browser: bool = True',
+        'keyword-only timeout: float = 300.0',
+        'keyword-only on_auth_url: Callable[[str], Any] | None = None',
+        'keyword-only hints: LoginHints | None = None',
+        '-> GoogleSignIn',
+      ]),
+    }),
+    'pynteracta.keychain': dict({
+      'Keychain': dict({
+        'init': list([
+          'positional-or-keyword backend: KeyringBackend',
+          "positional-or-keyword service: str = 'pynteracta'",
+          '-> None',
+        ]),
+        'kind': 'class',
+        'members': dict({
+          'delete': list([
+            'positional-or-keyword self: <none>',
+            'positional-or-keyword entry: str',
+            '-> None',
+          ]),
+          'get': list([
+            'positional-or-keyword self: <none>',
+            'positional-or-keyword entry: str',
+            '-> str | None',
+          ]),
+          'service': list([
+            'property',
+            '-> str',
+          ]),
+          'set': list([
+            'positional-or-keyword self: <none>',
+            'positional-or-keyword entry: str',
+            'positional-or-keyword value: str',
+            '-> None',
+          ]),
+        }),
+      }),
+      'KeyringBackend': dict({
+        'kind': 'protocol',
+        'members': dict({
+          'delete_password': list([
+            'positional-or-keyword self: <none>',
+            'positional-or-keyword service: str',
+            'positional-or-keyword username: str',
+            '-> None',
+          ]),
+          'get_password': list([
+            'positional-or-keyword self: <none>',
+            'positional-or-keyword service: str',
+            'positional-or-keyword username: str',
+            '-> str | None',
+          ]),
+          'set_password': list([
+            'positional-or-keyword self: <none>',
+            'positional-or-keyword service: str',
+            'positional-or-keyword username: str',
+            'positional-or-keyword password: str',
+            '-> None',
+          ]),
+        }),
+      }),
+      'open_service_keychain': list([
+        'positional-or-keyword service: str',
+        'keyword-only install_hint: str | None = None',
+        'keyword-only unavailable_hint: str | None = None',
+        '-> Keychain',
+      ]),
+    }),
+  })
+# ---

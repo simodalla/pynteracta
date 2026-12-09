@@ -9,6 +9,9 @@ sistema, con un nome di servizio e di voce propri.
 
 Nessuna funzione di questo modulo scrive sullo standard output o legge lo standard input, e
 nessun log contiene token, segreti o l'email dell'account.
+
+I nomi in ``__all__`` sono interfaccia pubblica: una modifica incompatibile passa da una spec
+e da una nota di rottura nel changelog.
 """
 
 from __future__ import annotations
@@ -27,6 +30,26 @@ from pynteracta.exceptions import AuthenticationError, ConfigurationError
 from pynteracta.google_oauth import DEFAULT_SCOPES, GoogleTokens, LoginHints, Pkce
 from pynteracta.keychain import Keychain
 from pynteracta.transport import HttpTransport
+
+__all__ = [
+    "KEYCHAIN_AVAILABLE",
+    "GoogleSession",
+    "GoogleSignIn",
+    "ManualSignIn",
+    "SessionStatus",
+    "begin_manual_sign_in",
+    "complete_sign_in",
+    "delete_client_secret",
+    "delete_session",
+    "read_client_secret",
+    "read_session",
+    "renew_session",
+    "revoke_session",
+    "save_client_secret",
+    "save_session",
+    "session_status",
+    "sign_in",
+]
 
 _log = structlog.get_logger("pynteracta.google_session")
 
@@ -217,6 +240,7 @@ def begin_manual_sign_in(
 # ---------------------------------------------------------------------------
 
 KEYCHAIN_AVAILABLE = "available"
+"""Il valore di ``SessionStatus.keychain`` quando il portachiavi è leggibile."""
 _NO_SESSION = "No saved Google session"
 
 
