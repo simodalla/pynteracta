@@ -1,6 +1,6 @@
 # 19 – Login Google riusabile da altri pacchetti
 
-Stato: approvata
+Stato: chiusa
 Branch: `m43_login_google_riusabile`
 Requisiti del PRD: RF-026, RF-026b, RF-026c, RF-026f, RF-026g, RNF-001, RNF-001c, RNF-012,
 RNF-012a; toccati RF-002, RF-017, RF-018, RF-019, RNF-005, RNF-008; §5 (righe "Google OAuth2" e

@@ -12,9 +12,9 @@ numeri; `/sddpa:verifica` li aggiorna quando migliorano. Non si modifica a mano.
 | Comando | Esito |
 |---|---|
 | `uv run ruff check .` | verde ("All checks passed!") |
-| `uv run ruff format --check .` | verde (202 file già formattati; 104 all'adozione) |
+| `uv run ruff format --check .` | verde (207 file già formattati; 104 all'adozione) |
 | `uv run ty check` | verde (nessuna segnalazione su `src/`, generati esclusi, anche con `--python-version` 3.12, 3.13, 3.14 e 3.15; dalla spec 16 al posto di `uv run mypy src`, verde su 90 file) |
-| `uv run pytest -m "not integration and not contract"` | verde (3113 test, 115 snapshot; 717 all'adozione) |
+| `uv run pytest -m "not integration and not contract"` | verde (3336 test, 116 snapshot; 717 all'adozione) |
 | `uv run pytest -m contract` | verde (238 test; 87 all'adozione) |
 
 Esclusi dai controlli del metodo: `uv run pytest -m integration` (20 test opt-in contro un tenant
@@ -33,7 +33,7 @@ sotto `src/pynteracta/`.
 
 | Ambito | Copertura |
 |---|---|
-| Totale | 96,91 % (10380/10711 righe; 93,15 % all'adozione) |
+| Totale | 97,03 % (10577/10901 righe; 93,15 % all'adozione) |
 | `api` | 98,87 % (96,02 % all'adozione) |
 | `cli` | 96,02 % (3019/3144; 89,31 % all'adozione) |
 | `models/facade` | 96,45 % (94,74 % all'adozione) |
@@ -43,10 +43,11 @@ sotto `src/pynteracta/`.
 | `logging.py` | 97,64 % (124/127; 93,41 % all'adozione) |
 | `pagination.py` | 93,02 % |
 | `transport.py` | 98,82 % |
-| `keychain.py` | 96,49 % (spec 10) |
-| `google_oauth.py` | 98,65 % (spec 10) |
-| `google_login.py` | 95,58 % (spec 10) |
-| `mcp_server` | 97,34 % (spec 11; con il server di rete e il ponte dalla spec 14, le scritture a gruppi dalla spec 15, le correzioni della spec 17, le difese della spec 18) |
+| `keychain.py` | 100 % (spec 10; pubblico per altri pacchetti dalla spec 19) |
+| `google_oauth.py` | 98,96 % (spec 10; pubblico per altri pacchetti dalla spec 19) |
+| `google_login.py` | 97,21 % (spec 10) |
+| `google_session.py` | 100 % (spec 19) |
+| `mcp_server` | 97,35 % (spec 11; con il server di rete e il ponte dalla spec 14, le scritture a gruppi dalla spec 15, le correzioni della spec 17, le difese della spec 18) |
 | `_task_patch.py` | 100 % (spec 11) |
 | `_post_patch.py` | 100 % (spec 15) |
 | `exceptions.py`, `hooks.py`, `urls.py`, `__init__.py` | 100 % |
@@ -72,6 +73,7 @@ Indice delle funzioni esistenti, con il modulo e il requisito del PRD ([prd.md](
 - Autenticazione con service account (JWT RS512 → access token) – `auth.py`, `client.py` – RF-001
 - Autenticazione Google OAuth2 (scambio di un access token Google) – `client.py`, `api/auth.py` – RF-002
 - Login Google dal browser con sessione nel portachiavi e rinnovo automatico, `auth status`, logout con revoca, id e secret dal JSON della console (spec 10) – `google_login.py`, `google_oauth.py`, `keychain.py`, `cli/auth.py` – RF-026
+- Login Google riusabile da altri pacchetti: interfaccia pubblica dichiarata e fotografata, flusso generico senza Interacta con scope, servizio e voce di portachiavi di chi chiama, login senza browser incollando l'indirizzo di ritorno, suggerimenti di chi chiama nei messaggi (spec 19) – `google_session.py`, `google_oauth.py`, `keychain.py` – RF-026h…RF-026k, RNF-012b, RNF-001d
 - Server MCP locale su stdio (`pynteracta mcp serve`): 12 strumenti di lettura, scritture dei task con `--enable-task-writes`, stdout riservato al protocollo (spec 11) – `mcp_server/`, `cli/mcp.py` – RF-027, RNF-013
 - Server MCP di rete in sola lettura (`pynteracta mcp serve --transport http`): identità Google per persona tramite il proxy OAuth del server, archivio cifrato, TLS o reverse proxy, log senza dati personali; ponte locale `pynteracta mcp bridge` con i token nel portachiavi (spec 14) – `mcp_server/`, `cli/mcp.py` – RF-028, RF-029, RNF-014
 - Scritture del server MCP accese a gruppi (`tasks`, `comments`, `posts`, `workflow`) su stdio e in rete, con allowlist di community, tetto per sessione o per persona, prova, validazione dei campi custom e di screen, Markdown convertito in delta (spec 15) – `mcp_server/`, `_post_patch.py`, `cli/mcp.py` – RF-027, RF-028, RF-031
@@ -117,3 +119,4 @@ Indice delle funzioni esistenti, con il modulo e il requisito del PRD ([prd.md](
 | 2026-12-05 | 17 | Copertura totale 96,81 % → 96,85 %, `mcp_server` 97,15 % → 97,28 %; `cli` corretto da 95,92 % a 95,90 %: è il valore misurato sull'albero prima della spec 17 (`54d0faa`), che la spec 15 aveva lasciato senza aggiornare, non un peggioramento; unit test 2833 → 2879 |
 | 2026-12-05 | 16 | Controllo bloccante dei tipi da `uv run mypy src` a `uv run ty check` (ADR 0006); copertura totale 96,85 % → 96,89 %, `cli` 95,90 % → 96,02 %, `models/facade` 96,44 % → 96,45 %, `google_oauth.py` 98,64 % → 98,65 %; unit test 2879 → 2945; file formattati 195 → 198 (i tre file di test nuovi) |
 | 2026-12-07 | 18 | Copertura totale 96,89 % → 96,91 %, `mcp_server` 97,28 % → 97,34 %; nuovi `mcp_server/trace.py` (100 %) e `mcp_server/state_cleanup.py` (97 %); unit test 2945 → 3113; file formattati 198 → 202 |
+| 2026-12-09 | 19 | Copertura totale 96,91 % → 97,03 %, `keychain.py` 96,49 % → 100 %, `google_oauth.py` 98,65 % → 98,96 %, `google_login.py` 95,58 % → 97,21 %; nuovo `google_session.py` (100 %); `mcp_server` 97,34 % → 97,35 % (valore misurato: la differenza viene da modifiche su `main` successive alla spec 18); unit test 3113 → 3336, snapshot 115 → 116; file formattati 202 → 207 |

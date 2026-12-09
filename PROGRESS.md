@@ -2463,3 +2463,76 @@ di sicurezza del server MCP del 2026-12-07. Patch **0.19.3**.
   persona, rotazione della chiave del server.
 - Note di rilascio della 0.19.3: chi usa i soli task trova il tetto di 20 scritture per
   sessione (`--max-writes` per alzarlo).
+
+## M43 — Login Google riusabile da altri pacchetti — completata 2026-12-09
+
+Diciannovesima spec del metodo:
+[`specs/19-login-google-riusabile/`](specs/19-login-google-riusabile/) (`spec.md`, `plan.md`,
+`tasks.md`, `verifica.md`), branch `m43_login_google_riusabile`. Nasce da `pynteracta-dtm`, il
+pacchetto del datamart BigQuery di Interacta, che deve autenticare le persone con lo stesso
+login. Nessun ADR: sottorequisiti di RF-026, RNF-012 e RNF-001. Minor **0.20.0**.
+
+### Fatto
+
+- Interfaccia pubblica dichiarata (`__all__`), con una pagina di riferimento
+  (`docs/api/google_session.md`) e un test che ne fotografa nomi, firme e campi:
+  `pynteracta.keychain`, `pynteracta.google_oauth` e il nuovo `pynteracta.google_session`
+  (19-T12).
+- Scope scelti da chi chiama nell'indirizzo di consenso; scope concessi e durata dell'access
+  token nel risultato; suggerimenti di chi chiama nei messaggi d'errore (`LoginHints`);
+  trasporto per gli endpoint di Google con `User-Agent`, tempo massimo, hook e audit di chi
+  chiama (19-T04, 19-T05, 19-T07).
+- Portachiavi con il servizio di chi chiama (`open_service_keychain`), con gli stessi
+  portachiavi accettati e nessun ripiego su file (19-T03).
+- Flusso generico senza Interacta (`sign_in`), che non salva nulla, e sessione a passi
+  separati su servizio e voce di chi chiama: salvare, stato, rinnovo, eliminazione, revoca,
+  client secret per id del client (19-T08, 19-T09).
+- Login senza browser sulla stessa macchina, solo libreria: indirizzo di consenso con ritorno
+  su un loopback senza ascolto e lettura dell'indirizzo di ritorno incollato, con gli stessi
+  controlli dell'ascolto (19-T06, 19-T08).
+- `google_login` si appoggia a `google_session`: una sola copia del flusso, comportamento di
+  CLI, libreria e server MCP invariato, fissato prima da test di caratterizzazione (19-T01,
+  19-T02, 19-T11).
+- Guida "Using the Google login from another package", riga in README e home del sito, PRD
+  (RF-026h…RF-026k, RNF-012b, RNF-001d) e `CLAUDE.md` (19-T13, 19-T15).
+- Prova manuale sul client dell'ente riuscita: login di `pynteracta` invariato, anche su una
+  sessione salvata dalla versione precedente; flusso generico con `email` e BigQuery in sola
+  lettura; login con indirizzo incollato; pulizia senza revoca (19-T14).
+- La prima verifica ha trovato cinque scostamenti dalla spec, corretti da 19-T16 e 19-T17.
+- 223 unit test nuovi (3113 → 3336); copertura totale 96,91 % → 97,03 %.
+
+### Decisioni oltre la spec
+
+- Gli eventi `google.token_refreshed` e `google.session_removed` partono dal logger
+  `pynteracta.google_session`, non più da `pynteracta.google_login`; nome e campi invariati.
+- Nell'ascolto su loopback uno `state` non ASCII è uno "state mismatch" immediato invece di
+  un errore del gestore seguito da un timeout: il confronto è condiviso con l'indirizzo
+  incollato e lavora sui byte.
+- `ManualSignIn.auth_url` resta fuori dalla `repr`, diversamente dal piano: contiene lo
+  `state`.
+- Correzioni della verifica (revisione della spec del 2026-12-09): `Keychain` rifiuta un
+  servizio vuoto anche costruito a mano; `revoke_session` elimina una voce illeggibile; un
+  codice d'errore di Google seguito da un a capo diventa `unknown_error`, anche nell'ascolto
+  su loopback; uno `state` atteso vuoto non corrisponde mai.
+- La revoca resta quella di Google, che vale per il consenso al client: fa decadere anche le
+  sessioni degli altri pacchetti dello stesso account. Deciso dal maintainer il 2026-12-08:
+  avvertenza nella documentazione, la questione passa alla spec di `pynteracta-dtm`.
+
+### Follow-up
+
+- Catena delle eccezioni: su un errore di rete `TransportError.__cause__` è l'eccezione di
+  httpx, che tiene la richiesta con il suo corpo (per il login Google: codice, client secret,
+  refresh token; le chiamate a Interacta passano dallo stesso punto e vanno controllate). Non
+  compare in messaggi né traceback, ma è raggiungibile dall'oggetto. Lo stesso per l'eccezione del backend in `Keychain`
+  (`__context__`). Riguarda `transport.py` e ogni chiamata: da correggere con una spec o un
+  branch `bugfix_` (osservazioni O1 e O7 della verifica).
+- Le righe di log passano da structlog: un pacchetto che non lo configura le vede sullo
+  standard output. È documentato; `pynteracta-dtm` deve configurare i log.
+- Google scrive gli scope concessi in forma propria (`email` come indirizzo esteso, più
+  `openid`) e in ordine variabile: chi li controlla li confronta come insieme.
+- `_Session` e `_read_session` restano in `google_login.py` come alias non usati;
+  `loopback_redirect_uri` non convalida una porta data da chi chiama.
+- La pagina del login su un profilo (spec 10) dice ancora "None of these functions writes to
+  standard output" senza la precisazione sui log.
+- Note di rilascio della 0.20.0: nessuna rottura; interfaccia pubblica nuova per altri
+  pacchetti.
