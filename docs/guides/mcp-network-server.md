@@ -332,7 +332,7 @@ The other settings come from the `[mcp_server]` table of the service user's `con
 ## Errors seen by people
 
 Tool errors have the same format and categories as on the local server (see
-[Errors](mcp-server.md#errors)), with two differences:
+[Errors](mcp-server.md#errors)), with three differences:
 
 - `authentication` (Google token rejected, renewal failed, exchange refused by the tenant — for
   example a Google account not linked to an Interacta user) asks to sign in again **from the MCP
