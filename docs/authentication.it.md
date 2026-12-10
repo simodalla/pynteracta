@@ -469,7 +469,7 @@ l'email dell'account non viene mai registrata nei log.
     se vuoi recuperare lo spazio). I file scritti dalla v0.9.2 e precedenti non hanno `api_base`
     e quel controllo li accetta ancora, quindi anche tornare a una versione precedente funziona.
 - Cartella predefinita: `~/.config/pynteracta/tokens/` (Linux/macOS, XDG; rispetta
-  `XDG_CONFIG_HOME`). Windows: `%LOCALAPPDATA%\pynteracta\tokens\`.
+  `XDG_CONFIG_HOME`). Windows: `%LOCALAPPDATA%\pynteracta\pynteracta\tokens\`.
 - Permessi del file: `0o600`; della cartella: `0o700`.
 
 #### POSIX (Linux/macOS) { #posix-linuxmacos }

@@ -463,7 +463,7 @@ messages; the account email is never logged.
     written by v0.9.2 and earlier carry no `api_base` and are still accepted by that check, so
     downgrading is not broken either.
 - Default dir: `~/.config/pynteracta/tokens/` (Linux/macOS, XDG; respects `XDG_CONFIG_HOME`).
-  Windows: `%LOCALAPPDATA%\pynteracta\tokens\`.
+  Windows: `%LOCALAPPDATA%\pynteracta\pynteracta\tokens\`.
 - File permissions: `0o600`; directory: `0o700`.
 
 #### POSIX (Linux/macOS)
