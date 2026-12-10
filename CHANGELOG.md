@@ -1,6 +1,18 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.20.1] - 2026-12-10
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.20.0
+- PROGRESS, follow-up della M43 chiusi dal bugfix della catena delle eccezioni
+- Release v0.20.1, riga di ROADMAP a shipped
+
+### Fixes
+
+- **auth**: Eccezioni senza catena verso httpx e portachiavi, porta di loopback convalidata
+
 ## [0.20.0] - 2026-12-09
 
 ### Chores
