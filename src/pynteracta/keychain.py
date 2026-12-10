@@ -85,30 +85,44 @@ class Keychain:
         """Il nome del servizio a cui appartengono le voci."""
         return self._service
 
+    # Gli errori del backend si sollevano fuori dai blocchi ``except``: ``from None`` nasconde
+    # l'eccezione originale ma la lascia in ``__context__``, e quella può portare il valore.
+
     def get(self, entry: str) -> str | None:
         """Il valore della voce, o ``None`` se non c'è."""
         _check_entry(entry)
+        error: ConfigurationError | None = None
+        value: str | None = None
         try:
-            return self._backend.get_password(self._service, entry)
+            value = self._backend.get_password(self._service, entry)
         except Exception as exc:
-            raise _keychain_error("read", exc) from None
+            error = _keychain_error("read", exc)
+        if error is not None:
+            raise error
+        return value
 
     def set(self, entry: str, value: str) -> None:
         """Scrive (o sostituisce) la voce."""
         _check_entry(entry)
+        error: ConfigurationError | None = None
         try:
             self._backend.set_password(self._service, entry, value)
         except Exception as exc:
-            raise _keychain_error("write", exc) from None
+            error = _keychain_error("write", exc)
+        if error is not None:
+            raise error
 
     def delete(self, entry: str) -> None:
         """Elimina la voce; una voce assente non è un errore."""
         if self.get(entry) is None:
             return
+        error: ConfigurationError | None = None
         try:
             self._backend.delete_password(self._service, entry)
         except Exception as exc:
-            raise _keychain_error("delete", exc) from None
+            error = _keychain_error("delete", exc)
+        if error is not None:
+            raise error
 
 
 def _check_service(service: str) -> None:
@@ -174,11 +188,12 @@ def open_service_keychain(
         keyring = importlib.import_module("keyring")
     except ImportError:
         raise ConfigurationError(_with_hint(_MISSING_KEYRING, install_hint)) from None
+    backend: Any = None
     try:
         backend = keyring.get_keyring()
     except Exception:
-        raise ConfigurationError(_with_hint(_NO_KEYCHAIN, unavailable_hint)) from None
-    if not _is_accepted(backend):
+        backend = None
+    if backend is None or not _is_accepted(backend):
         raise ConfigurationError(_with_hint(_NO_KEYCHAIN, unavailable_hint))
     return Keychain(backend, service)
 

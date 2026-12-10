@@ -149,7 +149,8 @@ class TestKeychainEntries:
             assert CLIENT_SECRET not in str(info.value)
             assert CLIENT_SECRET not in repr(info.value)
             assert info.value.__cause__ is None
-            assert info.value.__suppress_context__
+            # Nemmeno ``__context__``: ``from None`` lo nasconde ma lo lascia raggiungibile.
+            assert info.value.__context__ is None
 
 
 class TestPackaging:
@@ -282,6 +283,7 @@ class TestServiceKeychain:
             keychain.open_service_keychain("svc-a")
         assert info.value.args[0] == "No system keychain available."
         assert info.value.__cause__ is None
+        assert info.value.__context__ is None
 
     # criterio: 19-C10
     @pytest.mark.parametrize("service", ["", "   ", "\t\n"], ids=["empty", "spaces", "blank"])

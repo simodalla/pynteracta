@@ -468,6 +468,10 @@ class TestManualSignIn:
         consent = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(fixed.auth_url).query))
         assert consent["scope"] == "email"
 
+    def test_invalid_port_is_refused(self) -> None:
+        with pytest.raises(ConfigurationError, match="Invalid loopback port"):
+            google_session.begin_manual_sign_in(client_id=CLIENT_ID, port=70000)
+
     # criterio: 19-C02
     @pytest.mark.parametrize(
         "scopes", [[], [""], ["email profile"], "email"], ids=["empty", "blank", "space", "str"]

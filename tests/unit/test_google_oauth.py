@@ -899,6 +899,19 @@ class TestLoopbackRedirectUri:
     def test_port_given_by_the_caller(self) -> None:
         assert google_oauth.loopback_redirect_uri(53124) == REDIRECT
 
+    @pytest.mark.parametrize("port", [1, 65535], ids=["lowest", "highest"])
+    def test_port_at_the_edges_of_the_range(self, port: int) -> None:
+        assert google_oauth.loopback_redirect_uri(port) == f"http://127.0.0.1:{port}"
+
+    @pytest.mark.parametrize(
+        "port",
+        [0, -1, 65536, 100000, True, "8080", 8080.0],
+        ids=["zero", "negative", "above", "far-above", "bool", "str", "float"],
+    )
+    def test_invalid_port_is_refused(self, port: Any) -> None:
+        with pytest.raises(ConfigurationError, match="Invalid loopback port"):
+            google_oauth.loopback_redirect_uri(port)
+
     def test_same_shape_as_the_listener(self) -> None:
         with google_oauth.LoopbackReceiver() as receiver:
             port = receiver.address[1]
