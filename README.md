@@ -146,7 +146,7 @@ pynteracta --version
 
 ## Configuration
 
-Config file: `~/.config/pynteracta/config.toml` (Linux/macOS, XDG; `%LOCALAPPDATA%\pynteracta\`
+Config file: `~/.config/pynteracta/config.toml` (Linux/macOS, XDG; `%LOCALAPPDATA%\pynteracta\pynteracta\`
 on Windows).
 
 ```toml

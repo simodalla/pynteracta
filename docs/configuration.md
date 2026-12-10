@@ -13,7 +13,7 @@ Location:
 
 - Linux/macOS: `$XDG_CONFIG_HOME/pynteracta/config.toml`, i.e. `~/.config/pynteracta/config.toml`
   by default (XDG convention on both platforms — **not** `~/Library/Application Support` on macOS).
-- Windows: `platformdirs.user_config_dir("pynteracta")`, i.e. `%LOCALAPPDATA%\pynteracta\config.toml`.
+- Windows: `platformdirs.user_config_dir("pynteracta")`, i.e. `%LOCALAPPDATA%\pynteracta\pynteracta\config.toml`.
 - Override the path with `PYNTERACTA_CONFIG_FILE` or `--config-file`.
 
 ```toml
