@@ -2536,3 +2536,41 @@ login. Nessun ADR: sottorequisiti di RF-026, RNF-012 e RNF-001. Minor **0.20.0**
   standard output" senza la precisazione sui log.
 - Note di rilascio della 0.20.0: nessuna rottura; interfaccia pubblica nuova per altri
   pacchetti.
+
+## Bugfix — Follow-up della M43: catena delle eccezioni e pulizie del login — completata 2026-12-10
+
+Branch `bugfix_catena_eccezioni`, unito a `main` (`--no-ff`). Nessuna spec: chiude i
+follow-up della [M43](#m43--login-google-riusabile-da-altri-pacchetti--completata-2026-12-09)
+senza cambiare l'interfaccia pubblica. Patch **0.20.1** al prossimo rilascio.
+
+### Fatto
+
+- `transport.py`: su timeout ed errori di rete il `TransportError` si solleva fuori dal blocco
+  `except`; né `__cause__` né `__context__` portano più l'eccezione di httpx con la richiesta e
+  il suo corpo (osservazione O1 della verifica della spec 19). Vale per le chiamate a Google e
+  a Interacta, che passano dallo stesso punto.
+- `keychain.py`: lo stesso per gli errori del backend in `get`, `set` e `delete` e per il
+  fallimento di `get_keyring()`; `from None` nascondeva l'eccezione ma la lasciava in
+  `__context__` (osservazione O7).
+- `google_oauth.loopback_redirect_uri` rifiuta con `ConfigurationError` una porta che non sia un
+  intero tra 1 e 65535 (anche `bool`, stringhe e float); vale anche per
+  `google_session.begin_manual_sign_in`.
+- Rimossi da `google_login.py` gli alias non usati `_Session` e `_read_session`.
+- `docs/authentication.md`: la pagina del login su un profilo precisa che le righe di log
+  passano da structlog e, senza configurazione, finiscono sullo standard output.
+- 12 unit test nuovi (3336 → 3348), tutti provati in rosso senza la correzione; le asserzioni
+  `__suppress_context__` dei test del portachiavi diventano `__context__ is None`. Copertura
+  totale 97 %.
+
+### Decisioni oltre il follow-up
+
+- Il traceback del `TransportError` contiene ancora il frame di `_send` con le sue variabili,
+  corpo della richiesta compreso: vale per qualunque eccezione che attraversi una funzione, e
+  lo stesso corpo è già nelle mani di chi chiama. Non dipende dalla concatenazione: lasciato
+  com'è.
+- La porta 0 è rifiutata: in un indirizzo di ritorno non ha senso.
+
+### Follow-up
+
+- Restano aperti i due punti informativi della M43, già documentati: la configurazione dei log
+  in `pynteracta-dtm` e il confronto degli scope concessi come insieme.

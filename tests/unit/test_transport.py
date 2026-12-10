@@ -110,6 +110,46 @@ def test_network_error_maps_to_transport_error() -> None:
             _make_transport().request("GET", _PATH)
 
 
+_GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+_FORM_SECRET = "fake-refresh-token-do-not-use"
+
+
+def _chain(err: BaseException) -> list[BaseException]:
+    """Tutte le eccezioni raggiungibili da ``err`` per ``__cause__`` e ``__context__``."""
+    seen: list[BaseException] = []
+    stack: list[BaseException | None] = [err.__cause__, err.__context__]
+    while stack:
+        current = stack.pop()
+        if current is None or any(current is s for s in seen):
+            continue
+        seen.append(current)
+        stack.extend([current.__cause__, current.__context__])
+    return seen
+
+
+@pytest.mark.parametrize(
+    "exc_type", [httpx.ConnectError, httpx.ReadTimeout], ids=["network", "timeout"]
+)
+def test_transport_error_carries_no_httpx_exception(exc_type: type[httpx.HTTPError]) -> None:
+    """L'errore non porta con sé l'eccezione di httpx, che tiene la richiesta e il suo corpo."""
+
+    def _fail(request: httpx.Request) -> httpx.Response:
+        raise exc_type("boom", request=request)
+
+    with respx.mock:
+        respx.post(_GOOGLE_TOKEN_URL).mock(side_effect=_fail)
+        with pytest.raises(TransportError) as exc_info:
+            _make_transport().request_external(
+                "POST", _GOOGLE_TOKEN_URL, form={"refresh_token": _FORM_SECRET}
+            )
+    err = exc_info.value
+    assert err.__cause__ is None
+    assert err.__context__ is None
+    assert _chain(err) == []
+    assert _FORM_SECRET not in str(err)
+    assert _FORM_SECRET not in repr(err)
+
+
 # ---------------------------------------------------------------------------
 # Carried fields on exceptions
 # ---------------------------------------------------------------------------

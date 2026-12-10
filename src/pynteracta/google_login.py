@@ -53,11 +53,6 @@ _HINTS = google_oauth.LoginHints(
 )
 
 
-# Forma e lettura della sessione stanno in google_session (spec 19); i nomi di prima restano.
-_Session = google_session.GoogleSession
-_read_session = google_session.read_session
-
-
 def _api_base(profile: Profile) -> str:
     return build_api_base(str(profile.base_url), profile.base_path, profile.api_version)
 

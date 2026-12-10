@@ -217,10 +217,10 @@ def begin_manual_sign_in(
     Args:
         client_id: id del client OAuth "Desktop app" dell'ente.
         scopes: scope da chiedere; il solo ``email`` se non indicati.
-        port: porta dell'indirizzo di ritorno; casuale se non indicata.
+        port: porta dell'indirizzo di ritorno, tra 1 e 65535; casuale se non indicata.
 
     Raises:
-        ConfigurationError: scope non validi.
+        ConfigurationError: scope non validi o porta fuori intervallo.
     """
     checked = google_oauth._check_scopes(scopes)
     pkce = google_oauth.new_pkce()

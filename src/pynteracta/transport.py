@@ -266,7 +266,14 @@ class HttpTransport:
         data: dict[str, str] | None = None,
         files: Any = None,
     ) -> tuple[httpx.Response, float]:
-        """Invia la richiesta una sola volta; timeout e rete diventano :class:`TransportError`."""
+        """Invia la richiesta una sola volta; timeout e rete diventano :class:`TransportError`.
+
+        L'errore si solleva fuori dal blocco ``except``: l'eccezione di httpx tiene la richiesta
+        con il suo corpo (codici, client secret, refresh token), quindi non deve restare
+        raggiungibile né da ``__cause__`` né da ``__context__``.
+        """
+        error_type: str | None = None
+        message = ""
         try:
             start = time.perf_counter()
             response = self._client.request(
@@ -274,17 +281,15 @@ class HttpTransport:
             )
             elapsed_ms = (time.perf_counter() - start) * 1000.0
         except httpx.TimeoutException as exc:
-            _log.warning("http.error", error_type="timeout", message=str(exc))
-            err = TransportError(str(exc), request_method=method, request_url=redacted_url)
-            if self._hooks is not None:
-                self._hooks.on_error(err)
-            raise err from exc
+            error_type, message = "timeout", str(exc)
         except httpx.NetworkError as exc:
-            _log.warning("http.error", error_type="network", message=str(exc))
-            err = TransportError(str(exc), request_method=method, request_url=redacted_url)
+            error_type, message = "network", str(exc)
+        if error_type is not None:
+            _log.warning("http.error", error_type=error_type, message=message)
+            err = TransportError(message, request_method=method, request_url=redacted_url)
             if self._hooks is not None:
                 self._hooks.on_error(err)
-            raise err from exc
+            raise err
         return response, elapsed_ms
 
     def _emit_response(

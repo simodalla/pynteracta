@@ -559,9 +559,15 @@ def loopback_redirect_uri(port: int | None = None) -> str:
     Serve quando la persona dà il consenso dal browser di un'altra macchina e poi incolla
     l'indirizzo a cui Google l'ha rimandata. Senza ``port`` la porta è casuale tra 49152 e
     65535: è improbabile che sia in uso, e l'indirizzo di un altro login non coincide.
+
+    Raises:
+        ConfigurationError: ``port`` non è un intero tra 1 e 65535.
     """
     if port is None:
         port = _DYNAMIC_PORT_MIN + secrets.randbelow(_PORT_END - _DYNAMIC_PORT_MIN)
+    # ``bool`` è sottoclasse di ``int``: ``True`` non è una porta.
+    elif isinstance(port, bool) or not isinstance(port, int) or not 0 < port < _PORT_END:
+        raise ConfigurationError(f"Invalid loopback port: an integer from 1 to {_PORT_END - 1}.")
     return f"http://{_LOOPBACK}:{port}"
 
 

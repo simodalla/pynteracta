@@ -232,8 +232,11 @@ print(google_login.status("prod").google_session)
 google_login.logout("prod")
 ```
 
-None of these functions writes to standard output. See the
-[API reference](api/google_login.md).
+None of these functions writes to standard output. Their log lines go through `structlog`
+and follow your program's configuration: with `structlog` left unconfigured they are printed
+to standard output, so configure logging before the first call, for example with
+`pynteracta.logging.setup_default_logging()`, which writes to standard error (see
+[Logging](logging.md)). See the [API reference](api/google_login.md).
 
 **Creating the OAuth client (once per organization)**
 
