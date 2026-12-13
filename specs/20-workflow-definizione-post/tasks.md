@@ -77,7 +77,7 @@ finti e generici, nessun dato reale di un ente.
   4. commit `fix(posts): la convalida dei filtri sulle schermate usa i campi delle schermate
      del workflow (20-T04)`.
 
-### [ ] T05 – Comando `communities workflow`
+### [x] T05 – Comando `communities workflow`
 
 - Criteri: 20-C10, 20-C11, 20-C12, 20-C13, 20-C14
 - Dipende da: T03

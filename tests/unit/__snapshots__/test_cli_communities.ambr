@@ -218,3 +218,63 @@
   
   '''
 # ---
+# name: TestCommunitiesWorkflow.test_fields_json
+  '''
+  [
+    {
+      "id": 2201,
+      "label": "Esito",
+      "type": "ENUM"
+    },
+    {
+      "id": 2202,
+      "label": "Codice di revisione",
+      "type": 99
+    },
+    {
+      "id": 2203,
+      "label": "Data di revisione",
+      "type": "DATE"
+    }
+  ]
+  
+  '''
+# ---
+# name: TestCommunitiesWorkflow.test_fields_table
+  '''
+     Workflow fields — Community 79    
+  ┏━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━┓
+  ┃ id   ┃ label               ┃ type ┃
+  ┡━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━┩
+  │ 2201 │ Esito               │ ENUM │
+  │ 2202 │ Codice di revisione │ 99   │
+  │ 2203 │ Data di revisione   │ DATE │
+  └──────┴─────────────────────┴──────┘
+  
+  '''
+# ---
+# name: TestCommunitiesWorkflow.test_states_and_transitions_table[states]
+  '''
+        Workflow states — Community 79      
+  ┏━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┓
+  ┃ id ┃ name         ┃ initial ┃ terminal ┃
+  ┡━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━┩
+  │ 31 │ Bozza        │ True    │ False    │
+  │ 32 │ In revisione │ False   │ False    │
+  │ 33 │ Chiuso       │ False   │ True     │
+  └────┴──────────────┴─────────┴──────────┘
+  
+  '''
+# ---
+# name: TestCommunitiesWorkflow.test_states_and_transitions_table[transitions]
+  '''
+                  Workflow transitions — Community 79                 
+  ┏━━━━┳━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━┓
+  ┃ id ┃ name               ┃ from_state ┃ to_state     ┃ has_screen ┃
+  ┡━━━━╇━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━┩
+  │ 41 │ Invia in revisione │ Bozza      │ In revisione │ True       │
+  │ 42 │ Chiudi             │            │ Chiuso       │ False      │
+  └────┴────────────────────┴────────────┴──────────────┴────────────┘
+  
+  '''
+# ---
