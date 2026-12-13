@@ -412,3 +412,159 @@ class TestCliLoggingNotDuplicated:
         assert result.exit_code == 0
         assert result.stderr.count("http.response") == 1
         assert len(root.handlers) == 1
+
+
+# ---------------------------------------------------------------------------
+# Spec 20: communities workflow
+# ---------------------------------------------------------------------------
+
+_WORKFLOW_PATH = "communication/settings/communities/79/post-definition"
+
+
+def _no_workflow() -> dict[str, object]:
+    payload = load_payload("post_definition_workflow.json")
+    del payload["workflowDefinition"]
+    return payload
+
+
+class TestCommunitiesWorkflow:
+    # criterio: 20-C10
+    @respx.mock
+    def test_fields_table(self, runner: CliRunner, snapshot: object) -> None:
+        route = mock_json("GET", _WORKFLOW_PATH, load_payload("post_definition_workflow.json"))
+        result = runner.invoke(app, ["communities", "workflow", "79"], env=BASE_ENV)
+        assert result.exit_code == 0, result.output
+        assert route.call_count == 1
+        assert result.output == snapshot
+
+    # criterio: 20-C10
+    # criterio: 20-C14
+    @respx.mock
+    def test_fields_json(self, runner: CliRunner, snapshot: object) -> None:
+        mock_json("GET", _WORKFLOW_PATH, load_payload("post_definition_workflow.json"))
+        result = runner.invoke(
+            app, ["--output", "json", "communities", "workflow", "79"], env=BASE_ENV
+        )
+        assert result.exit_code == 0, result.output
+        rows = json.loads(result.output)
+        assert rows == [
+            {"id": 2201, "label": "Esito", "type": "ENUM"},
+            {"id": 2202, "label": "Codice di revisione", "type": 99},
+            {"id": 2203, "label": "Data di revisione", "type": "DATE"},
+        ]
+        assert result.output == snapshot
+
+    # criterio: 20-C11
+    @pytest.mark.parametrize("view", ["states", "transitions"])
+    @respx.mock
+    def test_states_and_transitions_table(
+        self, runner: CliRunner, snapshot: object, view: str
+    ) -> None:
+        mock_json("GET", _WORKFLOW_PATH, load_payload("post_definition_workflow.json"))
+        result = runner.invoke(app, ["communities", "workflow", "79", "--show", view], env=BASE_ENV)
+        assert result.exit_code == 0, result.output
+        assert result.output == snapshot
+
+    # criterio: 20-C11
+    @respx.mock
+    def test_states_and_transitions_json(self, runner: CliRunner) -> None:
+        mock_json("GET", _WORKFLOW_PATH, load_payload("post_definition_workflow.json"))
+        states = runner.invoke(
+            app,
+            ["--output", "json", "communities", "workflow", "79", "--show", "states"],
+            env=BASE_ENV,
+        )
+        assert json.loads(states.output) == [
+            {"id": 31, "name": "Bozza", "initial": True, "terminal": False},
+            {"id": 32, "name": "In revisione", "initial": False, "terminal": False},
+            {"id": 33, "name": "Chiuso", "initial": False, "terminal": True},
+        ]
+        transitions = runner.invoke(
+            app,
+            ["--output", "json", "communities", "workflow", "79", "--show", "TRANSITIONS"],
+            env=BASE_ENV,
+        )
+        assert json.loads(transitions.output) == [
+            {
+                "id": 41,
+                "name": "Invia in revisione",
+                "from_state": "Bozza",
+                "to_state": "In revisione",
+                "has_screen": True,
+            },
+            {
+                "id": 42,
+                "name": "Chiudi",
+                "from_state": None,
+                "to_state": "Chiuso",
+                "has_screen": False,
+            },
+        ]
+
+    # criterio: 20-C12
+    @respx.mock
+    def test_invalid_show_is_usage_error(self, runner: CliRunner) -> None:
+        route = mock_json("GET", _WORKFLOW_PATH, load_payload("post_definition_workflow.json"))
+        result = runner.invoke(
+            app, ["communities", "workflow", "79", "--show", "bogus"], env=BASE_ENV
+        )
+        assert result.exit_code == 2  # noqa: PLR2004
+        assert route.call_count == 0
+
+    # criterio: 20-C13
+    @pytest.mark.parametrize("view", ["fields", "states", "transitions"])
+    @respx.mock
+    def test_without_workflow(self, runner: CliRunner, view: str) -> None:
+        mock_json("GET", _WORKFLOW_PATH, _no_workflow())
+        table = runner.invoke(app, ["communities", "workflow", "79", "--show", view], env=BASE_ENV)
+        assert table.exit_code == 0, table.output
+        assert "No results." in table.output
+        as_json = runner.invoke(
+            app,
+            ["--output", "json", "communities", "workflow", "79", "--show", view],
+            env=BASE_ENV,
+        )
+        assert as_json.exit_code == 0, as_json.output
+        assert json.loads(as_json.output) == []
+
+    # criterio: 20-C14
+    @respx.mock
+    def test_fields_option(self, runner: CliRunner) -> None:
+        mock_json("GET", _WORKFLOW_PATH, load_payload("post_definition_workflow.json"))
+        result = runner.invoke(
+            app,
+            ["--output", "json", "communities", "workflow", "79", "--fields", "id,label"],
+            env=BASE_ENV,
+        )
+        assert result.exit_code == 0, result.output
+        rows = json.loads(result.output)
+        assert [set(row) for row in rows] == [{"id", "label"}] * 3
+        assert rows[0] == {"id": 2201, "label": "Esito"}
+
+    # criterio: 20-C14
+    @respx.mock
+    def test_full_option(self, runner: CliRunner) -> None:
+        mock_json("GET", _WORKFLOW_PATH, load_payload("post_definition_workflow.json"))
+        result = runner.invoke(
+            app,
+            ["--output", "json", "communities", "workflow", "79", "--full"],
+            env=BASE_ENV,
+        )
+        assert result.exit_code == 0, result.output
+        rows = json.loads(result.output)
+        assert rows[0]["visibleInEdit"] is True
+        assert rows[0]["externalId"] == "esito"
+
+    # criterio: 20-C14
+    @respx.mock
+    def test_export_json(self, runner: CliRunner, tmp_path: Path) -> None:
+        mock_json("GET", _WORKFLOW_PATH, load_payload("post_definition_workflow.json"))
+        target = tmp_path / "out.json"
+        result = runner.invoke(
+            app, ["communities", "workflow", "79", "--export", str(target)], env=BASE_ENV
+        )
+        assert result.exit_code == 0, result.output
+        assert "Wrote 3 records" in result.output
+        rows = json.loads(target.read_text(encoding="utf-8"))
+        assert [row["id"] for row in rows] == [2201, 2202, 2203]
+        assert set(rows[0]) == {"id", "label", "type"}

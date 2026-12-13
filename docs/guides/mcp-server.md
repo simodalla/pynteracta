@@ -102,7 +102,7 @@ Tool names and descriptions are in English; you can write to the model in any la
 | `get_current_identity` | The authenticated user, the identity type, the profile, the tenant, the writes enabled on the server and those still possible in the session, and any startup warning |
 | `list_communities` | The communities whose posts you can read |
 | `get_community` | One community: name, description, member count, web link |
-| `get_post_definition` | Custom fields (with the catalog id of catalog fields) and workflow states of a community |
+| `get_post_definition` | Custom fields (with the catalog id of catalog fields), workflow states and workflow screen fields (id, label, type) of a community |
 | `search_posts` | Posts of one community, filtered by text, title, authors, creation and modification dates, workflow states, hashtags, followed, mentioned, to manage, standard tasks to manage, workflow transitions to perform, and custom fields |
 | `list_global_stream` | Recent posts across all the communities you can read |
 | `get_post` | One post: title, plain-text description, author, dates, workflow state, custom field values with their labels, hashtags, task and attachment counts, web link |

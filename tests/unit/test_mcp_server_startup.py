@@ -310,6 +310,8 @@ _SPEC_15_TOOLS = {"get_post_capabilities"}
 _SPEC_15_DESCRIPTIONS = {"create_task", "edit_task"}
 # Strumenti di cui la spec 18 cambia la descrizione: il tetto vale anche per i task (ADR 0008).
 _SPEC_18_DESCRIPTIONS = {"create_task", "edit_task", "delete_task"}
+# Strumenti di cui la spec 20 cambia la descrizione: i campi delle schermate del workflow.
+_SPEC_20_DESCRIPTIONS = {"get_post_definition"}
 
 
 class TestToolListSinceSpec11:
@@ -330,7 +332,10 @@ class TestToolListSinceSpec11:
         new_identity["description"] = old_identity["description"]
         old_descriptions = {t["name"]: t["description"] for t in frozen}
         for tool in current:
-            if tool["name"] in _SPEC_15_DESCRIPTIONS | _SPEC_18_DESCRIPTIONS:
+            if (
+                tool["name"]
+                in _SPEC_15_DESCRIPTIONS | _SPEC_18_DESCRIPTIONS | _SPEC_20_DESCRIPTIONS
+            ):
                 tool["description"] = old_descriptions[tool["name"]]
         assert current == frozen
 

@@ -2574,3 +2574,45 @@ senza cambiare l'interfaccia pubblica. Patch **0.20.1** al prossimo rilascio.
 
 - Restano aperti i due punti informativi della M43, già documentati: la configurazione dei log
   in `pynteracta-dtm` e il confronto degli scope concessi come insieme.
+
+## M44 — Workflow nella definizione dei post — completata 2026-12-13
+
+Ventesima spec del metodo:
+[`specs/20-workflow-definizione-post/`](specs/20-workflow-definizione-post/) (`spec.md`,
+`plan.md`, `tasks.md`, `verifica.md`), branch `m44_workflow_definizione_post`. Nasce da
+`pynteracta-dtm` (spec 04 "Catalogo del datamart"), che deve dare un'etichetta alle colonne
+`wf_<id>_…` senza leggere i DTO generati. Nessun ADR: sottorequisiti di RF-007 e RF-006,
+precisazione di RF-027b. Minor **0.21.0**.
+
+### Fatto
+
+- Facciate `PostWorkflowDefinition`, `WorkflowScreenFieldDefinition` (id, etichetta, tipo come
+  `FieldType` più `type_raw`, valori enumerativi), `WorkflowState` e `WorkflowTransition`,
+  esportate da `pynteracta.models` e `pynteracta.models.facade`; `PostDefinition.workflow` e la
+  scorciatoia `PostDefinition.workflow_screen_fields`, anche in `PostDefinitionMap` (20-T02,
+  20-T03).
+- Correzione: la convalida dei filtri sui campi delle schermate (`screen=True`, `validate_with=`,
+  `posts list --screen-field-filter … --validate`) controllava i campi custom; ora controlla i
+  campi delle schermate del workflow (20-T04).
+- Comando `communities workflow COMMUNITY_ID [--show fields|states|transitions]` (20-T05).
+- `get_post_definition` restituisce `workflow_screen_fields` (20-T06).
+- Documentazione del sito in inglese e italiano, PRD (RF-007b, RF-007c, RF-006e, RF-027b)
+  (20-T07, 20-T08).
+- 54 unit test nuovi (3399 → 3453), 4 snapshot nuovi; copertura totale 97,03 % → 97,08 %.
+
+### Decisioni oltre la spec
+
+- Il tipo di un campo delle schermate non noto è un numero nella CLI (come in
+  `communities post-definition`) e una stringa nel server MCP (come i campi custom di
+  `get_post_definition`).
+- Un oggetto malformato dentro il workflow solleva l'errore di validazione di pydantic, come
+  `field_definitions`; si saltano solo gli elementi che non sono oggetti (deciso nel piano).
+- `--show` accetta i valori senza distinzione di maiuscole, come `--level`.
+
+### Follow-up
+
+- `PostCapabilities.workflow_permitted_operations` resta una lista di DTO generati: passarla a
+  `WorkflowTransition` sarebbe un cambio incompatibile (fuori ambito della spec).
+- Note di rilascio della 0.21.0: per chi usava `--screen-field-filter … --validate` (o
+  `validate_with=` con `screen_field_filters`) con id di campi custom, quei filtri ora sono
+  rifiutati; gli id giusti li elenca `communities workflow`.

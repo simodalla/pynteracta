@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""communities sub-commands: list, list-by-view-post, details, post-definition, post-definitions."""
+"""communities sub-commands: list, list-by-view-post, details, post-definition, post-definitions,
+workflow."""
 
 from __future__ import annotations
 
@@ -29,7 +30,13 @@ from pynteracta.cli._common import (
     validate_full_fields,
 )
 from pynteracta.exceptions import InteractaError
-from pynteracta.models.facade.communities import FieldType, ViewPostCapabilityLevel
+from pynteracta.models.facade.communities import (
+    FieldType,
+    ViewPostCapabilityLevel,
+    WorkflowScreenFieldDefinition,
+    WorkflowState,
+    WorkflowTransition,
+)
 
 app = typer.Typer(help="Community settings commands.", no_args_is_help=True)
 
@@ -334,5 +341,99 @@ def communities_post_definitions(  # noqa: PLR0913
         raise handle_error(exc, console=console) from exc
 
 
+class WorkflowView(StrEnum):
+    """Che cosa elenca ``communities workflow`` (spec 20)."""
+
+    FIELDS = "fields"
+    STATES = "states"
+    TRANSITIONS = "transitions"
+
+
+def _workflow_field_row(field: WorkflowScreenFieldDefinition) -> dict[str, object]:
+    kind = field.type
+    return {
+        "id": field.id,
+        "label": field.label,
+        "type": kind.name if kind is not None else field.type_raw,
+    }
+
+
+def _workflow_state_row(state: WorkflowState) -> dict[str, object]:
+    return {
+        "id": state.id,
+        "name": state.name,
+        "initial": state.initial,
+        "terminal": state.terminal,
+    }
+
+
+def _workflow_transition_row(transition: WorkflowTransition) -> dict[str, object]:
+    from_state = transition.from_state
+    to_state = transition.to_state
+    return {
+        "id": transition.id,
+        "name": transition.name,
+        "from_state": from_state.name if from_state is not None else None,
+        "to_state": to_state.name if to_state is not None else None,
+        "has_screen": transition.has_screen,
+    }
+
+
+@app.command("workflow")
+def communities_workflow(  # noqa: PLR0913
+    ctx: typer.Context,
+    community_id: Annotated[int, typer.Argument(help="Community ID.")],
+    show: Annotated[
+        WorkflowView,
+        typer.Option(
+            "--show",
+            case_sensitive=False,
+            help="What to list: screen fields (default), states or transitions.",
+        ),
+    ] = WorkflowView.FIELDS,
+    output: OutputOption = None,
+    full: FullOption = False,
+    fields: FieldsOption = None,
+    export: ExportOption = None,
+    export_format: ExportFormatOption = None,
+) -> None:
+    """Show the workflow of a community's post definition: screen fields, states or transitions."""
+    state: CliState = ctx.obj
+    console = make_console(state)
+    validate_full_fields(full, fields)
+    validate_export_options(export, export_format)
+    try:
+        with build_client(state) as client:
+            workflow = client.communities.post_definition(community_id).workflow
+
+        items: list[Any]
+        curated: Any
+        if show is WorkflowView.STATES:
+            items = workflow.states if workflow is not None else []
+            curated = _workflow_state_row
+        elif show is WorkflowView.TRANSITIONS:
+            items = workflow.transitions if workflow is not None else []
+            curated = _workflow_transition_row
+        else:
+            items = workflow.screen_fields if workflow is not None else []
+            curated = _workflow_field_row
+
+        render_output(
+            resolve_output(state, output),
+            items,
+            curated,
+            full=full,
+            fields=fields,
+            console=console,
+            title=f"Workflow {show.value} — Community {community_id}",
+            export_path=export,
+            export_format=export_format,
+            quiet=state.quiet,
+        )
+        raise typer.Exit(EXIT_SUCCESS)
+    except InteractaError as exc:
+        raise handle_error(exc, console=console) from exc
+
+
 # Keep FieldType in scope so it's importable from this module for tests.
-__all__ = ["FieldType", "ViewPostLevelChoice", "app"]
+__all__ = ["FieldType", "ViewPostLevelChoice", "WorkflowView", "app"]

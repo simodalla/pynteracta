@@ -700,13 +700,16 @@ Stessa grammatica, stesso parser e stessa tabella dei `TYPE_ID` di `--field-filt
 vengono inviate come `screenFieldFilters` (campi delle schermate di workflow) invece che come
 `postFieldFilters` (campi personalizzati del post). Le due opzioni si combinano liberamente e sono
 entrambe ripetibili. Gli id di colonna dei campi di schermata sono gli id dei campi delle
-schermate di workflow definiti nella definizione dei post della community. I valori passano senza
-convalida lato client, come per `--field-filter`.
+schermate di workflow definiti nella definizione dei post della community (li elenca
+`communities workflow COMMUNITY_ID`). I valori passano senza convalida lato client, come per
+`--field-filter`.
 
 **Convalida facoltativa (`--validate`):**
 
 Con `--validate`, il comando legge una volta la definizione dei post della community e controlla
-ogni `--field-filter` / `--screen-field-filter` prima dell'invio: l'id di colonna deve esistere,
+ogni `--field-filter` / `--screen-field-filter` prima dell'invio: l'id di colonna deve esistere
+(tra i campi personalizzati per `--field-filter`, tra i campi delle schermate di workflow per
+`--screen-field-filter`),
 il `TYPE_ID` deve corrispondere al tipo di campo quando l'abbinamento è noto, e i parametri di
 tipo enum devono essere id di valori validi. Un controllo fallito termina con codice 6
 (`EXIT_VALIDATION`) e la chiamata di elenco non parte. Senza filtri sui campi l'opzione non fa
@@ -1173,6 +1176,28 @@ Mostra le definizioni dei post di più community.
 
 ```bash
 pynteracta communities post-definitions --id 10 --id 20
+```
+
+### `communities workflow COMMUNITY_ID` { #communities-workflow-community_id }
+
+Mostra il workflow della definizione dei post di una community. `--show` sceglie che cosa
+elencare:
+
+| `--show` | Colonne |
+|---|---|
+| `fields` (predefinito) | `id`, `label`, `type` (il nome del `FieldType`, o il numero di un tipo non noto) |
+| `states` | `id`, `name`, `initial`, `terminal` |
+| `transitions` | `id`, `name`, `from_state`, `to_state` (nomi degli stati), `has_screen` |
+
+Gli id dei campi delle schermate sono gli id di colonna di `posts list --screen-field-filter`;
+gli id degli stati sono i valori di `--workflow-status`. Una community senza workflow non elenca
+nulla e termina con 0. `--output`, `--full`, `--fields` ed `--export` funzionano come negli
+altri comandi; con `--full` ogni riga è l'elemento come lo restituisce Interacta.
+
+```bash
+pynteracta communities workflow 79
+pynteracta communities workflow 79 --show states
+pynteracta communities workflow 79 --show transitions --output json
 ```
 
 ---

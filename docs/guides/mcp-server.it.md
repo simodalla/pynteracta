@@ -102,7 +102,7 @@ Nomi e descrizioni degli strumenti sono in inglese; al modello puoi scrivere in 
 | `get_current_identity` | L'utente autenticato, il tipo di identità, il profilo, il tenant, le scritture accese sul server e quelle ancora possibili nella sessione, e gli eventuali avvisi di avvio |
 | `list_communities` | Le community di cui puoi leggere i post |
 | `get_community` | Una community: nome, descrizione, numero di membri, link web |
-| `get_post_definition` | Campi personalizzati (con l'id del catalogo dei campi a catalogo) e stati di workflow di una community |
+| `get_post_definition` | Campi personalizzati (con l'id del catalogo dei campi a catalogo), stati di workflow e campi delle schermate di workflow (id, etichetta, tipo) di una community |
 | `search_posts` | I post di una community, filtrati per testo, titolo, autori, date di creazione e di modifica, stati di workflow, hashtag, seguiti, in cui sei menzionato, da gestire, task standard da gestire, transizioni di workflow da eseguire e campi personalizzati |
 | `list_global_stream` | I post recenti di tutte le community che puoi leggere |
 | `get_post` | Un post: titolo, descrizione in testo semplice, autore, date, stato di workflow, valori dei campi personalizzati con le loro etichette, hashtag, numero di task e di allegati, link web |

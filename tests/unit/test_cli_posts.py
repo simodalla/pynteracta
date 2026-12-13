@@ -444,6 +444,54 @@ class TestPostsListFilters:
         assert result.exit_code == EXIT_VALIDATION, result.output
         assert pd_route.call_count == 1
 
+    # criterio: 20-C19
+    @respx.mock
+    def test_validate_screen_filter_on_custom_field_exits_validation(
+        self, runner: CliRunner
+    ) -> None:
+        pd_route = mock_json(
+            "GET", self._POSTDEF_URL, load_payload("post_definition_workflow.json")
+        )
+        route = mock_json("POST", self._LIST_URL, self._PAYLOAD)
+        result = runner.invoke(
+            app,
+            [
+                "posts",
+                "list",
+                "--community",
+                "79",
+                "--screen-field-filter",
+                "1101:4:501",
+                "--validate",
+            ],
+            env=BASE_ENV,
+        )
+        assert result.exit_code == EXIT_VALIDATION, result.output
+        assert pd_route.call_count == 1
+        assert route.call_count == 0
+
+    # criterio: 20-C19
+    @respx.mock
+    def test_validate_screen_filter_on_screen_field_sends_list(self, runner: CliRunner) -> None:
+        mock_json("GET", self._POSTDEF_URL, load_payload("post_definition_workflow.json"))
+        route = mock_json("POST", self._LIST_URL, self._PAYLOAD)
+        result = runner.invoke(
+            app,
+            [
+                "posts",
+                "list",
+                "--community",
+                "79",
+                "--screen-field-filter",
+                "2201:4:601",
+                "--validate",
+            ],
+            env=BASE_ENV,
+        )
+        assert result.exit_code == 0, result.output
+        cpf = json.loads(route.calls[0].request.content)["communityPostFilters"]
+        assert cpf["screenFieldFilters"] == [{"columnId": 2201, "typeId": 4, "parameters": [601]}]
+
     @respx.mock
     def test_validate_without_filters_is_noop(self, runner: CliRunner) -> None:
         pd_route = mock_json("GET", self._POSTDEF_URL, load_payload("post_definition.json"))

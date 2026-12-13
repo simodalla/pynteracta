@@ -105,6 +105,13 @@ toccano.
     2026-11-28.)*
   - RF-006d. `Post.hashtags` restituisce gli hashtag del dettaglio del post come `PostHashtag`
     (id e nome), una lista vuota se il server non li manda. *(Spec 11, 2026-11-28.)*
+  - RF-006e. La convalida dei filtri sui campi delle schermate (`screenFieldFilters`:
+    `validate_field_filters(..., screen=True)`, `validate_with=` di `list_in_community` e
+    `iterate_in_community`, `posts list --screen-field-filter … --validate`) controlla i campi
+    delle schermate del workflow della definizione dei post (RF-007b), non i campi custom; con le
+    stesse regole (colonna esistente, abbinamento tipo ↔ `type_id` confermato, valori
+    enumerativi ammessi); una definizione senza workflow rifiuta ogni filtro. *(Spec 20,
+    2026-12-13.)*
 - RF-007. Community: elenco, dettagli singoli e in blocco, definizione dei post (singola e
   multipla).
   - RF-007a. Community per capability di visualizzazione dei post:
@@ -114,6 +121,20 @@ toccano.
     decide il server (sul tenant di prova, con il service account, come `ALL`: le tre scelte e
     nessuna danno le stesse 15 community, contro le 9 di `list()`). In CLI
     `communities list-by-view-post [--level private|public|all]`. *(Spec 09, 2026-10-13.)*
+  - RF-007b. La definizione dei post espone il workflow in forma tipizzata:
+    `PostDefinition.workflow` (`PostWorkflowDefinition`, o `None` se manca o non è un oggetto)
+    con `id`, `title`, `empty`, `screen_fields` (`WorkflowScreenFieldDefinition`: id,
+    etichetta, tipo come `FieldType` più `type_raw`, valori enumerativi come `FieldEnumValue`),
+    `states` (`WorkflowState`: id, nome, external id, iniziale, terminale, eliminato, metadati)
+    e `transitions` (`WorkflowTransition`: id, nome, external id, stati di partenza e di arrivo,
+    `has_screen`), ciascuno con `.raw`; la scorciatoia `PostDefinition.workflow_screen_fields`
+    dà i campi delle schermate, una lista vuota senza workflow. Gli elementi che non sono
+    oggetti sono saltati. Vale anche per `PostDefinitionMap`. *(Spec 20, 2026-12-13.)*
+  - RF-007c. In CLI `communities workflow COMMUNITY_ID [--show fields|states|transitions]`
+    elenca campi delle schermate (`id`, `label`, `type`), stati (`id`, `name`, `initial`,
+    `terminal`) o transizioni (`id`, `name`, `from_state`, `to_state`, `has_screen`) della
+    definizione dei post, con il rendering comune (RF-015); una community senza workflow non
+    elenca nulla. *(Spec 20, 2026-12-13.)*
 - RF-008. Cataloghi: elenco dei cataloghi e delle voci, con iterazione; le scritture di
   cataloghi e voci stanno su `client.catalogs` (RF-023, RF-023e). *(Confermato dal maintainer il 2026-10-12, spec 06.)*
 - RF-009. Allegati: elenco per post, dettaglio per id, controllo di visibilità.
@@ -436,7 +457,9 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     mostrata sotto il nome (spesso l'ufficio), vale solo se mancano entrambi. Un post collegato
     in un campo custom torna con `id`, `title`, `custom_id`, `state` (`id`, `name`) e
     `deleted` quando Interacta li dà, senza altri metadati del workflow né link. *(Precisato
-    dalla spec 17, 2026-12-05.)*
+    dalla spec 17, 2026-12-05.)* `get_post_definition` restituisce anche
+    `workflow_screen_fields`: id, etichetta e tipo di ogni campo delle schermate del workflow
+    (RF-007b), una lista vuota senza workflow. *(Precisato dalla spec 20, 2026-12-13.)*
   - RF-027c. Scritture dei task solo con `--enable-task-writes`, mai da variabile d'ambiente o
     profilo: `create_task` (titolo, scadenza con fuso e assegnatario obbligatori),
     `edit_task` come patch con rilettura e token di concorrenza del modello, `delete_task`
@@ -986,3 +1009,7 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   pacchetti): nuovi RF-026h…RF-026k, RNF-012b e RNF-001d; RF-026f precisato; §1 nomina il
   login riusabile; §5 precisa la riga "Portachiavi di sistema" (servizio scelto da chi
   chiama).
+- 2026-12-13: [spec 20](20-workflow-definizione-post/spec.md) (workflow nella definizione dei
+  post): nuovi RF-007b, RF-007c e RF-006e (correzione della convalida dei filtri sui campi delle
+  schermate, promessa da RF-006); RF-027b precisato (`workflow_screen_fields` in
+  `get_post_definition`).

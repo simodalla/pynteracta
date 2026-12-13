@@ -42,7 +42,11 @@ from pynteracta.models.facade.communities import (
     PostDefinition,
     PostDefinitionMap,
     PostFieldDefinition,
+    PostWorkflowDefinition,
     ViewPostCapabilityLevel,
+    WorkflowScreenFieldDefinition,
+    WorkflowState,
+    WorkflowTransition,
 )
 from pynteracta.models.facade.groups import (
     Group,
@@ -164,6 +168,7 @@ __all__ = [
     "PostHashtag",
     "PostHistoryEventList",
     "PostList",
+    "PostWorkflowDefinition",
     "ServiceAccountTokenResponse",
     "SubTask",
     "SystemUserList",
@@ -179,6 +184,9 @@ __all__ = [
     "UserWriteResult",
     "ViewPostCapabilityLevel",
     "VisibilityResult",
+    "WorkflowScreenFieldDefinition",
+    "WorkflowState",
+    "WorkflowTransition",
     "WorkspaceForEdit",
     "validate_field_filters",
 ]

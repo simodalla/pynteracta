@@ -15,12 +15,38 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from enum import IntEnum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from pynteracta.exceptions import ValidationError
 
 if TYPE_CHECKING:
-    from pynteracta.models.facade.communities import PostDefinition, PostFieldDefinition
+    from collections.abc import Sequence
+
+    from pynteracta.models.facade.communities import (
+        FieldEnumValue,
+        FieldType,
+        PostDefinition,
+        PostFieldDefinition,
+    )
+
+
+class _FilterableField(Protocol):
+    """Ciò che la convalida dei filtri legge di un campo custom o delle schermate."""
+
+    @property
+    def id(self) -> int | None: ...
+
+    @property
+    def label(self) -> str | None: ...
+
+    @property
+    def type(self) -> FieldType | None: ...
+
+    @property
+    def type_raw(self) -> int | None: ...
+
+    @property
+    def enum_values(self) -> list[FieldEnumValue]: ...
 
 
 class FilterType(IntEnum):
@@ -116,7 +142,8 @@ def validate_field_filters(
 
     Checks (fail-fast, raises :class:`~pynteracta.exceptions.ValidationError`):
 
-    1. Each ``column_id`` exists in the community's ``field_definitions``.
+    1. Each ``column_id`` exists in the community's ``field_definitions`` or, with
+       *screen*, in its ``workflow_screen_fields`` (the workflow screen fields, spec 20).
     2. For enum-typed fields (ENUM/ENUM_LIST/HIERARCHICAL_ENUM), every ``parameters`` id is a
        known ``enum_values.id``; deleted values are rejected unless *allow_deleted_enum_values*.
     3. For field types with confirmed ``type↔typeId`` pairings, the ``type_id`` must match;
@@ -125,16 +152,23 @@ def validate_field_filters(
     Args:
         filters: Filters to validate — each may be a :class:`PostFieldFilter` or a raw dict.
         post_definition: The community post-definition to validate against.
-        screen: If ``True``, validates as ``screenFieldFilters`` (same rules, different label).
+        screen: If ``True``, validates as ``screenFieldFilters`` against the workflow screen
+            fields (same rules); a post-definition without a workflow rejects every filter.
         allow_deleted_enum_values: If ``True``, deleted enum values are accepted as parameters.
 
     Returns:
         The same filters coerced to :class:`PostFieldFilter` instances.
     """
     kind = "screenFieldFilters" if screen else "postFieldFilters"
-    field_map: dict[int, PostFieldDefinition] = {
-        fd.id: fd for fd in post_definition.field_definitions if fd.id is not None
-    }
+    fields: Sequence[_FilterableField] = (
+        post_definition.workflow_screen_fields if screen else post_definition.field_definitions
+    )
+    field_map: dict[int, _FilterableField] = {fd.id: fd for fd in fields if fd.id is not None}
+    where = (
+        "the workflow screen fields of the community post-definition"
+        if screen
+        else "community post-definition"
+    )
 
     result: list[PostFieldFilter] = []
     for raw in filters:
@@ -142,7 +176,7 @@ def validate_field_filters(
         fd = field_map.get(pff.column_id)
         if fd is None:
             raise ValidationError(
-                f"{kind}: column_id {pff.column_id} not found in community post-definition "
+                f"{kind}: column_id {pff.column_id} not found in {where} "
                 f"(community_id={post_definition.community_id})"
             )
 
