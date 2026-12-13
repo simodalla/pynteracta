@@ -119,7 +119,7 @@ finti e generici, nessun dato reale di un ente.
   3. `docs/guides/mcp-server.md` e `.it.md`: riga di `get_post_definition`;
   4. commit `docs: workflow nella definizione dei post nel sito (20-T07)`.
 
-### [ ] T08 – Chiusura: PRD
+### [x] T08 – Chiusura: PRD
 
 - Criteri: nessuno nuovo (porta nel PRD i requisiti nuovi della spec)
 - Dipende da: T07
