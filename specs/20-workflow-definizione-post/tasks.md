@@ -60,7 +60,7 @@ finti e generici, nessun dato reale di un ente.
   3. esportare i quattro nomi da `models/facade/__init__.py` e `models/__init__.py`;
   4. commit `feat(models): workflow tipizzato nella definizione dei post (20-T03)`.
 
-### [ ] T04 – Convalida dei filtri sui campi delle schermate
+### [x] T04 – Convalida dei filtri sui campi delle schermate
 
 - Criteri: 20-C17, 20-C18, 20-C19; 20-C20 resta verde
 - Dipende da: T01, T03

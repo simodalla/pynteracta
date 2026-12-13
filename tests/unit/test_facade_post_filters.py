@@ -285,3 +285,57 @@ class TestValidateCustomFieldFiltersUnchanged:
             validate_field_filters(
                 [PostFieldFilter(column_id=2201, type_id=FilterType.IN, parameters=[601])], pd
             )
+
+
+def _screen(column_id: int, type_id: int, parameters: list[int | str | float]) -> PostFieldFilter:
+    return PostFieldFilter(column_id=column_id, type_id=type_id, parameters=parameters)
+
+
+class TestValidateScreenFieldFilters:
+    """Con ``screen=True`` si controllano i campi delle schermate del workflow (spec 20)."""
+
+    # criterio: 20-C17
+    def test_screen_field_accepted(self) -> None:
+        pd = _workflow_post_definition()
+        result = validate_field_filters([_screen(2201, FilterType.IN, [601])], pd, screen=True)
+        assert [f.column_id for f in result] == [2201]
+
+    # criterio: 20-C17
+    def test_custom_only_field_rejected(self) -> None:
+        pd = _workflow_post_definition()
+        with pytest.raises(
+            ValidationError,
+            match=r"screenFieldFilters: column_id 1101 not found in the workflow screen fields",
+        ):
+            validate_field_filters([_screen(1101, FilterType.IN, [501])], pd, screen=True)
+
+    # criterio: 20-C17
+    def test_definition_without_workflow_rejects(self) -> None:
+        pd = PostDefinition.from_dict({"communityId": 79, "fieldDefinitions": []})
+        with pytest.raises(ValidationError, match="workflow screen fields"):
+            validate_field_filters([_screen(2201, FilterType.IN, [601])], pd, screen=True)
+
+    # criterio: 20-C18
+    def test_type_mismatch_rejected(self) -> None:
+        pd = _workflow_post_definition()
+        with pytest.raises(ValidationError, match="requires type_id=INTERVAL"):
+            validate_field_filters([_screen(2203, FilterType.IN, [1])], pd, screen=True)
+
+    # criterio: 20-C18
+    def test_unknown_enum_value_rejected(self) -> None:
+        pd = _workflow_post_definition()
+        with pytest.raises(ValidationError, match="not a valid enum value id"):
+            validate_field_filters([_screen(2201, FilterType.IN, [501])], pd, screen=True)
+
+    # criterio: 20-C18
+    def test_deleted_enum_value_needs_flag(self) -> None:
+        pd = _workflow_post_definition()
+        with pytest.raises(ValidationError, match="it is deleted"):
+            validate_field_filters([_screen(2201, FilterType.IN, [603])], pd, screen=True)
+        result = validate_field_filters(
+            [_screen(2201, FilterType.IN, [603])],
+            pd,
+            screen=True,
+            allow_deleted_enum_values=True,
+        )
+        assert result[0].parameters == [603]

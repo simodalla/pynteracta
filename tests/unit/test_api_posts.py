@@ -607,3 +607,24 @@ class TestListInCommunityFilters:
         )
         cpf = json.loads(route.calls[0].request.content)["communityPostFilters"]
         assert cpf["postFieldFilters"] == [{"columnId": 1101, "typeId": 4, "parameters": [501]}]
+
+    # criterio: 20-C17
+    @respx.mock
+    def test_validate_with_screen_filters_use_screen_fields(self) -> None:
+        route = respx.post(self._URL).mock(return_value=httpx.Response(200, json=self._PAYLOAD))
+        api = PostsAPI(make_transport())
+        definition = PostDefinition.from_dict(load_payload("post_definition_workflow.json"))
+        with pytest.raises(ValidationError, match="workflow screen fields"):
+            api.list_in_community(
+                self._COMMUNITY_ID,
+                screen_field_filters=[{"columnId": 1101, "typeId": 4, "parameters": [501]}],
+                validate_with=definition,
+            )
+        assert route.call_count == 0
+        api.list_in_community(
+            self._COMMUNITY_ID,
+            screen_field_filters=[{"columnId": 2201, "typeId": 4, "parameters": [601]}],
+            validate_with=definition,
+        )
+        cpf = json.loads(route.calls[0].request.content)["communityPostFilters"]
+        assert cpf["screenFieldFilters"] == [{"columnId": 2201, "typeId": 4, "parameters": [601]}]
