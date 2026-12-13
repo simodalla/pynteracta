@@ -105,7 +105,7 @@ finti e generici, nessun dato reale di un ente.
   3. aggiornare `_GET_POST_DEFINITION` in `mcp_server/tools_read.py`;
   4. commit `feat(mcp): campi delle schermate del workflow in get_post_definition (20-T06)`.
 
-### [ ] T07 – Documentazione del sito
+### [x] T07 – Documentazione del sito
 
 - Criteri: nessuno nuovo (documenta 20-C01…20-C19)
 - Dipende da: T04, T05, T06

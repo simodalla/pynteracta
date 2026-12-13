@@ -686,13 +686,16 @@ code 1 and names the offending flag; the same applies to `--screen-field-filter`
 Identical grammar, parser and `TYPE_ID` table as `--field-filter`, but the entries are sent as
 `screenFieldFilters` (workflow screen fields) instead of `postFieldFilters` (custom post fields).
 The two flags can be combined freely and are both repeatable. Column ids for screen fields are
-the workflow screen-field ids defined in the community's post-definition. Values are passed
-through without client-side validation, like `--field-filter`.
+the workflow screen-field ids defined in the community's post-definition (list them with
+`communities workflow COMMUNITY_ID`). Values are passed through without client-side validation,
+like `--field-filter`.
 
 **Opt-in validation (`--validate`):**
 
 With `--validate`, the command fetches the community post-definition once and checks every
-`--field-filter` / `--screen-field-filter` before sending: the column id must exist, the
+`--field-filter` / `--screen-field-filter` before sending: the column id must exist (among the
+custom fields for `--field-filter`, among the workflow screen fields for
+`--screen-field-filter`), the
 `TYPE_ID` must match the field type where the pairing is known, and enum parameters must be
 valid enum value ids. A failing check exits with code 6 (`EXIT_VALIDATION`) and no list call is
 made. Without field filters the flag is a no-op (no extra request).
@@ -1142,6 +1145,27 @@ Show post definitions for multiple communities.
 
 ```bash
 pynteracta communities post-definitions --id 10 --id 20
+```
+
+### `communities workflow COMMUNITY_ID`
+
+Show the workflow of a community's post definition. `--show` picks what to list:
+
+| `--show` | Columns |
+|---|---|
+| `fields` (default) | `id`, `label`, `type` (the `FieldType` name, or the number of an unknown type) |
+| `states` | `id`, `name`, `initial`, `terminal` |
+| `transitions` | `id`, `name`, `from_state`, `to_state` (state names), `has_screen` |
+
+The screen-field ids are the column ids of `posts list --screen-field-filter`; the state ids are
+the values of `--workflow-status`. A community without a workflow lists nothing and exits 0.
+`--output`, `--full`, `--fields` and `--export` work as in the other commands; with `--full`
+each row is the element as Interacta returns it.
+
+```bash
+pynteracta communities workflow 79
+pynteracta communities workflow 79 --show states
+pynteracta communities workflow 79 --show transitions --output json
 ```
 
 ---

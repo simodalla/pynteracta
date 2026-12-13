@@ -40,6 +40,35 @@ with InteractaClient(base_url="https://tenant.example.com", credentials=...) as 
 - A `403` raises `PermissionError`; a timeout raises `TransportError`. One request, never
   retried.
 
+## Workflow of the post definition
+
+`PostDefinition.workflow` is the workflow of the community's post definition, as a
+`PostWorkflowDefinition`, or `None` when the community has none. It lists the screen fields,
+the states and the transitions; `PostDefinition.workflow_screen_fields` is a shortcut to the
+screen fields (an empty list without a workflow).
+
+```python
+from pynteracta.client import InteractaClient
+
+with InteractaClient(base_url="https://tenant.example.com", credentials=...) as client:
+    definition = client.communities.post_definition(79)
+    for field in definition.workflow_screen_fields:
+        print(field.id, field.label, field.type)  # type: FieldType, or None if unknown
+    workflow = definition.workflow
+    if workflow is not None:
+        initial = [state.name for state in workflow.states if state.initial]
+        for transition in workflow.transitions:
+            source = transition.from_state.name if transition.from_state else None
+            target = transition.to_state.name if transition.to_state else None
+            print(transition.name, source, target, transition.has_screen)
+```
+
+- The field `type` uses the same `FieldType` codes as the custom fields; `type_raw` keeps the
+  number of a type the library does not know.
+- Items that are not objects are skipped; the full elements stay in `.raw`.
+- With `validate_with=` (`posts.list_in_community`), `screen_field_filters` are checked against
+  these screen fields, `post_field_filters` against the custom fields.
+
 ## Facade models
 
 ::: pynteracta.models.facade.communities.CommunityList
@@ -51,6 +80,14 @@ with InteractaClient(base_url="https://tenant.example.com", credentials=...) as 
 ::: pynteracta.models.facade.communities.PostDefinition
 
 ::: pynteracta.models.facade.communities.PostFieldDefinition
+
+::: pynteracta.models.facade.communities.PostWorkflowDefinition
+
+::: pynteracta.models.facade.communities.WorkflowScreenFieldDefinition
+
+::: pynteracta.models.facade.communities.WorkflowState
+
+::: pynteracta.models.facade.communities.WorkflowTransition
 
 ::: pynteracta.models.facade.communities.PostDefinitionMap
 
