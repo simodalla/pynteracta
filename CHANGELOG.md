@@ -1,6 +1,36 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.21.0] - 2026-12-13
+
+### Chores
+
+- Fixture del workflow e caratterizzazione della convalida dei filtri (20-T01)
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.20.1
+- Sito della documentazione anche in italiano
+- Percorso reale di config e token su Windows
+- Spec 20, workflow nella definizione dei post
+- Piano 20, workflow nella definizione dei post
+- Task 20, workflow nella definizione dei post
+- Workflow nella definizione dei post nel sito (20-T07)
+- Chiusura della spec 20, PRD (20-T08)
+- Verifica 20, workflow nella definizione dei post
+- Release v0.21.0, riga di ROADMAP a shipped
+
+### Features
+
+- **models**: Facciate dei campi delle schermate, degli stati e delle transizioni del workflow (20-T02)
+- **models**: Workflow tipizzato nella definizione dei post (20-T03)
+- **cli**: Comando communities workflow (20-T05)
+- **mcp**: Campi delle schermate del workflow in get_post_definition (20-T06)
+
+### Fixes
+
+- **posts**: La convalida dei filtri sulle schermate usa i campi delle schermate del workflow (20-T04)
+
 ## [0.20.1] - 2026-12-10
 
 ### Documentation
