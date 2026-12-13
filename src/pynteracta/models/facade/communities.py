@@ -15,6 +15,8 @@ from __future__ import annotations
 from enum import IntEnum, StrEnum
 from typing import Any
 
+from pydantic import BaseModel
+
 from pynteracta.models.generated import external_v2 as generated
 
 # Re-exported for use by the communities API layer.
@@ -283,6 +285,187 @@ class PostFieldDefinition:
     @classmethod
     def from_raw(cls, raw: generated.PostFieldDefinitionDTO1) -> PostFieldDefinition:
         """Wrap a generated DTO."""
+        return cls(raw)
+
+
+def _root_dict(item: Any) -> dict[str, Any] | None:
+    """La ``root`` di un elemento generico se è un oggetto, altrimenti ``None``."""
+    root = getattr(item, "root", item)
+    return root if isinstance(root, dict) else None
+
+
+def _typed_items[M: BaseModel](items: list[Any] | None, model: type[M]) -> list[M]:
+    """Gli elementi di una lista generica validati in *model*; quelli che non sono oggetti
+    sono saltati, gli altri restano nell'ordine dato."""
+    result: list[M] = []
+    for item in items or []:
+        root = _root_dict(item)
+        if root is not None:
+            result.append(model.model_validate(root))
+    return result
+
+
+class WorkflowScreenFieldDefinition:
+    """Facciata di un campo delle schermate del workflow
+    (:class:`~generated.PostWorkflowDefinitionScreenFieldDTO1`), spec 20.
+
+    Espone id, etichetta, tipo e valori enumerativi; il resto (campo padre, sola lettura,
+    visibilità, metadati…) resta in ``raw``.
+
+    Attributes:
+        raw: Il DTO generato sottostante.
+    """
+
+    def __init__(self, raw: generated.PostWorkflowDefinitionScreenFieldDTO1) -> None:
+        self.raw = raw
+
+    @property
+    def id(self) -> int | None:
+        """Identificativo del campo (la colonna dei filtri ``screenFieldFilters``)."""
+        return self.raw.id
+
+    @property
+    def label(self) -> str | None:
+        """Etichetta del campo."""
+        return self.raw.label
+
+    @property
+    def type(self) -> FieldType | None:
+        """Tipo del campo, con la codifica dei campi custom; ``None`` se manca o non è noto."""
+        if self.raw.type is None:
+            return None
+        try:
+            return FieldType(self.raw.type)
+        except ValueError:
+            return None
+
+    @property
+    def type_raw(self) -> int | None:
+        """Il numero del tipo dato da Interacta, anche se non è tra quelli noti."""
+        return self.raw.type
+
+    @property
+    def enum_values(self) -> list[FieldEnumValue]:
+        """Valori ammessi dei campi enumerativi; lista vuota se non ce ne sono."""
+        return [
+            FieldEnumValue(value)
+            for value in _typed_items(self.raw.enumValues, generated.PostFieldConfigEnumValueDTO)
+        ]
+
+    @classmethod
+    def from_raw(
+        cls, raw: generated.PostWorkflowDefinitionScreenFieldDTO1
+    ) -> WorkflowScreenFieldDefinition:
+        """Avvolge un DTO generato."""
+        return cls(raw)
+
+
+class WorkflowState:
+    """Facciata di uno stato del workflow (:class:`~generated.PostWorkflowDefinitionStateDTO1`),
+    spec 20.
+
+    Attributes:
+        raw: Il DTO generato sottostante.
+    """
+
+    def __init__(self, raw: generated.PostWorkflowDefinitionStateDTO1) -> None:
+        self.raw = raw
+
+    @property
+    def id(self) -> int | None:
+        """Identificativo dello stato (``workflow_status_ids`` nei filtri dei post)."""
+        return self.raw.id
+
+    @property
+    def name(self) -> str | None:
+        """Nome dello stato."""
+        return self.raw.name
+
+    @property
+    def external_id(self) -> str | None:
+        """Identificativo esterno dello stato."""
+        return self.raw.externalId
+
+    @property
+    def initial(self) -> bool | None:
+        """Se è lo stato iniziale del workflow."""
+        return self.raw.initState
+
+    @property
+    def terminal(self) -> bool | None:
+        """Se è uno stato terminale."""
+        return self.raw.terminal
+
+    @property
+    def deleted(self) -> bool | None:
+        """Se lo stato è eliminato logicamente."""
+        return self.raw.deleted
+
+    @property
+    def metadata(self) -> dict[str, str] | None:
+        """Metadati dello stato."""
+        return self.raw.metadata
+
+    @classmethod
+    def from_raw(cls, raw: generated.PostWorkflowDefinitionStateDTO1) -> WorkflowState:
+        """Avvolge un DTO generato."""
+        return cls(raw)
+
+
+def _state_of(item: Any) -> WorkflowState | None:
+    root = _root_dict(item)
+    if root is None:
+        return None
+    return WorkflowState(generated.PostWorkflowDefinitionStateDTO1.model_validate(root))
+
+
+class WorkflowTransition:
+    """Facciata di una transizione del workflow
+    (:class:`~generated.PostWorkflowDefinitionTransitionDTO1`), spec 20.
+
+    Lo screen della transizione resta in ``raw``; ``has_screen`` dice se c'è.
+
+    Attributes:
+        raw: Il DTO generato sottostante.
+    """
+
+    def __init__(self, raw: generated.PostWorkflowDefinitionTransitionDTO1) -> None:
+        self.raw = raw
+
+    @property
+    def id(self) -> int | None:
+        """Identificativo della transizione (l'``operation_id`` delle operazioni di workflow)."""
+        return self.raw.id
+
+    @property
+    def name(self) -> str | None:
+        """Nome dell'operazione."""
+        return self.raw.name
+
+    @property
+    def external_id(self) -> str | None:
+        """Identificativo esterno della transizione."""
+        return self.raw.externalId
+
+    @property
+    def from_state(self) -> WorkflowState | None:
+        """Stato di partenza; ``None`` se manca."""
+        return _state_of(self.raw.fromState)
+
+    @property
+    def to_state(self) -> WorkflowState | None:
+        """Stato di arrivo; ``None`` se manca."""
+        return _state_of(self.raw.toState)
+
+    @property
+    def has_screen(self) -> bool:
+        """Se la transizione porta uno screen da compilare."""
+        screen = self.raw.screen
+        return screen is not None and getattr(screen, "root", screen) is not None
+
+    @classmethod
+    def from_raw(cls, raw: generated.PostWorkflowDefinitionTransitionDTO1) -> WorkflowTransition:
+        """Avvolge un DTO generato."""
         return cls(raw)
 
 

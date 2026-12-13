@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
+# ruff: noqa: PLR2004
 """Tests for communities and catalogs facade models."""
 
 from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -9,11 +14,15 @@ from pynteracta.models.facade.catalogs import CatalogEntryList, CatalogList
 from pynteracta.models.facade.communities import (
     CommunityDetail,
     CommunityList,
+    FieldEnumValue,
     FieldType,
     PostDefinition,
     PostDefinitionMap,
     PostFieldDefinition,
     ViewPostCapabilityLevel,
+    WorkflowScreenFieldDefinition,
+    WorkflowState,
+    WorkflowTransition,
 )
 from pynteracta.models.generated import external_v2 as generated
 
@@ -23,6 +32,29 @@ _COMMUNITY_ID_B = 20
 _CATALOG_ID_A = 5
 _CATALOG_ENTRY_ID = 100
 _CATALOG_ENTRY_TOTAL = 10
+_PAYLOADS = Path(__file__).resolve().parent.parent / "fixtures" / "payloads"
+
+
+def _workflow_payload() -> dict[str, Any]:
+    """La definizione dei post finta con workflow (spec 20)."""
+    path = _PAYLOADS / "post_definition_workflow.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _screen_field(data: dict[str, Any]) -> WorkflowScreenFieldDefinition:
+    return WorkflowScreenFieldDefinition.from_raw(
+        generated.PostWorkflowDefinitionScreenFieldDTO1.model_validate(data)
+    )
+
+
+def _state(data: dict[str, Any]) -> WorkflowState:
+    return WorkflowState.from_raw(generated.PostWorkflowDefinitionStateDTO1.model_validate(data))
+
+
+def _transition(data: dict[str, Any]) -> WorkflowTransition:
+    return WorkflowTransition.from_raw(
+        generated.PostWorkflowDefinitionTransitionDTO1.model_validate(data)
+    )
 
 
 class TestFieldType:
@@ -77,7 +109,7 @@ class TestCommunityList:
     def test_from_dict_with_items(self) -> None:
         data = {"communities": [{"id": 1, "name": "A"}, {"id": 2, "name": "B"}]}
         result = CommunityList.from_dict(data)
-        assert len(result.items_typed) == 2  # noqa: PLR2004
+        assert len(result.items_typed) == 2
         assert result.items_typed[0].id == 1
         assert result.items_typed[1].name == "B"
 
@@ -167,7 +199,7 @@ class TestCatalogFacades:
             ]
         }
         result = CatalogList.from_dict(data)
-        assert len(result.items_typed) == 2  # noqa: PLR2004
+        assert len(result.items_typed) == 2
         assert result.items_typed[0].id == _CATALOG_ID_A
         assert result.items_typed[1].paged is True
 
@@ -214,3 +246,90 @@ class TestViewPostCapabilityLevel:
     def test_invalid_values_raise(self, value: object) -> None:
         with pytest.raises(ValueError, match="is not a valid ViewPostCapabilityLevel"):
             ViewPostCapabilityLevel(value)
+
+
+class TestWorkflowScreenFieldDefinition:
+    # criterio: 20-C02
+    def test_known_type_and_enum_values(self) -> None:
+        field = _screen_field(_workflow_payload()["workflowDefinition"]["screenFieldMetadatas"][0])
+        assert field.id == 2201
+        assert field.label == "Esito"
+        assert field.type is FieldType.ENUM
+        assert field.type_raw == 7
+        assert isinstance(field.raw, generated.PostWorkflowDefinitionScreenFieldDTO1)
+        values = field.enum_values
+        assert all(isinstance(value, FieldEnumValue) for value in values)
+        assert [value.id for value in values] == [601, 602, 603]
+        assert values[0].label == "Approvato"
+        assert values[0].external_id == "ok"
+        assert values[2].parent_ids == [601]
+        assert [value.deleted for value in values] == [False, False, True]
+
+    # criterio: 20-C02
+    def test_unknown_type_keeps_raw_value(self) -> None:
+        field = _screen_field(_workflow_payload()["workflowDefinition"]["screenFieldMetadatas"][2])
+        assert field.type is None
+        assert field.type_raw == 99
+        assert field.enum_values == []
+
+    # criterio: 20-C02
+    def test_missing_type(self) -> None:
+        field = _screen_field({"id": 1, "label": "Senza tipo"})
+        assert field.type is None
+        assert field.type_raw is None
+        assert field.enum_values == []
+
+
+class TestWorkflowState:
+    # criterio: 20-C03
+    def test_all_properties(self) -> None:
+        state = _state(_workflow_payload()["workflowDefinition"]["states"][0])
+        assert state.id == 31
+        assert state.name == "Bozza"
+        assert state.external_id == "bozza"
+        assert state.initial is True
+        assert state.terminal is False
+        assert state.deleted is False
+        assert state.metadata == {"colore": "grigio"}
+        assert isinstance(state.raw, generated.PostWorkflowDefinitionStateDTO1)
+
+    # criterio: 20-C03
+    def test_minimal_state(self) -> None:
+        state = _state({"id": 1})
+        assert state.id == 1
+        assert state.name is None
+        assert state.external_id is None
+        assert state.initial is None
+        assert state.terminal is None
+        assert state.deleted is None
+        assert state.metadata is None
+
+
+class TestWorkflowTransition:
+    # criterio: 20-C04
+    def test_with_states_and_screen(self) -> None:
+        transition = _transition(_workflow_payload()["workflowDefinition"]["transitions"][0])
+        assert transition.id == 41
+        assert transition.name == "Invia in revisione"
+        assert transition.external_id == "invia"
+        assert isinstance(transition.from_state, WorkflowState)
+        assert isinstance(transition.to_state, WorkflowState)
+        assert (transition.from_state.id, transition.from_state.name) == (31, "Bozza")
+        assert (transition.to_state.id, transition.to_state.name) == (32, "In revisione")
+        assert transition.has_screen is True
+        assert isinstance(transition.raw, generated.PostWorkflowDefinitionTransitionDTO1)
+
+    # criterio: 20-C04
+    def test_without_from_state_and_null_screen(self) -> None:
+        transition = _transition(_workflow_payload()["workflowDefinition"]["transitions"][2])
+        assert transition.from_state is None
+        assert transition.to_state is not None
+        assert transition.to_state.name == "Chiuso"
+        assert transition.has_screen is False
+
+    # criterio: 20-C04
+    def test_without_screen_key(self) -> None:
+        transition = _transition({"id": 9, "name": "Senza screen"})
+        assert transition.from_state is None
+        assert transition.to_state is None
+        assert transition.has_screen is False

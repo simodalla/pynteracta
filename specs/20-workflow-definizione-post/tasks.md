@@ -31,7 +31,7 @@ finti e generici, nessun dato reale di un ente.
   1. scrivere il fixture e i test sul codice di oggi: verdi senza modifiche a `src/`;
   2. commit `test: fixture del workflow e caratterizzazione della convalida dei filtri (20-T01)`.
 
-### [ ] T02 – Facciate di campo delle schermate, stato e transizione
+### [x] T02 – Facciate di campo delle schermate, stato e transizione
 
 - Criteri: 20-C02, 20-C03, 20-C04
 - Dipende da: T01 (fixture)
