@@ -20,6 +20,7 @@ from pynteracta.models.facade.communities import (
     FieldType,
     PostDefinition,
     PostFieldDefinition,
+    WorkflowScreenFieldDefinition,
 )
 from pynteracta.models.facade.posts import Post, PostCapabilities
 from pynteracta.models.facade.posts_write import (
@@ -139,7 +140,8 @@ def _catalog_id(field: PostFieldDefinition) -> int | None:
         return None
 
 
-def _field_type(field: PostFieldDefinition) -> str | None:
+def _field_type(field: PostFieldDefinition | WorkflowScreenFieldDefinition) -> str | None:
+    """Il nome del tipo di un campo custom o delle schermate, o il numero se non è noto."""
     kind = field.type
     if isinstance(kind, FieldType):
         return kind.name
@@ -147,8 +149,9 @@ def _field_type(field: PostFieldDefinition) -> str | None:
 
 
 def post_definition(definition: PostDefinition) -> dict[str, Any]:
-    """La definizione dei post di una community: campi custom e stati del workflow."""
-    workflow = as_dict(definition.raw.workflowDefinition)
+    """La definizione dei post di una community: campi custom, stati e campi delle schermate
+    del workflow."""
+    workflow = definition.workflow
     return {
         "community_id": definition.community_id,
         "fields": [
@@ -162,9 +165,12 @@ def post_definition(definition: PostDefinition) -> dict[str, Any]:
             for field in definition.field_definitions
         ],
         "workflow_states": [
-            {"id": state.get("id"), "name": state.get("name")}
-            for state in workflow.get("states") or []
-            if isinstance(state, dict)
+            {"id": state.id, "name": state.name}
+            for state in (workflow.states if workflow is not None else [])
+        ],
+        "workflow_screen_fields": [
+            {"id": field.id, "label": field.label, "type": _field_type(field)}
+            for field in definition.workflow_screen_fields
         ],
     }
 

@@ -213,6 +213,7 @@ class TestCommunities:
                 },
             ],
             "workflow_states": [{"id": 31, "name": "Aperto"}, {"id": 32, "name": "Chiuso"}],
+            "workflow_screen_fields": [],
         }
 
     @pytest.mark.asyncio
@@ -227,6 +228,63 @@ class TestCommunities:
                 await call(client, "get_post_definition", {"community_id": _COMMUNITY_ID})
             )
         assert data["workflow_states"] == []
+
+    # criterio: 20-C15
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_get_post_definition_screen_fields(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        respx.get(f"{_COMMUNITIES}/{_COMMUNITY_ID}/post-definition").mock(
+            return_value=httpx.Response(200, json=load_payload("post_definition_workflow.json"))
+        )
+        async with connect(tmp_path) as client:
+            data = data_of(
+                await call(client, "get_post_definition", {"community_id": _COMMUNITY_ID})
+            )
+        assert data["workflow_screen_fields"] == [
+            {"id": 2201, "label": "Esito", "type": "ENUM"},
+            {"id": 2202, "label": "Codice di revisione", "type": "99"},
+            {"id": 2203, "label": "Data di revisione", "type": "DATE"},
+        ]
+        assert data["community_id"] == load_payload("post_definition_workflow.json")["communityId"]
+        assert data["fields"] == [
+            {
+                "id": 1101,
+                "label": "Categoria",
+                "type": "ENUM",
+                "required": True,
+                "catalog_id": None,
+            },
+            {
+                "id": 1102,
+                "label": "Riferimento",
+                "type": "STRING",
+                "required": False,
+                "catalog_id": None,
+            },
+        ]
+        assert data["workflow_states"] == [
+            {"id": 31, "name": "Bozza"},
+            {"id": 32, "name": "In revisione"},
+            {"id": 33, "name": "Chiuso"},
+        ]
+
+    # criterio: 20-C16
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_get_post_definition_without_workflow_screen_fields(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        respx.get(f"{_COMMUNITIES}/{_COMMUNITY_ID}/post-definition").mock(
+            return_value=httpx.Response(200, json=load_payload("post_definition.json"))
+        )
+        async with connect(tmp_path) as client:
+            data = data_of(
+                await call(client, "get_post_definition", {"community_id": _COMMUNITY_ID})
+            )
+            tools = {tool.name: tool for tool in await client.list_tools()}
+        assert data["workflow_screen_fields"] == []
+        assert data["workflow_states"] == []
+        assert "screen field" in (tools["get_post_definition"].description or "")
 
 
 _LIST_URL = f"{POSTS_DATA}/list/community/{_COMMUNITY_ID}"

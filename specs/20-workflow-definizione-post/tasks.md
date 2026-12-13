@@ -92,7 +92,7 @@ finti e generici, nessun dato reale di un ente.
   3. generare gli snapshot nuovi con `--snapshot-update` e rileggerli;
   4. commit `feat(cli): comando communities workflow (20-T05)`.
 
-### [ ] T06 – Campi delle schermate in `get_post_definition`
+### [x] T06 – Campi delle schermate in `get_post_definition`
 
 - Criteri: 20-C15, 20-C16
 - Dipende da: T03

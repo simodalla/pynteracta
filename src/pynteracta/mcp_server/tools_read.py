@@ -57,11 +57,13 @@ _LIST_COMMUNITIES = (
 )
 _GET_COMMUNITY = "Get one community: id, name, description, member count and web link."
 _GET_POST_DEFINITION = (
-    "Get the post definition of a community: its custom fields and workflow states. For each "
-    "custom field: id, label, type, whether it is required and, for catalog fields, the "
-    "catalog id to pass to `list_catalog_entries`. For the workflow: id and name of each "
-    "state. Use the field ids in the `field_filters` of `search_posts` and the state ids in "
-    "its `workflow_status_ids`."
+    "Get the post definition of a community: its custom fields, workflow states and workflow "
+    "screen fields. For each custom field: id, label, type, whether it is required and, for "
+    "catalog fields, the catalog id to pass to `list_catalog_entries`. For the workflow: id "
+    "and name of each state, and id, label and type of each screen field "
+    "(`workflow_screen_fields`, the fields filled in on the workflow screens). Use the field "
+    "ids in the `field_filters` of `search_posts` and the state ids in its "
+    "`workflow_status_ids`."
 )
 _SEARCH_POSTS = (
     "Search the posts of one community, with optional filters; all filters are combined. "
