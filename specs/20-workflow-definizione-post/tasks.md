@@ -46,7 +46,7 @@ finti e generici, nessun dato reale di un ente.
   3. commit `feat(models): facciate dei campi delle schermate, degli stati e delle transizioni
      del workflow (20-T02)`.
 
-### [ ] T03 – `PostWorkflowDefinition` e proprietà di `PostDefinition`
+### [x] T03 – `PostWorkflowDefinition` e proprietà di `PostDefinition`
 
 - Criteri: 20-C01, 20-C05, 20-C06, 20-C07, 20-C08, 20-C09
 - Dipende da: T02

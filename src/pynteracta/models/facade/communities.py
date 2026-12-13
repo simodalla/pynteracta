@@ -469,6 +469,66 @@ class WorkflowTransition:
         return cls(raw)
 
 
+class PostWorkflowDefinition:
+    """Facciata del workflow della definizione dei post
+    (:class:`~generated.PostWorkflowDefinitionDTO1`), spec 20.
+
+    Attributes:
+        raw: Il DTO generato sottostante.
+    """
+
+    def __init__(self, raw: generated.PostWorkflowDefinitionDTO1) -> None:
+        self.raw = raw
+
+    @property
+    def id(self) -> int | None:
+        """Identificativo del workflow."""
+        return self.raw.id
+
+    @property
+    def title(self) -> str | None:
+        """Titolo del workflow."""
+        return self.raw.title
+
+    @property
+    def empty(self) -> bool | None:
+        """Il valore ``empty`` di Interacta; ``None`` se manca."""
+        return self.raw.empty
+
+    @property
+    def screen_fields(self) -> list[WorkflowScreenFieldDefinition]:
+        """I campi delle schermate, nell'ordine di Interacta."""
+        return [
+            WorkflowScreenFieldDefinition(item)
+            for item in _typed_items(
+                self.raw.screenFieldMetadatas, generated.PostWorkflowDefinitionScreenFieldDTO1
+            )
+        ]
+
+    @property
+    def states(self) -> list[WorkflowState]:
+        """Gli stati, nell'ordine di Interacta."""
+        return [
+            WorkflowState(item)
+            for item in _typed_items(self.raw.states, generated.PostWorkflowDefinitionStateDTO1)
+        ]
+
+    @property
+    def transitions(self) -> list[WorkflowTransition]:
+        """Le transizioni, nell'ordine di Interacta."""
+        return [
+            WorkflowTransition(item)
+            for item in _typed_items(
+                self.raw.transitions, generated.PostWorkflowDefinitionTransitionDTO1
+            )
+        ]
+
+    @classmethod
+    def from_raw(cls, raw: generated.PostWorkflowDefinitionDTO1) -> PostWorkflowDefinition:
+        """Avvolge un DTO generato."""
+        return cls(raw)
+
+
 class PostDefinition:
     """Facade over :class:`~generated.GetPostDefinitionResponseDTOModel`.
 
@@ -492,6 +552,20 @@ class PostDefinition:
             typed = generated.PostFieldDefinitionDTO1.model_validate(stub.root)
             result.append(PostFieldDefinition(typed))
         return result
+
+    @property
+    def workflow(self) -> PostWorkflowDefinition | None:
+        """Il workflow della definizione; ``None`` se manca o non è un oggetto (spec 20)."""
+        root = _root_dict(self.raw.workflowDefinition)
+        if root is None:
+            return None
+        return PostWorkflowDefinition(generated.PostWorkflowDefinitionDTO1.model_validate(root))
+
+    @property
+    def workflow_screen_fields(self) -> list[WorkflowScreenFieldDefinition]:
+        """I campi delle schermate del workflow; lista vuota senza workflow (spec 20)."""
+        workflow = self.workflow
+        return workflow.screen_fields if workflow is not None else []
 
     @property
     def hashtags(self) -> list[generated.HashtagDTO] | None:

@@ -19,6 +19,7 @@ from pynteracta.models.facade.communities import (
     PostDefinition,
     PostDefinitionMap,
     PostFieldDefinition,
+    PostWorkflowDefinition,
     ViewPostCapabilityLevel,
     WorkflowScreenFieldDefinition,
     WorkflowState,
@@ -333,3 +334,113 @@ class TestWorkflowTransition:
         assert transition.from_state is None
         assert transition.to_state is None
         assert transition.has_screen is False
+
+
+class TestPostWorkflowDefinition:
+    # criterio: 20-C01
+    def test_workflow_from_definition(self) -> None:
+        workflow = PostDefinition.from_dict(_workflow_payload()).workflow
+        assert isinstance(workflow, PostWorkflowDefinition)
+        assert workflow.id == 3
+        assert workflow.title == "Iter di approvazione"
+        assert workflow.empty is False
+        assert isinstance(workflow.raw, generated.PostWorkflowDefinitionDTO1)
+        assert [field.id for field in workflow.screen_fields] == [2201, 2202, 2203]
+        assert all(isinstance(f, WorkflowScreenFieldDefinition) for f in workflow.screen_fields)
+        assert [state.id for state in workflow.states] == [31, 32, 33]
+        assert all(isinstance(state, WorkflowState) for state in workflow.states)
+        assert [transition.id for transition in workflow.transitions] == [41, 42]
+        assert all(isinstance(t, WorkflowTransition) for t in workflow.transitions)
+
+    # criterio: 20-C07
+    def test_non_object_items_skipped(self) -> None:
+        payload = _workflow_payload()
+        payload["workflowDefinition"] = {
+            "screenFieldMetadatas": ["x", {"id": 1}, 3, None, {"id": 2}],
+            "states": [None, {"id": 10}, "y", {"id": 11}],
+            "transitions": [{"id": 20}, 4, {"id": 21}, "z"],
+        }
+        workflow = PostDefinition.from_dict(payload).workflow
+        assert workflow is not None
+        assert [field.id for field in workflow.screen_fields] == [1, 2]
+        assert [state.id for state in workflow.states] == [10, 11]
+        assert [transition.id for transition in workflow.transitions] == [20, 21]
+
+
+class TestPostDefinitionWorkflow:
+    # criterio: 20-C05
+    def test_screen_fields_shortcut(self) -> None:
+        definition = PostDefinition.from_dict(_workflow_payload())
+        workflow = definition.workflow
+        assert workflow is not None
+        expected = [(f.id, f.label, f.type) for f in workflow.screen_fields]
+        shortcut = [(f.id, f.label, f.type) for f in definition.workflow_screen_fields]
+        assert shortcut == expected
+        assert shortcut[0] == (2201, "Esito", FieldType.ENUM)
+
+    # criterio: 20-C05
+    def test_screen_fields_shortcut_without_workflow(self) -> None:
+        definition = PostDefinition.from_dict({"communityId": 1, "fieldDefinitions": []})
+        assert definition.workflow_screen_fields == []
+
+    # criterio: 20-C06
+    @pytest.mark.parametrize("absent", ["missing", None, "x", [1]])
+    def test_no_workflow(self, absent: object) -> None:
+        payload: dict[str, Any] = {"communityId": 1, "fieldDefinitions": []}
+        if absent != "missing":
+            payload["workflowDefinition"] = absent
+        definition = PostDefinition.from_dict(payload)
+        assert definition.workflow is None
+        assert definition.workflow_screen_fields == []
+
+    # criterio: 20-C06
+    def test_empty_workflow(self) -> None:
+        definition = PostDefinition.from_dict(
+            {"communityId": 1, "fieldDefinitions": [], "workflowDefinition": {"empty": True}}
+        )
+        workflow = definition.workflow
+        assert workflow is not None
+        assert workflow.empty is True
+        assert workflow.screen_fields == []
+        assert workflow.states == []
+        assert workflow.transitions == []
+        assert definition.workflow_screen_fields == []
+
+
+class TestPostDefinitionMapWorkflow:
+    # criterio: 20-C08
+    def test_map_exposes_workflow(self) -> None:
+        payload = _workflow_payload()
+        single = PostDefinition.from_dict(payload)
+        defn_map = PostDefinitionMap.from_dict({"communityPostDefinitionMap": {"79": payload}})
+        mapped = defn_map.definitions[79]
+
+        def fields(definition: PostDefinition) -> list[tuple[Any, ...]]:
+            return [(f.id, f.label, f.type_raw) for f in definition.workflow_screen_fields]
+
+        assert fields(mapped) == fields(single)
+        assert mapped.workflow is not None
+        assert single.workflow is not None
+        assert [s.id for s in mapped.workflow.states] == [s.id for s in single.workflow.states]
+
+
+class TestWorkflowExports:
+    # criterio: 20-C09
+    @pytest.mark.parametrize("package", ["pynteracta.models", "pynteracta.models.facade"])
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "PostWorkflowDefinition",
+            "WorkflowScreenFieldDefinition",
+            "WorkflowState",
+            "WorkflowTransition",
+        ],
+    )
+    def test_importable(self, package: str, name: str) -> None:
+        import importlib  # noqa: PLC0415
+
+        from pynteracta.models.facade import communities  # noqa: PLC0415
+
+        module = importlib.import_module(package)
+        assert getattr(module, name) is getattr(communities, name)
+        assert name in module.__all__
