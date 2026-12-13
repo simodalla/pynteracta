@@ -1,0 +1,99 @@
+{
+  "communityId": 79,
+  "titleEnabled": 1,
+  "descriptionEnabled": 1,
+  "customFieldsEnabled": true,
+  "fieldDefinitions": [
+    {
+      "id": 1101,
+      "name": "column_1101",
+      "label": "Categoria",
+      "type": 7,
+      "required": true,
+      "searchable": true,
+      "enumValues": [
+        {"id": 501, "label": "Prima", "externalId": null, "parentIds": [], "deleted": false},
+        {"id": 502, "label": "Seconda", "externalId": null, "parentIds": [], "deleted": false}
+      ],
+      "metadata": {}
+    },
+    {
+      "id": 1102,
+      "name": "column_1102",
+      "label": "Riferimento",
+      "type": 6,
+      "required": false,
+      "searchable": true,
+      "enumValues": [],
+      "metadata": {}
+    }
+  ],
+  "hashtags": [],
+  "workflowDefinition": {
+    "id": 3,
+    "title": "Iter di approvazione",
+    "empty": false,
+    "screenFieldMetadatas": [
+      {
+        "id": 2201,
+        "label": "Esito",
+        "type": 7,
+        "parentId": null,
+        "readonly": false,
+        "searchable": true,
+        "sortable": false,
+        "visibleInDetail": true,
+        "visibleInEdit": true,
+        "externalId": "esito",
+        "enumValues": [
+          {"id": 601, "label": "Approvato", "externalId": "ok", "parentIds": [], "deleted": false},
+          {"id": 602, "label": "Respinto", "externalId": null, "parentIds": [], "deleted": false},
+          {"id": 603, "label": "Sospeso", "externalId": null, "parentIds": [601], "deleted": true}
+        ],
+        "metadata": {}
+      },
+      "non un oggetto",
+      {
+        "id": 2202,
+        "label": "Codice di revisione",
+        "type": 99,
+        "visibleInEdit": true,
+        "metadata": {}
+      },
+      {
+        "id": 2203,
+        "label": "Data di revisione",
+        "type": 4,
+        "visibleInEdit": true,
+        "enumValues": [],
+        "metadata": {}
+      }
+    ],
+    "states": [
+      {"id": 31, "name": "Bozza", "initState": true, "terminal": false, "deleted": false, "externalId": "bozza", "metadata": {"colore": "grigio"}},
+      7,
+      {"id": 32, "name": "In revisione", "initState": false, "terminal": false, "deleted": false, "externalId": null, "metadata": {}},
+      {"id": 33, "name": "Chiuso", "initState": false, "terminal": true, "deleted": false, "externalId": null, "metadata": {}}
+    ],
+    "transitions": [
+      {
+        "id": 41,
+        "name": "Invia in revisione",
+        "externalId": "invia",
+        "fromState": {"id": 31, "name": "Bozza", "initState": true, "terminal": false},
+        "toState": {"id": 32, "name": "In revisione", "initState": false, "terminal": false},
+        "metadata": {},
+        "screen": {"id": 51, "name": "Revisione", "message": "Indicare l'esito.", "fieldMetadatas": []}
+      },
+      null,
+      {
+        "id": 42,
+        "name": "Chiudi",
+        "externalId": null,
+        "toState": {"id": 33, "name": "Chiuso", "initState": false, "terminal": true},
+        "metadata": {},
+        "screen": null
+      }
+    ]
+  }
+}

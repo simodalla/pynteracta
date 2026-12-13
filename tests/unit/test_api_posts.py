@@ -14,6 +14,7 @@ from api_helpers import BASE_URL, load_payload, make_transport
 
 from pynteracta.api.posts import PostsAPI
 from pynteracta.exceptions import ValidationError
+from pynteracta.models.facade.communities import PostDefinition
 from pynteracta.models.facade.post_filters import FilterType, PostFieldFilter
 from pynteracta.models.facade.posts import (
     CheckVisibilityRequestDTO,
@@ -578,3 +579,31 @@ class TestListInCommunityFilters:
         )
         body = json.loads(route.calls[0].request.content)
         assert body["communityPostFilters"]["postFieldFilters"][0]["columnId"] == 1411
+
+    # caratterizzazione (spec 20, T01): la convalida dei filtri custom con validate_with
+    @respx.mock
+    def test_validate_with_rejects_invalid_custom_filter_before_request(self) -> None:
+        route = respx.post(self._URL).mock(return_value=httpx.Response(200, json=self._PAYLOAD))
+        api = PostsAPI(make_transport())
+        definition = PostDefinition.from_dict(load_payload("post_definition_workflow.json"))
+        with pytest.raises(ValidationError, match="column_id 9999 not found"):
+            api.list_in_community(
+                self._COMMUNITY_ID,
+                post_field_filters=[{"columnId": 9999, "typeId": 4, "parameters": [1]}],
+                validate_with=definition,
+            )
+        assert route.call_count == 0
+
+    # caratterizzazione (spec 20, T01)
+    @respx.mock
+    def test_validate_with_sends_valid_custom_filter(self) -> None:
+        route = respx.post(self._URL).mock(return_value=httpx.Response(200, json=self._PAYLOAD))
+        api = PostsAPI(make_transport())
+        definition = PostDefinition.from_dict(load_payload("post_definition_workflow.json"))
+        api.list_in_community(
+            self._COMMUNITY_ID,
+            post_field_filters=[{"columnId": 1101, "typeId": 4, "parameters": [501]}],
+            validate_with=definition,
+        )
+        cpf = json.loads(route.calls[0].request.content)["communityPostFilters"]
+        assert cpf["postFieldFilters"] == [{"columnId": 1101, "typeId": 4, "parameters": [501]}]

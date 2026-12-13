@@ -14,7 +14,7 @@ finti e generici, nessun dato reale di un ente.
 
 ## Elenco
 
-### [ ] T01 – Fixture del workflow e caratterizzazione della convalida
+### [x] T01 – Fixture del workflow e caratterizzazione della convalida
 
 - Criteri: 20-C20; prepara 20-C17
 - Dipende da: nessuno

@@ -256,3 +256,32 @@ class TestPostFieldFilterBuilder:
         builder = PostFieldFilterBuilder(pd)
         f = builder.build("data_", [1780264800000, 1780955999999])
         assert f.type_id == FilterType.INTERVAL
+
+
+def _workflow_post_definition() -> PostDefinition:
+    """Definizione dei post finta con campi custom e workflow (spec 20)."""
+    data = json.loads((_PAYLOADS / "post_definition_workflow.json").read_text(encoding="utf-8"))
+    return PostDefinition.from_dict(data)
+
+
+class TestValidateCustomFieldFiltersUnchanged:
+    """I filtri sui campi custom (``screen=False``) non cambiano con la spec 20."""
+
+    # criterio: 20-C20
+    def test_custom_field_accepted(self) -> None:
+        pd = _workflow_post_definition()
+        result = validate_field_filters(
+            [PostFieldFilter(column_id=1101, type_id=FilterType.IN, parameters=[501])], pd
+        )
+        assert [f.column_id for f in result] == [1101]
+
+    # criterio: 20-C20
+    def test_screen_only_field_rejected(self) -> None:
+        pd = _workflow_post_definition()
+        with pytest.raises(
+            ValidationError,
+            match=r"postFieldFilters: column_id 2201 not found in community post-definition",
+        ):
+            validate_field_filters(
+                [PostFieldFilter(column_id=2201, type_id=FilterType.IN, parameters=[601])], pd
+            )
