@@ -1,6 +1,6 @@
 # 20 – Workflow nella definizione dei post
 
-Stato: approvata
+Stato: chiusa
 Branch: `m44_workflow_definizione_post`
 Requisiti del PRD: RF-007, RF-006, RF-027b, RF-015, RNF-003; riconfermati dal maintainer il
 2026-12-13 per la parte che la spec tocca
