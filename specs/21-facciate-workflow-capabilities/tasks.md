@@ -8,8 +8,9 @@ di caratterizzazione (T01) nascono verdi sul codice di oggi e restano verdi, sen
 fino alla fine. Ogni test porta `# criterio: 21-Cmm` sulla riga sopra. Si committa con i cinque
 controlli bloccanti verdi e la copertura ≥ 85 %, totale e per file toccato. Messaggi
 Conventional Commits in italiano, con l'id del task: `feat(models):` per i task che aggiungono
-le proprietà nuove (la spec esce come minor, 0.22.0, senza `BREAKING CHANGE`), `refactor(…):`
-per i cambi interni senza effetti visibili, `test:` per i task di soli test, `docs:` per i soli
+le proprietà nuove (la spec esce come minor, 0.22.0, senza `BREAKING CHANGE`), `fix(mcp):` per
+T06, che salta negli strumenti MCP gli elementi non oggetto delle transizioni (21-C10),
+`refactor(…):` per i cambi interni senza effetti visibili, `test:` per i task di soli test, `docs:` per i soli
 documenti. Dopo T02 il filtro di pytest è attivo: un task che depreca una proprietà migra nello
 stesso commit ogni lettura di quella proprietà in `src/` e nei test, altrimenti la suite fallisce.
 
@@ -119,17 +120,20 @@ stesso commit ogni lettura di quella proprietà in `src/` e nei test, altrimenti
 
 ### [ ] T06 – Transizioni dalle facciate nel server MCP
 
-- Criteri: 21-C07
+- Criteri: 21-C07, 21-C10
 - Dipende da: T01, T03, T04
-- Test: test esistenti e di caratterizzazione (T01) di `get_post_capabilities` ed
-  `execute_workflow_operation` invariati; `get_post_for_edit` invariato (non legge le proprietà
-  toccate); `grep` dei cinque nomi deprecati in `src/`: solo nelle loro definizioni
+- Test: i test di caratterizzazione di T01 su capabilities e risultato si aggiornano per 21-C10
+  (l'elemento non oggetto sparisce, le altre voci uguali e nell'ordine): rossi prima della
+  modifica; gli altri test di `get_post_capabilities` ed `execute_workflow_operation`
+  invariati; `get_post_for_edit` invariato (non legge le proprietà toccate); `grep` dei cinque
+  nomi deprecati in `src/`: solo nelle loro definizioni
 - Passi:
   1. in `mcp_server/results.py`: `_operation(transition: WorkflowTransition)` e
      `_transition_state(state)` come da piano; `post_capabilities()` da
      `capabilities.workflow_transitions`, `workflow_operation()` da `done.new_transitions`;
-  2. eseguire i test MCP: verdi senza modificarli;
-  3. commit `refactor(mcp): stati e transizioni dalle facciate del workflow (21-T06)`.
+  2. eseguire i test MCP: verdi, con i soli aggiornamenti di 21-C10;
+  3. commit `fix(mcp): transizioni dalle facciate del workflow, elementi non oggetto saltati
+     (21-T06)`.
 
 ### [ ] T07 – Chiusura: documentazione e PRD
 
@@ -159,3 +163,4 @@ stesso commit ogni lettura di quella proprietà in `src/` e nei test, altrimenti
 | 21-C07 | T01, T04, T05, T06 |
 | 21-C08 | T02, T03 |
 | 21-C09 | T07 |
+| 21-C10 | T06 |

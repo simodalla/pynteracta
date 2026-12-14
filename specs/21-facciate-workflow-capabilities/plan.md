@@ -16,7 +16,9 @@ corpo di oggi, preceduto da una riga che chiama un helper privato nuovo,
 `warn_deprecated(old, new)`, che emette il `DeprecationWarning` con un messaggio in inglese che
 comincia con `pynteracta: ` e punta a chi chiama. La CLI cambia solo i nomi letti; il server MCP
 smette di leggere i dizionari grezzi e legge le facciate, con due piccoli helper che riproducono
-alla lettera le regole di oggi sugli stati vuoti. La configurazione di pytest trasforma in errore
+alla lettera le regole di oggi sugli stati vuoti; l'unica differenza visibile è che gli
+elementi delle transizioni che non sono oggetti, oggi resi come voci con tutti i campi nulli,
+sono saltati (21-C10). La configurazione di pytest trasforma in errore
 ogni `DeprecationWarning` il cui messaggio comincia con `pynteracta`. Prima di toccare il codice,
 test di caratterizzazione fissano l'output di CLI e server MCP nei casi che oggi non sono coperti.
 
@@ -39,7 +41,7 @@ test di caratterizzazione fissano l'output di CLI e server MCP nei casi che oggi
 | `tests/unit/test_api_posts_write.py` | modificato | le asserzioni su `current_workflow_state`, `new_current_state`, `new_permitted_operations` passano ai nomi nuovi |
 | `tests/unit/test_cli_posts_write.py`, `tests/unit/__snapshots__/test_cli_posts_write.ambr` | modificati | caratterizzazione: snapshot della tabella di `workflow-execute` e del suo `--full` (oggi solo "Approvato" nell'output); 21-C06 |
 | `tests/unit/test_cli_posts.py` | modificato | 21-C06 su `posts capabilities` (snapshot esistenti invariati) |
-| `tests/unit/test_mcp_server_read.py`, `tests/unit/test_mcp_server_posts.py` | modificati | caratterizzazione dei casi limite degli stati e delle transizioni, poi 21-C07 |
+| `tests/unit/test_mcp_server_read.py`, `tests/unit/test_mcp_server_posts.py` | modificati | caratterizzazione dei casi limite degli stati e delle transizioni, poi 21-C07 e 21-C10 |
 | `tests/integration/test_posts_integration.py` | modificato | riga 183: `screen.workflow_state` (altrimenti con il filtro nuovo il test opt-in fallirebbe) |
 | `docs/api/posts.md` | modificato | sezione "Workflow" con `workflow_transitions`, `from_state`, `to_state`, `new_state`, `new_transitions`; nota "Deprecated" (admonition `!!! warning "Deprecated"`) con la tabella dei cinque nomi vecchi e nuovi |
 
@@ -125,8 +127,8 @@ Scritti e verdi prima di modificare il codice, sul comportamento di oggi.
 | Codice esistente | Comportamento da fissare | Test previsto |
 |---|---|---|
 | CLI `posts workflow-execute` (`operation_result_row`) | la tabella completa (nuovo stato, transizioni permesse, `can_edit_screen_data`, `post_data_has_changed`, dati di screen) e l'output `--full`; oggi un test controlla solo che compaia "Approvato" | `test_execute_table_snapshot`, `test_execute_full_snapshot` con `syrupy`, in `test_cli_posts_write.py` |
-| MCP `get_post_capabilities` (`results.post_capabilities`) | con una transizione il cui `toState` è `{}`, una senza `toState`, una con `screen` nullo e un elemento non oggetto: `to_state` `null` nei primi due casi, `has_screen` falso, elemento saltato | `test_capabilities_edge_states` in `test_mcp_server_read.py` |
-| MCP `execute_workflow_operation` (`results.workflow_operation`) | con `newCurrentState` `{}`: `state` è `{"id": null, "name": null}`; con `newCurrentState` assente: `state` `null`; transizioni con `toState` `{}` → `to_state` `null` | `test_execute_edge_states` in `test_mcp_server_posts.py` |
+| MCP `get_post_capabilities` (`results.post_capabilities`) | con una transizione il cui `toState` è `{}`, una senza `toState`, una con `screen` nullo e un elemento non oggetto (`null`): `to_state` `null` nei primi due casi, `has_screen` falso, e per l'elemento non oggetto una voce con tutti i campi nulli (comportamento di oggi, che 21-C10 cambia in T06) | `test_capabilities_edge_states` in `test_mcp_server_read.py` |
+| MCP `execute_workflow_operation` (`results.workflow_operation`) | con `newCurrentState` `{}`: `state` è `{"id": null, "name": null}`; con `newCurrentState` assente: `state` `null`; transizioni con `toState` `{}` → `to_state` `null`, elemento non oggetto → voce con tutti i campi nulli (cambiato da 21-C10 in T06) | `test_execute_edge_states` in `test_mcp_server_posts.py` |
 | MCP `get_workflow_screen` | con `currentWorkflowState` `{}`: `state` `{"id": null, "name": null}`; assente: `null` | `test_screen_edge_states` in `test_mcp_server_posts.py` |
 
 Le facciate (`PostCapabilities`, `PostForEdit`, `WorkflowScreen`, `WorkflowOperationResult`), le
@@ -147,6 +149,7 @@ salvo il passaggio ai nomi nuovi dove leggono le proprietà deprecate.
 | 21-C07 | test esistenti e di caratterizzazione di `get_post_capabilities`, `execute_workflow_operation`, `get_workflow_screen` e `get_post_for_edit` invariati; il filtro di pytest copre l'assenza di avvisi | unitario (MCP) |
 | 21-C08 | `pytest.raises(DeprecationWarning)` attorno alla lettura di `workflow_permitted_operations` senza `pytest.warns`: con il filtro della configurazione l'avviso diventa un'eccezione; un secondo test controlla che un `DeprecationWarning` con un messaggio che non comincia con `pynteracta` resti un avviso | unitario |
 | 21-C09 | `uv run mkdocs build --strict` verde; `grep` in `docs/api/posts.md`: i nomi vecchi compaiono solo nella nota "Deprecated" | controllo di verifica (comando del progetto) |
+| 21-C10 | i test di caratterizzazione di T01 su capabilities e risultato si aggiornano in T06: l'elemento non oggetto sparisce da `workflow_operations`, le altre voci restano uguali e nell'ordine | unitario (MCP) |
 
 ## Scelte tecniche
 
@@ -170,5 +173,7 @@ salvo il passaggio ai nomi nuovi dove leggono le proprietà deprecate.
   pytest fa fallire i test dei comandi e degli strumenti che la attraversano; `grep` dei cinque
   nomi vecchi in `src/` dopo il lavoro: devono comparire solo nelle loro definizioni.
 - Output MCP diverso nei casi limite degli stati vuoti → test di caratterizzazione scritti prima.
+- Il salto degli elementi non oggetto cambia l'output MCP in un caso limite → è l'unica
+  differenza dichiarata (21-C10), con un commit `fix(mcp)` che la rende visibile nel CHANGELOG.
 - Il test di integrazione opt-in che legge `current_workflow_state` fallirebbe con il filtro →
   aggiornato nello stesso task; si esegue solo con le credenziali del tenant.
