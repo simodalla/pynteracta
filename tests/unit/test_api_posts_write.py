@@ -89,7 +89,7 @@ class TestPostsPrep:
         assert route.calls[0].request.url.query == b""
         assert form.occ_token == _OCC_TOKEN
         assert form.community_id == _COMMUNITY_ID
-        assert form.current_workflow_state is not None
+        assert form.workflow_state is not None
         assert form.content_data is not None
         assert form.content_data.title == "Procedura di prova"
         expected = load_payload("post_for_edit_response.json")["contentData"]["customData"]
@@ -372,8 +372,8 @@ class TestPostsWorkflow:
         assert screen.screen_occ_token == _SCREEN_OCC_TOKEN
         assert screen.screen is not None
         assert screen.screen.name == "Approvazione"
-        assert screen.current_workflow_state is not None
-        assert screen.current_workflow_state.name == "In revisione"
+        assert screen.workflow_state is not None
+        assert screen.workflow_state.name == "In revisione"
 
     # criterio: 03-C12
     @respx.mock
@@ -398,10 +398,10 @@ class TestPostsWorkflow:
         assert route.call_count == 1
         assert _sent(route) == {"screenData": {"5": "x"}, "screenOccToken": _SCREEN_OCC_TOKEN}
         assert isinstance(result, WorkflowOperationResult)
-        assert result.new_current_state is not None
-        assert result.new_current_state.name == "Approvato"
+        assert result.new_state is not None
+        assert result.new_state.name == "Approvato"
         assert result.new_screen_data == {"5": "x", "6": 1}
-        assert result.new_permitted_operations == []
+        assert result.new_transitions == []
         assert result.post_data_has_changed is True
 
     # criterio: 03-C13

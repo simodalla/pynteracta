@@ -154,16 +154,17 @@ INVALID_VALUE`. Rich-text (delta) fields are written as Quill delta unless the r
 
 ### Workflow
 
-`client.posts.capabilities(post_id).workflow_permitted_operations` lists the transitions the
-caller may execute (`id`, `name`, `fromState`, `toState`). A transition with a screen needs its
-data and token:
+`client.posts.capabilities(post_id).workflow_transitions` lists the transitions the caller may
+execute as `WorkflowTransition` facades (`id`, `name`, `from_state`, `to_state`, `has_screen`;
+the states are `WorkflowState` facades, the generated DTO stays in `.raw`). A transition with a
+screen needs its data and token:
 
 ```python
 from pynteracta.client import InteractaClient
 
 with InteractaClient(base_url="https://tenant.example.com", credentials=...) as client:
     caps = client.posts.capabilities(21269)
-    operation = caps.workflow_permitted_operations[0]
+    operation = caps.workflow_transitions[0]
     screen = client.posts.get_workflow_screen(21269, operation_id=operation.id)
     # screen.screen_data returns references as objects: write them back as ids
     result = client.posts.execute_workflow_operation(
@@ -172,8 +173,27 @@ with InteractaClient(base_url="https://tenant.example.com", credentials=...) as 
         screen_data={"5233": [8341], "5237": [3872]},
         screen_occ_token=screen.screen_occ_token,
     )
-    print(result.new_current_state.name, [op.name for op in result.new_permitted_operations])
+    print(result.new_state.name, [op.name for op in result.new_transitions])
 ```
+
+The current state of a post is `workflow_state` on `get_for_edit()` and `get_workflow_screen()`;
+the result of a transition carries `new_state` and `new_transitions`. All of them return the
+same facades as the workflow of the post definition (`client.communities.post_definition()`).
+
+!!! warning "Deprecated"
+    The properties below still work and return the generated DTOs, but emit a
+    `DeprecationWarning` and will be removed in a future release. Use the new names:
+
+    | Deprecated | Use instead |
+    |---|---|
+    | `PostCapabilities.workflow_permitted_operations` | `PostCapabilities.workflow_transitions` |
+    | `WorkflowOperationResult.new_permitted_operations` | `WorkflowOperationResult.new_transitions` |
+    | `WorkflowOperationResult.new_current_state` | `WorkflowOperationResult.new_state` |
+    | `PostForEdit.current_workflow_state` | `PostForEdit.workflow_state` |
+    | `WorkflowScreen.current_workflow_state` | `WorkflowScreen.workflow_state` |
+
+    A transition read with the new names uses snake_case attributes (`to_state`, `from_state`,
+    `external_id`); the camelCase fields of the DTO are still reachable through `.raw`.
 
 A transition without a screen is executed with no arguments: the server accepts the empty body
 (verified against a tenant). `edit_workflow_screen()` changes the screen data of the current state,

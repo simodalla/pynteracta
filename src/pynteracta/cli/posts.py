@@ -575,7 +575,7 @@ def posts_capabilities(  # noqa: PLR0913
                     obj, "can_edit_workflow_screen_data", None
                 ),
                 "workflow_operations": ", ".join(
-                    f"{op.id} {op.name}" for op in getattr(obj, "workflow_permitted_operations", [])
+                    f"{op.id} {op.name}" for op in getattr(obj, "workflow_transitions", [])
                 ),
             }
 

@@ -145,6 +145,11 @@ fail_under = 85
 pythonpath = ["tests/unit"]
 asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"
+filterwarnings = [
+    # Gli avvisi di deprecazione di pynteracta (spec 21) sono errori: il codice del progetto non
+    # usa i propri nomi deprecati, e i test che li leggono di proposito usano pytest.warns.
+    "error:pynteracta:DeprecationWarning",
+]
 markers = [
     "contract: validates generated models against the pinned swagger snapshot",
     "integration: hits a real tenant read-only (opt-in)",

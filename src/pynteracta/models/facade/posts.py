@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from pynteracta.models.facade._deprecation import warn_deprecated
+from pynteracta.models.facade.communities import WorkflowTransition
 from pynteracta.models.generated import external_v2 as generated
 
 # Re-exported for use by the posts API layer.
@@ -325,11 +327,30 @@ class PostCapabilities:
         return self.raw.canEditWorkflowScreenData
 
     @property
+    def workflow_transitions(self) -> list[WorkflowTransition]:
+        """Transizioni di workflow permesse, come :class:`WorkflowTransition`, nell'ordine di
+        Interacta: i loro ``id`` vanno a ``execute_workflow_operation`` (spec 21)."""
+        return [WorkflowTransition(item) for item in self._permitted_operations()]
+
+    @property
     def workflow_permitted_operations(
         self,
     ) -> list[generated.PostWorkflowDefinitionTransitionDTO1]:
-        """Transizioni di workflow permesse: i loro ``id`` vanno a
-        ``execute_workflow_operation`` (spec 03)."""
+        """Transizioni di workflow permesse, come DTO generati (spec 03).
+
+        .. deprecated::
+            Usare :attr:`workflow_transitions`, che restituisce le facciate
+            :class:`WorkflowTransition`; sarà rimossa in una versione futura.
+        """
+        warn_deprecated(
+            "PostCapabilities.workflow_permitted_operations",
+            "PostCapabilities.workflow_transitions",
+        )
+        return self._permitted_operations()
+
+    def _permitted_operations(self) -> list[generated.PostWorkflowDefinitionTransitionDTO1]:
+        # Le transizioni permesse rivalidate nel DTO tipizzato; quelle che non sono oggetti
+        # sono saltate.
         typed: list[generated.PostWorkflowDefinitionTransitionDTO1] = []
         for item in self.raw.workflowPermittedOperations or []:
             root = getattr(item, "root", item)
