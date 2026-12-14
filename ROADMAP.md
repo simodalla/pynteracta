@@ -130,6 +130,62 @@ propaedeutic to them. One spec per group (see `specs/prd.md` RF-021…RF-025); a
 None: since 0.15.0 the library exposes all 76 endpoints of the pinned swagger (the last one,
 `GET communication/settings/communities/view-post`, arrived with spec 09).
 
+## Planned maintenance
+
+### Docs site: from Material for MkDocs to Zensical
+
+**Why.** Material for MkDocs reaches end of life on **2027-05-05**: critical fixes and security
+updates stop on that date (notice printed by `mkdocs build` since 2026-12). Its maintained
+successor, by the same team, is [Zensical](https://zensical.org/), which can build an existing
+`mkdocs.yml` ([migration guide](https://zensical.org/docs/compatibility/mkdocs/migration/)).
+**Target:** switched before 2027-04, to leave a margin before the end of life.
+
+**What the site uses today** ([`mkdocs.yml`](mkdocs.yml), workflow
+[`docs.yml`](.github/workflows/docs.yml)): Material theme, `search`, `i18n`
+(`mkdocs-static-i18n`, English at the root and Italian under `/it/`), `autorefs` with
+`resolve_closest`, `mkdocstrings` (Python handler) for the API reference, `validation.anchors:
+warn`, the `admonition`, `attr_list`, `pymdownx.*` and `toc` extensions, built with
+`mkdocs build --strict` and published with `upload-pages-artifact` / `deploy-pages`.
+
+**Compatibility, as documented by Zensical (checked 2026-12-14).**
+
+- ✅ `mkdocstrings` (Python handler) and `autorefs`, including `resolve_closest`, are supported
+  natively.
+- ✅ The `search` entry configures Zensical's built-in search, which is multilingual.
+- ✅ The language selector (`extra.alternate`) is supported.
+- ✅ Publishing to GitHub Pages works with the same `upload-pages-artifact` / `deploy-pages`
+  actions, with `zensical build` in place of `mkdocs build`.
+- ⚠️ **`mkdocs-static-i18n` is not in the list of supported plugins**, and Zensical *silently
+  ignores* unsupported plugins: the Italian site would disappear without an error. This is the
+  blocking point of the switch.
+- ⚠️ Link validation has its own settings (`invalid_links`, `invalid_link_anchors`); to check
+  whether `validation.anchors` and `--strict` are honoured, or the anchor check of the bilingual
+  pages is lost.
+
+**Plan.**
+
+1. **Evaluate alongside MkDocs**, on a branch: `zensical build` and `zensical serve` on the
+   current `mkdocs.yml`, without removing MkDocs. Compare the generated site with today's:
+   English pages, API reference, cross-references, admonitions and tabs, search.
+2. **Decide the bilingual site**, the open question: native multilingual support in Zensical if
+   it exists by then; otherwise two builds (one per language, from two configurations sharing
+   the nav) joined by `extra.alternate`, keeping the `page.it.md` files and the English anchors
+   of the Italian headings. If neither works, an ADR on keeping MkDocs past the end of life or
+   dropping the Italian site.
+3. **Keep the checks**: equivalent of `--strict` and of the anchor validation in Zensical's
+   configuration; the comparison of English and Italian pages (headings, code blocks, links,
+   anchors) becomes a script under `scripts/`, run in CI.
+4. **Switch**: dev dependencies in `pyproject.toml` (`zensical` in place of `mkdocs-material`
+   and `mkdocs-static-i18n`), the build step of `docs.yml`, the verification check of
+   `CLAUDE.md` ("Configurazione SDD": `uv run mkdocs build --strict`) and the commands in
+   `CONTRIBUTING.md`.
+5. **Verify online**: same URLs as today (English at the root, Italian under `/it/`), language
+   selector staying on the same page, API reference.
+
+**Done when** the published site is built by Zensical, both languages are online at the same
+URLs, and the docs check in CI blocks broken links and anchors as `mkdocs build --strict` does
+today.
+
 ## Deferred / future
 
 - **Async client** (`AsyncInteractaClient`).
