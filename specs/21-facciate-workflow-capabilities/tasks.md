@@ -150,6 +150,20 @@ stesso commit ogni lettura di quella proprietà in `src/` e nei test, altrimenti
      deprecati); riga nella "Storia del documento";
   3. commit `docs: facciate del workflow nella documentazione e RNF-015 nel PRD (21-T07)`.
 
+### [x] T08 – Test della documentazione del workflow
+
+- Criteri: 21-C09
+- Dipende da: T07
+- Test: `tests/unit/test_docs_snippets.py`, `test_posts_page_documents_workflow_facades`: in
+  `docs/api/posts.md` compaiono `workflow_transitions`, `new_state`, `new_transitions`,
+  `workflow_state` e la nota `!!! warning "Deprecated"`; i cinque nomi vecchi compaiono solo
+  dentro la nota. Aggiunto dalla verifica: 21-C09 non aveva un test con il marker. Poiché la
+  pagina è già aggiornata da T07, il test si dimostra rosso sulla versione di
+  `docs/api/posts.md` precedente a T07
+- Passi:
+  1. scrivere il test e controllarne la logica sulla pagina precedente a T07 (rossa);
+  2. commit `test: documentazione delle facciate del workflow (21-T08)`.
+
 ## Copertura dei criteri
 
 | Criterio | Task |
@@ -162,5 +176,5 @@ stesso commit ogni lettura di quella proprietà in `src/` e nei test, altrimenti
 | 21-C06 | T01, T03, T04, T05 |
 | 21-C07 | T01, T04, T05, T06 |
 | 21-C08 | T02, T03 |
-| 21-C09 | T07 |
+| 21-C09 | T07, T08 |
 | 21-C10 | T06 |

@@ -643,3 +643,49 @@ def test_reusable_google_login_pages() -> None:
         item = lines[0].split("\n\n", 1)[0]
         assert "other packages" in item, page.name
         assert _VERSION_RE.search(item) is None, f"version number in {page.name}"
+
+
+_DEPRECATED_WORKFLOW_NAMES = (
+    "workflow_permitted_operations",
+    "new_permitted_operations",
+    "new_current_state",
+    "current_workflow_state",
+)
+
+
+def _outside_deprecated_note(text: str) -> str:
+    """Il testo della pagina senza la nota ``!!! warning "Deprecated"`` (le righe rientrate che
+    la seguono)."""
+    kept: list[str] = []
+    inside = False
+    for line in text.splitlines():
+        if line.startswith('!!! warning "Deprecated"'):
+            inside = True
+            continue
+        if inside and line and not line.startswith("    "):
+            inside = False
+        if not inside:
+            kept.append(line)
+    return "\n".join(kept)
+
+
+def check_workflow_facades_page(text: str) -> None:
+    """La pagina dei post usa i nomi nuovi e cita quelli deprecati solo nella nota."""
+    for needle in (
+        "workflow_transitions",
+        "new_state",
+        "new_transitions",
+        "workflow_state",
+        '!!! warning "Deprecated"',
+    ):
+        assert needle in text, f"'{needle}' missing from docs/api/posts.md"
+    outside = _outside_deprecated_note(text)
+    for name in _DEPRECATED_WORKFLOW_NAMES:
+        assert name in text, f"'{name}' missing from the Deprecated note"
+        assert name not in outside, f"'{name}' used outside the Deprecated note"
+
+
+# criterio: 21-C09
+def test_posts_page_documents_workflow_facades() -> None:
+    """La sezione Workflow di docs/api/posts.md usa le facciate e segnala i nomi deprecati."""
+    check_workflow_facades_page((_ROOT / "docs" / "api" / "posts.md").read_text(encoding="utf-8"))
