@@ -701,6 +701,12 @@ Confermato dal maintainer il 2026-10-13. Solo ciò che il codice o la configuraz
 - RNF-006. Qualità misurata in CI: ruff (lint e formato), verifica dei tipi (RNF-003) e unit
   test su Python 3.12–3.15, con copertura ≥ 85 %, contract test contro il swagger, build della
   distribuzione e del sito.
+  Il sito è bilingue, inglese alla radice e italiano sotto `/it/`; la sua build blocca link e
+  ancore rotti e le pagine italiane che divergono da quelle inglesi (titoli e ancore, blocchi di
+  codice, link), e lo costruisce Zensical con due build, una per lingua, con le regole di
+  [ADR 0009](adr/0009-sito-della-documentazione-con-zensical.md). *(ADR 0009, 2026-12-14:
+  deciso e da realizzare con una spec; fino ad allora lo costruisce MkDocs con
+  `mkdocs-static-i18n`.)*
 - RNF-007. Licenza Apache-2.0 con intestazione SPDX su ogni sorgente; distribuzione su PyPI via
   trusted publishing (OIDC), senza token nel repository.
 - RNF-008. Timeout configurabile (`timeout_seconds`, default 30 s); nessun retry automatico.
@@ -1031,3 +1037,8 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
 - 2026-12-14: [spec 21](21-facciate-workflow-capabilities/spec.md) (facciate del workflow in
   capabilities e risultati): nuovi RF-021g e RNF-015 (politica di deprecazione, da RNF-N1
   della spec).
+- 2026-12-14: sito della documentazione con Zensical, bilingue con due build, vedi
+  [ADR 0009](adr/0009-sito-della-documentazione-con-zensical.md) (Material for MkDocs a fine
+  vita il 2027-05-05; valutazione in `ROADMAP.md`): RNF-006 precisato (sito bilingue agli URL di
+  oggi, build che blocca link, ancore e pagine italiane divergenti). Il passaggio è deciso e da
+  realizzare con una spec. Nessun requisito nuovo.

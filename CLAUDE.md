@@ -230,8 +230,9 @@ Python ≥ 3.12; `httpx` (client sincrono), `pydantic` v2 + `pydantic-settings`,
 uvicorn e starlette portati da fastmcp, ponte, Markdown delle scritture a gruppi). Gestore delle dipendenze `uv`, lint e formato con `ruff`, tipi con `ty` (minore bloccata, ADR 0006), build `hatchling`, modelli generati con
 `datamodel-code-generator`, test con `pytest` + `respx` + `syrupy` + `pytest-asyncio` (modalità
 `strict`, solo per i test del server MCP), sito con `mkdocs-material`
-(pubblica `docs/` su GitHub Pages: PRD, ADR e spec non vanno lì). I comandi stanno nella
-Configurazione SDD.
+(pubblica `docs/` su GitHub Pages: PRD, ADR e spec non vanno lì), che Zensical sostituirà con
+due build per il sito bilingue ([ADR 0009](specs/adr/0009-sito-della-documentazione-con-zensical.md),
+da realizzare con una spec). I comandi stanno nella Configurazione SDD.
 
 ## Metodo
 

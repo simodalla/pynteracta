@@ -131,6 +131,136 @@ propaedeutic to them. One spec per group (see `specs/prd.md` RF-021…RF-025); a
 None: since 0.15.0 the library exposes all 76 endpoints of the pinned swagger (the last one,
 `GET communication/settings/communities/view-post`, arrived with spec 09).
 
+## Planned maintenance
+
+### Docs site: from Material for MkDocs to Zensical
+
+**Why.** Material for MkDocs reaches end of life on **2027-05-05**: critical fixes and security
+updates stop on that date (notice printed by `mkdocs build` since 2026-12). Its maintained
+successor, by the same team, is [Zensical](https://zensical.org/), which can build an existing
+`mkdocs.yml` ([migration guide](https://zensical.org/docs/compatibility/mkdocs/migration/)).
+**Target:** switched before 2027-04, to leave a margin before the end of life.
+
+**What the site uses today** ([`mkdocs.yml`](mkdocs.yml), workflow
+[`docs.yml`](.github/workflows/docs.yml)): Material theme, `search`, `i18n`
+(`mkdocs-static-i18n`, English at the root and Italian under `/it/`), `autorefs` with
+`resolve_closest`, `mkdocstrings` (Python handler) for the API reference, `validation.anchors:
+warn`, the `admonition`, `attr_list`, `pymdownx.*` and `toc` extensions, built with
+`mkdocs build --strict` and published with `upload-pages-artifact` / `deploy-pages`.
+
+**Compatibility, as documented by Zensical (checked 2026-12-14).**
+
+- ✅ `mkdocstrings` (Python handler) and `autorefs`, including `resolve_closest`, are supported
+  natively.
+- ✅ The `search` entry configures Zensical's built-in search, which is multilingual.
+- ✅ The language selector (`extra.alternate`) is supported.
+- ✅ Publishing to GitHub Pages works with the same `upload-pages-artifact` / `deploy-pages`
+  actions, with `zensical build` in place of `mkdocs build`.
+- ⚠️ **`mkdocs-static-i18n` is not in the list of supported plugins**, and Zensical *silently
+  ignores* unsupported plugins: the Italian site would disappear without an error. This is the
+  blocking point of the switch.
+- ✅ Link validation has its own settings (`invalid_links`, `invalid_link_anchors`), but
+  `validation.anchors` and `--strict` are honoured: see the outcome of the evaluation below.
+
+**Plan.**
+
+1. **Evaluate alongside MkDocs**, on a branch: `zensical build` and `zensical serve` on the
+   current `mkdocs.yml`, without removing MkDocs. Compare the generated site with today's:
+   English pages, API reference, cross-references, admonitions and tabs, search.
+2. **Decide the bilingual site**, the open question: native multilingual support in Zensical if
+   it exists by then; otherwise two builds (one per language, from two configurations sharing
+   the nav) joined by `extra.alternate`, keeping the `page.it.md` files and the English anchors
+   of the Italian headings. If neither works, an ADR on keeping MkDocs past the end of life or
+   dropping the Italian site.
+3. **Keep the checks**: equivalent of `--strict` and of the anchor validation in Zensical's
+   configuration; the comparison of English and Italian pages (headings, code blocks, links,
+   anchors) becomes a script under `scripts/`, run in CI.
+4. **Switch**: dev dependencies in `pyproject.toml` (`zensical` in place of `mkdocs-material`
+   and `mkdocs-static-i18n`), the build step of `docs.yml`, the verification check of
+   `CLAUDE.md` ("Configurazione SDD": `uv run mkdocs build --strict`) and the commands in
+   `CONTRIBUTING.md`.
+5. **Verify online**: same URLs as today (English at the root, Italian under `/it/`), language
+   selector staying on the same page, API reference.
+
+**Done when** the published site is built by Zensical, both languages are online at the same
+URLs, and the docs check in CI blocks broken links and anchors as `mkdocs build --strict` does
+today.
+
+**Outcome of steps 1 and 2** (evaluated 2026-12-14 with `zensical` 0.1.6 on the branch
+`feature_zensical_valutazione`, MkDocs kept, `docs.yml` untouched). Each point was checked by
+building, by comparing the HTML of the two builds page by page (heading ids, links, admonitions,
+tabs, code blocks, mkdocstrings objects, unresolved references) and in a browser.
+
+What works with the current `mkdocs.yml` unchanged (`zensical build -f mkdocs.yml`, about 3 s
+against 8 s for MkDocs):
+
+- ✅ English pages: the same 31 pages at the same URLs, with the same heading ids, links,
+  admonitions, tabs and code blocks. The only difference is cosmetic: a link to an object on the
+  same page comes out as `./#id` instead of `#id`.
+- ✅ API reference and cross-references: mkdocstrings and autorefs give the same objects and the
+  same links, with no unresolved reference.
+- ✅ Search: built in and working (index in `search.json` instead of `search/search_index.json`),
+  with the language of `theme.language`.
+- ✅ Links and anchors: checked by default, pages and anchors, on the same page and on other
+  pages; `validation.anchors` of `mkdocs.yml` is honoured (`ignore` turns the anchor check off),
+  and every issue is reported, not only the first. `--strict`, or `strict: true` in the
+  configuration, fails the build with exit code 1 as `mkdocs build --strict` does; the abort also
+  prints a Python traceback, which is only noise.
+- ⚠️ Look: with `theme.name: material` Zensical uses its `modern` variant (white header, other
+  typography); `theme.variant: classic` keeps today's look and the indigo palette.
+- ⚠️ `--site-dir` does not exist, and `docs_dir` and `site_dir` must be inside the folder of the
+  configuration file.
+
+What does not work:
+
+- ❌ `mkdocs-static-i18n` is ignored with no error and no warning (confirmed): no `/it/` site and
+  no language selector. It is worse than a site that disappears: the 17 `page.it.md` files are
+  built as ordinary pages at URLs such as `/cli.it/`, outside the nav and with the English theme,
+  and they end up in the sitemap and in the search index (245 of 1142 entries), mixed with the
+  English results. The switch cannot be just a change of command.
+- ❌ No native multilingual support in Zensical 0.1.6: its documentation allows one language per
+  project (`theme.language`) plus the `extra.alternate` selector, and the package has no i18n
+  code.
+
+Bilingual site with two builds joined by `extra.alternate` (prototype, tested):
+
+- English build: `mkdocs.yml` without the `i18n` plugin, with `exclude_docs: "*.it.md"` and
+  `extra.alternate` (English `/pynteracta/`, Italiano `/pynteracta/it/`).
+- Italian build: a docs folder assembled by a script (a copy of `docs/` where each
+  `page.it.md` replaces `page.md`, and the English page stays where there is no translation, as
+  `fallback_to_default` does today), and a second configuration derived from `mkdocs.yml` with
+  `theme.language: it`, `site_url` ending in `it/`, the Italian `site_description`, the nav
+  titles of today's `nav_translations` and `site_dir` set to the `it/` folder of the English
+  site.
+- Result: the same pages at the same URLs as today (plus a harmless `/it/404.html`); Italian
+  pages identical to today's in heading ids (the English anchors of `{ #id }` are kept), links,
+  admonitions, tabs and API references, which point to the Italian copy as `resolve_closest`
+  does today; theme strings and search in Italian; `--strict` on both builds, and a broken anchor
+  in a `.it.md` page fails the Italian build.
+- One fix is needed: the `extra.alternate` selector links to the home of the other language, and
+  the theme script that keeps the reader on the same page does not apply when `/it/` is inside
+  the English site (it takes the two languages for one site). Overriding the
+  `partials/alternate.html` partial (`theme.custom_dir`, link `alt.link ~ page.url`) solves it,
+  tested in both directions. The `<link rel="alternate" hreflang>` tags in the page head still
+  point to the two homes; they only matter to search engines, and fixing them means overriding
+  the `site_meta` block of `base.html`.
+- Limit: an issue in an Italian page is reported under the name of the assembled file (`cli.md`
+  for `cli.it.md`), with the right line.
+
+**Recommended path for the bilingual site:** the two builds above. The assembly of the Italian
+folder, the generation of its configuration from `mkdocs.yml` (single source of the nav and the
+settings) and the two `zensical build --strict` become one script under `scripts/`, run by
+`docs.yml` and by the verification check, next to the comparison of English and Italian pages
+of step 3; the partial override goes in an `overrides/` folder. If Zensical later supports
+multilingual sites natively, the script goes away. Keeping MkDocs past its end of life or
+dropping the Italian site is not needed.
+
+**ADR:** not needed for the evaluation; the switch is decided by
+[ADR 0009](specs/adr/0009-sito-della-documentazione-con-zensical.md), because it changes
+`CLAUDE.md` and fixes a lasting choice: Zensical locked to its minor (`zensical ~= 0.1.6`, still
+pre-1.0), two builds from the single `mkdocs.yml` with the theme override, a blocking comparison
+of English and Italian pages, and the switch made by a spec.
+
 ## Deferred / future
 
 - **Async client** (`AsyncInteractaClient`).
