@@ -180,7 +180,7 @@ class TestPostsWriteIntegration:
         with client:
             screen = client.posts.get_workflow_screen(post_id)
         assert screen.screen_occ_token is not None
-        assert screen.current_workflow_state is not None
+        assert screen.workflow_state is not None
         print(f"\n[T16] workflow screen: {screen.screen_data!r}")
 
 

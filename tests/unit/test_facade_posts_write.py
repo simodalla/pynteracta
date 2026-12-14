@@ -86,8 +86,8 @@ class TestPostForms:
         assert form.occ_token == _OCC_TOKEN
         assert form.community_id == _COMMUNITY_ID
         assert form.custom_id == "POST-21269"
-        assert form.current_workflow_state is not None
-        assert form.current_workflow_state.name == "In revisione"
+        assert form.workflow_state is not None
+        assert form.workflow_state.name == "In revisione"
         assert form.content_data is not None
         assert form.content_data.title == "Procedura di prova"
         expected = load_payload("post_for_edit_response.json")["contentData"]["customData"]
@@ -103,7 +103,7 @@ class TestPostForms:
     def test_missing_nested_data_is_none(self) -> None:
         form = PostForEdit.from_dict({"occToken": 1})
         assert form.content_data is None
-        assert form.current_workflow_state is None
+        assert form.workflow_state is None
         assert PostForCreate.from_dict({}).content_data is None
 
 
@@ -156,8 +156,8 @@ class TestWorkflowFacades:
         assert screen.screen_occ_token == _SCREEN_OCC_TOKEN
         assert screen.screen is not None
         assert screen.screen.name == "Approvazione"
-        assert screen.current_workflow_state is not None
-        assert screen.current_workflow_state.name == "In revisione"
+        assert screen.workflow_state is not None
+        assert screen.workflow_state.name == "In revisione"
 
     # criterio: 03-C29
     def test_operation_result(self) -> None:
@@ -186,7 +186,7 @@ class TestWorkflowFacades:
         assert facade.raw is not None
         if isinstance(facade, WorkflowScreen):
             assert facade.screen is None
-            assert facade.current_workflow_state is None
+            assert facade.workflow_state is None
         else:
             assert facade.new_state is None
             assert facade.new_transitions == []
@@ -271,3 +271,57 @@ class TestWorkflowOperationResultFacades:
         assert state is not None
         assert state.raw == old_state
         assert [item.raw for item in transitions] == old_ops
+
+
+def _state_facade(cls: type, payload: dict[str, object]) -> PostForEdit | WorkflowScreen:
+    return cls.from_dict(payload)  # type: ignore[attr-defined]
+
+
+_STATE_PAYLOADS = [
+    (PostForEdit, "post_for_edit_response.json", "PostForEdit"),
+    (WorkflowScreen, "workflow_screen_response.json", "WorkflowScreen"),
+]
+
+
+class TestWorkflowStateFacades:
+    # criterio: 21-C03
+    @pytest.mark.parametrize(("cls", "fixture", "_name"), _STATE_PAYLOADS)
+    def test_workflow_state(self, cls: type, fixture: str, _name: str) -> None:
+        state = _state_facade(cls, load_payload(fixture)).workflow_state
+        assert isinstance(state, WorkflowState)
+        assert state.name == "In revisione"
+        assert state.id == load_payload(fixture)["currentWorkflowState"]["id"]
+
+    # criterio: 21-C03
+    @pytest.mark.parametrize(("cls", "fixture", "_name"), _STATE_PAYLOADS)
+    def test_without_state(self, cls: type, fixture: str, _name: str) -> None:
+        payload = load_payload(fixture)
+        payload.pop("currentWorkflowState")
+        assert _state_facade(cls, payload).workflow_state is None
+
+    # criterio: 21-C04
+    @pytest.mark.parametrize(("cls", "fixture", "name"), _STATE_PAYLOADS)
+    def test_old_state_warns_and_keeps_dto(self, cls: type, fixture: str, name: str) -> None:
+        facade = _state_facade(cls, load_payload(fixture))
+        with pytest.warns(
+            DeprecationWarning, match=re.escape(f"use {name}.workflow_state")
+        ) as record:
+            state = facade.current_workflow_state
+        assert record[0].filename == __file__
+        assert isinstance(state, generated.PostWorkflowDefinitionStateDTO1)
+        assert state.name == "In revisione"
+
+    # criterio: 21-C05
+    @pytest.mark.parametrize(("cls", "fixture", "_name"), _STATE_PAYLOADS)
+    def test_new_state_matches_old_without_warning(
+        self, cls: type, fixture: str, _name: str
+    ) -> None:
+        facade = _state_facade(cls, load_payload(fixture))
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            state = facade.workflow_state
+        assert record == []
+        with pytest.warns(DeprecationWarning, match="pynteracta"):
+            old_state = facade.current_workflow_state
+        assert state is not None
+        assert state.raw == old_state

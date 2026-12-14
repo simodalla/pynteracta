@@ -96,7 +96,7 @@ stesso commit ogni lettura di quella proprietà in `src/` e nei test, altrimenti
   4. commit `feat(models): WorkflowOperationResult.new_state e new_transitions con le facciate,
      new_current_state e new_permitted_operations deprecate (21-T04)`.
 
-### [ ] T05 – `workflow_state` di `PostForEdit` e `WorkflowScreen`
+### [x] T05 – `workflow_state` di `PostForEdit` e `WorkflowScreen`
 
 - Criteri: 21-C03, 21-C04, 21-C05, 21-C06 (`posts get-for-edit`, `posts workflow-screen`),
   21-C07 (`get_workflow_screen`)

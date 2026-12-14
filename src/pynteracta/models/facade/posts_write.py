@@ -6,6 +6,10 @@ varianti tipizzate (``PostDetailDTO1``, ``PostEditableContentDataDTO1``, ``PostC
 ``PostWorkflowDefinitionStateDTO1``, ``PostWorkflowDefinitionTransitionDTO1``,
 ``WorkflowDefinitionScreenDTO1``, ``PostAttachmentDataDTO1``, ``UserDTOModel``). Il DTO generato
 resta sempre disponibile in ``.raw``.
+
+Stati e transizioni del workflow si leggono con le facciate :class:`WorkflowState` e
+:class:`WorkflowTransition` (``workflow_state``, ``new_state``, ``new_transitions``); le
+proprietà che restituiscono i DTO generati sono deprecate (spec 21).
 """
 
 from __future__ import annotations
@@ -122,8 +126,20 @@ class PostForEdit:
         return self.raw.customId
 
     @property
+    def workflow_state(self) -> WorkflowState | None:
+        """Stato corrente del workflow, se la community ne ha uno, come :class:`WorkflowState`;
+        ``None`` se manca (spec 21)."""
+        return WorkflowState(self._state) if self._state is not None else None
+
+    @property
     def current_workflow_state(self) -> generated.PostWorkflowDefinitionStateDTO1 | None:
-        """Stato corrente del workflow, se la community ne ha uno."""
+        """Stato corrente del workflow, se la community ne ha uno, come DTO generato.
+
+        .. deprecated::
+            Usare :attr:`workflow_state`, che restituisce la facciata :class:`WorkflowState`;
+            sarà rimossa in una versione futura.
+        """
+        warn_deprecated("PostForEdit.current_workflow_state", "PostForEdit.workflow_state")
         return self._state
 
     @property
@@ -291,8 +307,20 @@ class WorkflowScreen:
         return self._screen
 
     @property
+    def workflow_state(self) -> WorkflowState | None:
+        """Stato corrente del workflow del post, come :class:`WorkflowState`; ``None`` se manca
+        (spec 21)."""
+        return WorkflowState(self._state) if self._state is not None else None
+
+    @property
     def current_workflow_state(self) -> generated.PostWorkflowDefinitionStateDTO1 | None:
-        """Stato corrente del workflow del post."""
+        """Stato corrente del workflow del post, come DTO generato.
+
+        .. deprecated::
+            Usare :attr:`workflow_state`, che restituisce la facciata :class:`WorkflowState`;
+            sarà rimossa in una versione futura.
+        """
+        warn_deprecated("WorkflowScreen.current_workflow_state", "WorkflowScreen.workflow_state")
         return self._state
 
     @classmethod
