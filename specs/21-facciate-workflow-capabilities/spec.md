@@ -1,6 +1,6 @@
 # 21 – Facciate del workflow in capabilities e risultati
 
-Stato: approvata
+Stato: chiusa
 Branch: `m45_capabilities_workflow_facciata`
 Requisiti del PRD: RF-021, RF-007, RF-027b, RNF-003
 Dipende da: spec 03 (chiusa): capabilities del post, letture propedeutiche e transizioni di

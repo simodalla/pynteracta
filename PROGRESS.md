@@ -2616,3 +2616,52 @@ precisazione di RF-027b. Minor **0.21.0**.
 - Note di rilascio della 0.21.0: per chi usava `--screen-field-filter … --validate` (o
   `validate_with=` con `screen_field_filters`) con id di campi custom, quei filtri ora sono
   rifiutati; gli id giusti li elenca `communities workflow`.
+
+## M45 — Facciate del workflow in capabilities e risultati — completata 2026-12-14
+
+Ventunesima spec del metodo:
+[`specs/21-facciate-workflow-capabilities/`](specs/21-facciate-workflow-capabilities/)
+(`spec.md`, `plan.md`, `tasks.md`, `verifica.md`), branch `m45_capabilities_workflow_facciata`.
+Chiude il follow-up della M44 su `PostCapabilities.workflow_permitted_operations`. Nessun ADR:
+nuovi RF-021g e RNF-015 (deprecazione prima della rimozione). Minor **0.22.0**, senza
+`BREAKING CHANGE`.
+
+### Fatto
+
+- Proprietà nuove con le facciate della spec 20: `PostCapabilities.workflow_transitions`,
+  `WorkflowOperationResult.new_state` e `new_transitions`, `workflow_state` di `PostForEdit` e
+  `WorkflowScreen` (21-T03…21-T05).
+- Le cinque proprietà che restituiscono i DTO generati (`workflow_permitted_operations`,
+  `new_current_state`, `new_permitted_operations`, le due `current_workflow_state`) restano ed
+  emettono un `DeprecationWarning` che indica il nome nuovo, con l'helper privato
+  `warn_deprecated` (21-T02…21-T05).
+- Il filtro `error:pynteracta:DeprecationWarning` di pytest fa fallire la suite se il codice
+  del progetto usa un proprio nome deprecato (21-T02).
+- CLI (`posts capabilities`, `get-for-edit`, `workflow-screen`, `workflow-execute`) e server
+  MCP sui nomi nuovi, con output invariato fissato da test di caratterizzazione (21-T01).
+- Correzione negli strumenti MCP `get_post_capabilities` ed `execute_workflow_operation`: un
+  elemento delle transizioni che non è un oggetto è saltato, invece di diventare una voce con
+  tutti i campi nulli (21-T06, 21-C10).
+- `docs/api/posts.md` con i nomi nuovi e la nota "Deprecated"; PRD (RF-021g, RNF-015)
+  (21-T07, 21-T08).
+- 32 unit test nuovi (3453 → 3485), 2 snapshot nuovi; copertura totale 97,08 % → 97,09 %.
+
+### Decisioni oltre la spec
+
+- La correzione di 21-C10 è nata in implementazione: il test di caratterizzazione di T01 ha
+  mostrato le voci nulle; spec, piano e task corretti e approvati prima di proseguire.
+- Gli stati vuoti negli strumenti MCP conservano le due regole di prima: `null` per lo stato di
+  arrivo di una transizione arrivato vuoto, `{"id": null, "name": null}` per lo stato corrente o
+  nuovo arrivato vuoto (deciso nel piano).
+- Il messaggio dell'avviso è in inglese, come i messaggi delle eccezioni della libreria; il
+  filtro di pytest guarda il prefisso del messaggio perché l'avviso è attribuito a chi chiama.
+- 21-C09 ha anche un test sul contenuto della pagina (T08), aggiunto dalla verifica.
+
+### Follow-up
+
+- Rimozione delle cinque proprietà deprecate: una spec, non prima della minore successiva alla
+  0.22.0 (RNF-015).
+- `Task.current_workflow_state` restituisce ancora un DTO generato di stato
+  (`PostWorkflowDefinitionStateDTO`): da valutare con la stessa politica.
+- `test_mcp_bridge.py::TestBridgeErrors::test_sign_in_cancelled_or_expired[deny-cancelled]` è
+  fallito una volta nella suite completa ed è passato rieseguito: test instabile da guardare.
