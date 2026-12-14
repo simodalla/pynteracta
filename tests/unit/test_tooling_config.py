@@ -97,7 +97,7 @@ def test_dev_group_pins_ty_minor() -> None:
     pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     dev = pyproject["dependency-groups"]["dev"]
 
-    assert [dep for dep in dev if dep.startswith("ty")] == ["ty~=1.2.0"]
+    assert [dep for dep in dev if dep.startswith("ty")] == ["ty~=1.4.0"]
 
 
 # criterio: 16-C11
@@ -106,7 +106,7 @@ def test_pre_commit_runs_official_ty_hook_on_the_same_minor() -> None:
     ty_repos = [r for r in repos if r["repo"] == "https://github.com/astral-sh/ty-pre-commit"]
 
     assert len(ty_repos) == 1
-    assert str(ty_repos[0]["rev"]).startswith("v1.2.")
+    assert str(ty_repos[0]["rev"]).startswith("v1.4.")
     assert [hook["id"] for hook in ty_repos[0]["hooks"]] == ["ty"]
 
 
