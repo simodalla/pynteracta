@@ -79,7 +79,7 @@ uv lock --upgrade-package httpx   # a single one
 uv run pre-commit autoupdate      # pre-commit hook revisions
 ```
 
-ty is pinned to a minor version (`ty~=1.2.0` in the dev group, `rev: v1.2.0` for the
+ty is pinned to a minor version (`ty~=1.4.0` in the dev group, `rev: v1.4.0` for the
 `astral-sh/ty-pre-commit` hook). Moving to a new minor is a deliberate change: bump both together
 and fix the new diagnostics in the same branch. Do not keep a hook revision from `autoupdate`
 that changes the ty minor on its own.
