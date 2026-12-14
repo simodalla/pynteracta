@@ -4,8 +4,13 @@
 from __future__ import annotations
 
 import json
+import re
+import warnings
 from pathlib import Path
 
+import pytest
+
+from pynteracta.models.facade.communities import WorkflowTransition
 from pynteracta.models.facade.posts import (
     GlobalPostStream,
     Post,
@@ -14,6 +19,7 @@ from pynteracta.models.facade.posts import (
     PostHistoryEventList,
     VisibilityResult,
 )
+from pynteracta.models.generated import external_v2 as generated
 
 _FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "payloads"
 
@@ -53,13 +59,79 @@ class TestPostCapabilities:
         assert caps.can_copy is True
         assert caps.can_edit_attachments is False
         assert caps.can_edit_workflow_screen_data is False
-        ops = caps.workflow_permitted_operations
+        ops = caps.workflow_transitions
         assert [(op.id, op.name) for op in ops] == [(12, "Approva"), (13, "Rifiuta")]
-        assert ops[0].toState is not None
+        assert ops[0].to_state is not None
 
     def test_capabilities_without_operations(self) -> None:
         caps = PostCapabilities.from_dict({"canViewDetail": True})
-        assert caps.workflow_permitted_operations == []
+        assert caps.workflow_transitions == []
+
+
+_OLD_OPERATIONS = re.escape("use PostCapabilities.workflow_transitions")
+_MIXED_OPERATIONS = {
+    "workflowPermittedOperations": [
+        {"id": 1, "name": "Prima"},
+        None,
+        7,
+        {"id": 2, "name": "Seconda", "toState": {"id": 9, "name": "Fine"}},
+    ]
+}
+
+
+class TestPostCapabilitiesTransitions:
+    # criterio: 21-C01
+    def test_transitions_as_facades(self) -> None:
+        caps = PostCapabilities.from_dict(load("get_post_capabilities_response.json"))
+        transitions = caps.workflow_transitions
+        assert all(isinstance(item, WorkflowTransition) for item in transitions)
+        rows = [
+            (
+                item.id,
+                item.name,
+                item.from_state.name if item.from_state else None,
+                item.to_state.name if item.to_state else None,
+                item.has_screen,
+            )
+            for item in transitions
+        ]
+        assert rows == [
+            (12, "Approva", "In revisione", "Approvato", False),
+            (13, "Rifiuta", "In revisione", "Bozza", False),
+        ]
+
+    # criterio: 21-C01
+    @pytest.mark.parametrize("data", [{}, {"workflowPermittedOperations": None}])
+    def test_without_transitions(self, data: dict[str, object]) -> None:
+        assert PostCapabilities.from_dict(data).workflow_transitions == []
+
+    # criterio: 21-C04
+    def test_old_property_warns_and_keeps_dtos(self) -> None:
+        caps = PostCapabilities.from_dict(load("get_post_capabilities_response.json"))
+        with pytest.warns(DeprecationWarning, match=_OLD_OPERATIONS) as record:
+            ops = caps.workflow_permitted_operations
+        assert record[0].filename == __file__
+        assert all(isinstance(op, generated.PostWorkflowDefinitionTransitionDTO1) for op in ops)
+        assert [op.id for op in ops] == [12, 13]
+        assert ops[0].toState is not None
+
+    # criterio: 21-C05
+    def test_new_property_matches_old_without_warning(self) -> None:
+        caps = PostCapabilities.from_dict(_MIXED_OPERATIONS)
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            transitions = caps.workflow_transitions
+        assert record == []
+        with pytest.warns(DeprecationWarning, match=_OLD_OPERATIONS):
+            ops = caps.workflow_permitted_operations
+        assert [item.id for item in transitions] == [op.id for op in ops] == [1, 2]
+        assert [item.raw for item in transitions] == ops
+
+    # criterio: 21-C08
+    def test_old_property_without_warns_is_an_error(self) -> None:
+        caps = PostCapabilities.from_dict(_MIXED_OPERATIONS)
+        with pytest.raises(DeprecationWarning, match=_OLD_OPERATIONS):
+            _ = caps.workflow_permitted_operations
 
 
 class TestPostHistoryEventList:

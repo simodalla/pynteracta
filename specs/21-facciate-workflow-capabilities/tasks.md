@@ -54,7 +54,7 @@ stesso commit ogni lettura di quella proprietà in `src/` e nei test, altrimenti
      `[tool.pytest.ini_options]` in `pyproject.toml`;
   4. commit `refactor(models): helper dei DeprecationWarning e filtro di pytest (21-T02)`.
 
-### [ ] T03 – `PostCapabilities.workflow_transitions`
+### [x] T03 – `PostCapabilities.workflow_transitions`
 
 - Criteri: 21-C01, 21-C04, 21-C05, 21-C06 (`posts capabilities`), 21-C08
 - Dipende da: T02
