@@ -398,10 +398,10 @@ class TestPostsWorkflow:
         assert route.call_count == 1
         assert _sent(route) == {"screenData": {"5": "x"}, "screenOccToken": _SCREEN_OCC_TOKEN}
         assert isinstance(result, WorkflowOperationResult)
-        assert result.new_current_state is not None
-        assert result.new_current_state.name == "Approvato"
+        assert result.new_state is not None
+        assert result.new_state.name == "Approvato"
         assert result.new_screen_data == {"5": "x", "6": 1}
-        assert result.new_permitted_operations == []
+        assert result.new_transitions == []
         assert result.post_data_has_changed is True
 
     # criterio: 03-C13

@@ -341,10 +341,8 @@ def operation_result_row(obj: object) -> dict[str, object]:
     if result is None:
         return {}
     return {
-        "new_state": _state_name(result.new_current_state),
-        "permitted_operations": ", ".join(
-            f"{op.id} {op.name}" for op in result.new_permitted_operations
-        ),
+        "new_state": _state_name(result.new_state),
+        "permitted_operations": ", ".join(f"{op.id} {op.name}" for op in result.new_transitions),
         "can_edit_screen_data": result.new_can_edit_workflow_screen_data,
         "post_data_has_changed": result.post_data_has_changed,
         **_flatten("screen_data", result.new_screen_data),

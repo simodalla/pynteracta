@@ -21,6 +21,7 @@ from pynteracta.models.facade.communities import (
     PostDefinition,
     PostFieldDefinition,
     WorkflowScreenFieldDefinition,
+    WorkflowState,
 )
 from pynteracta.models.facade.posts import Post, PostCapabilities
 from pynteracta.models.facade.posts_write import (
@@ -188,6 +189,12 @@ def workflow_state(value: Any) -> dict[str, Any] | None:
     """Uno stato del workflow: id e nome."""
     state = as_dict(value)
     return {"id": state.get("id"), "name": state.get("name")} if state else None
+
+
+def state_entry(state: WorkflowState | None) -> dict[str, Any] | None:
+    """Lo stato corrente o nuovo del workflow letto da una facciata: id e nome, ``None`` se
+    manca; uno stato arrivato vuoto dà id e nome nulli, come prima della spec 21."""
+    return workflow_state(state.raw) if state is not None else None
 
 
 def post_summary(item: Any, web_urls: WebUrls) -> dict[str, Any]:
@@ -394,7 +401,7 @@ def workflow_operation(post_id: int, done: WorkflowOperationResult) -> dict[str,
     """L'esito di una transizione: il nuovo stato e le transizioni ora permesse."""
     return {
         "post_id": post_id,
-        "state": workflow_state(done.new_current_state),
+        "state": state_entry(done.new_state),
         "workflow_operations": [
             _operation(item) for item in done.raw.newCurrentWorkflowPermittedOperations or []
         ],

@@ -74,7 +74,7 @@ stesso commit ogni lettura di quella proprietà in `src/` e nei test, altrimenti
   4. commit `feat(models): PostCapabilities.workflow_transitions con WorkflowTransition,
      workflow_permitted_operations deprecata (21-T03)`.
 
-### [ ] T04 – `WorkflowOperationResult.new_state` e `new_transitions`
+### [x] T04 – `WorkflowOperationResult.new_state` e `new_transitions`
 
 - Criteri: 21-C02, 21-C04, 21-C05, 21-C06 (`posts workflow-execute`), 21-C07
   (`execute_workflow_operation`, stato)

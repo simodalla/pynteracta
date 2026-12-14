@@ -3,9 +3,13 @@
 
 from __future__ import annotations
 
+import re
+import warnings
+
 import pytest
 from api_helpers import load_payload
 
+from pynteracta.models.facade.communities import WorkflowState, WorkflowTransition
 from pynteracta.models.facade.posts_write import (
     PostAttachmentsWriteResult,
     PostComment,
@@ -160,10 +164,10 @@ class TestWorkflowFacades:
         payload = load_payload("execute_workflow_operation_response.json")
         payload["newCurrentWorkflowPermittedOperations"] = [{"id": _OPERATION_ID, "name": "Riapri"}]
         result = WorkflowOperationResult.from_dict(payload)
-        assert result.new_current_state is not None
-        assert result.new_current_state.name == "Approvato"
+        assert result.new_state is not None
+        assert result.new_state.name == "Approvato"
         assert result.new_screen_data == {"5": "x", "6": 1}
-        assert [op.id for op in result.new_permitted_operations] == [_OPERATION_ID]
+        assert [op.id for op in result.new_transitions] == [_OPERATION_ID]
         assert result.new_can_edit_workflow_screen_data is False
         assert result.post_data_has_changed is True
 
@@ -184,5 +188,86 @@ class TestWorkflowFacades:
             assert facade.screen is None
             assert facade.current_workflow_state is None
         else:
-            assert facade.new_current_state is None
-            assert facade.new_permitted_operations == []
+            assert facade.new_state is None
+            assert facade.new_transitions == []
+
+
+_MIXED_TRANSITIONS = [
+    {"id": 14, "name": "Riapri", "toState": {"id": 31, "name": "Bozza"}},
+    None,
+    7,
+    {"id": 15, "name": "Archivia"},
+]
+
+
+def _result(**changes: object) -> WorkflowOperationResult:
+    payload = load_payload("execute_workflow_operation_response.json")
+    payload.update(changes)
+    return WorkflowOperationResult.from_dict(payload)
+
+
+class TestWorkflowOperationResultFacades:
+    # criterio: 21-C02
+    def test_new_state_and_transitions(self) -> None:
+        result = _result(newCurrentWorkflowPermittedOperations=_MIXED_TRANSITIONS)
+        assert isinstance(result.new_state, WorkflowState)
+        assert (result.new_state.id, result.new_state.name) == (33, "Approvato")
+        transitions = result.new_transitions
+        assert all(isinstance(item, WorkflowTransition) for item in transitions)
+        assert [(item.id, item.name) for item in transitions] == [
+            (14, "Riapri"),
+            (15, "Archivia"),
+        ]
+        assert transitions[0].to_state is not None
+        assert transitions[0].to_state.name == "Bozza"
+
+    # criterio: 21-C02
+    @pytest.mark.parametrize("value", [None, "missing"])
+    def test_without_state_and_transitions(self, value: object) -> None:
+        payload = load_payload("execute_workflow_operation_response.json")
+        for key in ("newCurrentState", "newCurrentWorkflowPermittedOperations"):
+            if value == "missing":
+                payload.pop(key)
+            else:
+                payload[key] = value
+        result = WorkflowOperationResult.from_dict(payload)
+        assert result.new_state is None
+        assert result.new_transitions == []
+
+    # criterio: 21-C04
+    def test_old_state_warns_and_keeps_dto(self) -> None:
+        result = _result()
+        with pytest.warns(
+            DeprecationWarning, match=re.escape("use WorkflowOperationResult.new_state")
+        ) as record:
+            state = result.new_current_state
+        assert record[0].filename == __file__
+        assert isinstance(state, generated.PostWorkflowDefinitionStateDTO1)
+        assert state.name == "Approvato"
+
+    # criterio: 21-C04
+    def test_old_transitions_warn_and_keep_dtos(self) -> None:
+        result = _result(newCurrentWorkflowPermittedOperations=_MIXED_TRANSITIONS)
+        with pytest.warns(
+            DeprecationWarning, match=re.escape("use WorkflowOperationResult.new_transitions")
+        ) as record:
+            ops = result.new_permitted_operations
+        assert record[0].filename == __file__
+        assert all(isinstance(op, generated.PostWorkflowDefinitionTransitionDTO1) for op in ops)
+        assert [op.id for op in ops] == [14, 15]
+
+    # criterio: 21-C05
+    def test_new_properties_match_old_without_warning(self) -> None:
+        result = _result(newCurrentWorkflowPermittedOperations=_MIXED_TRANSITIONS)
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            state = result.new_state
+            transitions = result.new_transitions
+        assert record == []
+        with pytest.warns(DeprecationWarning, match="pynteracta"):
+            old_state = result.new_current_state
+        with pytest.warns(DeprecationWarning, match="pynteracta"):
+            old_ops = result.new_permitted_operations
+        assert state is not None
+        assert state.raw == old_state
+        assert [item.raw for item in transitions] == old_ops
