@@ -1,6 +1,38 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.22.0] - 2026-12-14
+
+### Chores
+
+- Caratterizzazione di workflow-execute e degli stati vuoti negli strumenti MCP (21-T01)
+- Documentazione delle facciate del workflow (21-T08)
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.21.1
+- Spec 21, facciate del workflow in capabilities e risultati
+- Piano 21, facciate del workflow in capabilities e risultati
+- Task 21, facciate del workflow in capabilities e risultati
+- Correzione di spec, piano e task 21, elementi non oggetto saltati negli strumenti MCP
+- Facciate del workflow nella documentazione e RNF-015 nel PRD (21-T07)
+- Verifica 21, facciate del workflow in capabilities e risultati
+- Release v0.22.0, riga di ROADMAP a shipped
+
+### Features
+
+- **models**: PostCapabilities.workflow_transitions con WorkflowTransition, workflow_permitted_operations deprecata (21-T03)
+- **models**: WorkflowOperationResult.new_state e new_transitions con le facciate, new_current_state e new_permitted_operations deprecate (21-T04)
+- **models**: Workflow_state di PostForEdit e WorkflowScreen con WorkflowState, current_workflow_state deprecata (21-T05)
+
+### Fixes
+
+- **mcp**: Transizioni dalle facciate del workflow, elementi non oggetto saltati (21-T06)
+
+### Refactors
+
+- **models**: Helper dei DeprecationWarning e filtro di pytest (21-T02)
+
 ## [0.21.1] - 2026-12-14
 
 ### Build
