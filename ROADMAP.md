@@ -254,10 +254,11 @@ of step 3; the partial override goes in an `overrides/` folder. If Zensical late
 multilingual sites natively, the script goes away. Keeping MkDocs past its end of life or
 dropping the Italian site is not needed.
 
-**ADR:** not for the evaluation. One is needed at the switch (step 4), because it changes
-`CLAUDE.md` ("Stack" and the verification check of "Configurazione SDD") and fixes a lasting
-choice: the two-build structure with the theme override, and the dependency on a pre-1.0
-Zensical (0.1.x).
+**ADR:** not needed for the evaluation; the switch is decided by
+[ADR 0009](specs/adr/0009-sito-della-documentazione-con-zensical.md), because it changes
+`CLAUDE.md` and fixes a lasting choice: Zensical locked to its minor (`zensical ~= 0.1.6`, still
+pre-1.0), two builds from the single `mkdocs.yml` with the theme override, a blocking comparison
+of English and Italian pages, and the switch made by a spec.
 
 ## Deferred / future
 
