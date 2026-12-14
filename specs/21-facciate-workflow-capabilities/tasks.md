@@ -16,7 +16,7 @@ stesso commit ogni lettura di quella proprietà in `src/` e nei test, altrimenti
 
 ## Elenco
 
-### [ ] T01 – Caratterizzazione di CLI e server MCP
+### [x] T01 – Caratterizzazione di CLI e server MCP
 
 - Criteri: prepara 21-C06, 21-C07
 - Dipende da: nessuno

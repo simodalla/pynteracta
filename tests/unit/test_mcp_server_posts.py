@@ -1015,6 +1015,28 @@ class TestGetWorkflowScreen:
         assert data["state"] == {"id": 31, "name": "Aperto"}
         assert "no editable screen" in data["message"]
 
+    # criterio: 21-C07
+    @pytest.mark.asyncio
+    @respx.mock
+    @pytest.mark.parametrize(
+        ("state", "expected"),
+        [({}, {"id": None, "name": None}), (None, None)],
+    )
+    async def test_screen_edge_states(
+        self, tmp_path: Path, state: dict[str, Any] | None, expected: dict[str, Any] | None
+    ) -> None:
+        # Caratterizzazione (21-T01): stato corrente vuoto o assente nello screen.
+        mock_sa_token()
+        _mock_caps()
+        payload = load_payload("screen_with_fields_response.json")
+        if state is None:
+            payload.pop("currentWorkflowState", None)
+        else:
+            payload["currentWorkflowState"] = state
+        _mock_screen(payload)
+        data = data_of(await _workflow(tmp_path, "get_workflow_screen", {}))
+        assert data["state"] == expected
+
 
 class TestExecuteWorkflowOperation:
     # criterio: 15-C31
@@ -1053,6 +1075,40 @@ class TestExecuteWorkflowOperation:
             "can_edit_workflow_screen_data": False,
             "web_url": _POST_LINK,
         }
+
+    # criterio: 21-C07
+    @pytest.mark.asyncio
+    @respx.mock
+    @pytest.mark.parametrize(
+        ("state", "expected"),
+        [({}, {"id": None, "name": None}), (None, None)],
+    )
+    async def test_execute_edge_states(
+        self, tmp_path: Path, state: dict[str, Any] | None, expected: dict[str, Any] | None
+    ) -> None:
+        # Caratterizzazione (21-T01): nuovo stato vuoto o assente, transizioni con stato vuoto
+        # e un elemento non oggetto.
+        mock_sa_token()
+        _mock_post()
+        _mock_caps()
+        payload = load_payload("execute_workflow_operation_response.json")
+        if state is None:
+            payload.pop("newCurrentState")
+        else:
+            payload["newCurrentState"] = state
+        payload["newCurrentWorkflowPermittedOperations"] = [
+            {"id": 14, "name": "Riapri", "toState": {}},
+            None,
+        ]
+        _mock_execute(12, httpx.Response(200, json=payload))
+        data = data_of(
+            await _workflow(tmp_path, "execute_workflow_operation", {"operation_id": 12})
+        )
+        assert data["state"] == expected
+        assert data["workflow_operations"] == [
+            {"id": 14, "name": "Riapri", "to_state": None, "has_screen": False},
+            {"id": None, "name": None, "to_state": None, "has_screen": False},
+        ]
 
     # criterio: 15-C31
     @pytest.mark.asyncio

@@ -1004,6 +1004,24 @@ class TestPostsWorkflow:
         assert result.exit_code == 0, result.output
         assert "Approvato" in result.output
 
+    # criterio: 21-C06
+    @respx.mock
+    @pytest.mark.parametrize("full", [False, True])
+    def test_execute_output_snapshot(
+        self, runner: CliRunner, snapshot: object, *, full: bool
+    ) -> None:
+        # Caratterizzazione (21-T01): tabella e --full di workflow-execute, con transizioni.
+        payload = load_payload("execute_workflow_operation_response.json")
+        payload["newCurrentWorkflowPermittedOperations"] = [
+            {"id": 14, "name": "Riapri", "toState": {"id": 31, "name": "Bozza"}},
+            {"id": 15, "name": "Archivia", "toState": None},
+        ]
+        mock_json("POST", _EXECUTE_PATH, payload)
+        args = ["posts", "workflow-execute", str(_POST_ID), "12"]
+        result = runner.invoke(app, [*args, "--full"] if full else args, env=BASE_ENV)
+        assert result.exit_code == 0, result.output
+        assert result.output == snapshot
+
     # criterio: 03-C36
     @respx.mock
     def test_edit_screen_reads_then_puts_merged(self, runner: CliRunner) -> None:

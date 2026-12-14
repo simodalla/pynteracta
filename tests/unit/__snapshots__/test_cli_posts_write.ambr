@@ -73,6 +73,38 @@
   
   '''
 # ---
+# name: TestPostsWorkflow.test_execute_output_snapshot[False]
+  '''
+     Workflow operation 12 executed on post 21269   
+  ┏━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┓
+  ┃ Key                   ┃ Value                  ┃
+  ┡━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━┩
+  │ new_state             │ Approvato              │
+  │ permitted_operations  │ 14 Riapri, 15 Archivia │
+  │ can_edit_screen_data  │ False                  │
+  │ post_data_has_changed │ True                   │
+  │ screen_data.5         │ x                      │
+  │ screen_data.6         │ 1                      │
+  └───────────────────────┴────────────────────────┘
+  
+  '''
+# ---
+# name: TestPostsWorkflow.test_execute_output_snapshot[True]
+  '''
+                  Workflow operation 12 executed on post 21269 [1]                
+  ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+  ┃ Field                                 ┃ Value                                ┃
+  ┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+  │ newCurrentState                       │ {"id":33,"initState":false,"name":"… │
+  │ newScreenData                         │ {"5":"x","6":1}                      │
+  │ newCurrentWorkflowPermittedOperations │ [{"id":14,"name":"Riapri","toState"… │
+  │ newCanEditWorkflowScreenData          │ False                                │
+  │ newLastModifyTimestamp                │ 1748003000000                        │
+  │ postDataHasChanged                    │ True                                 │
+  └───────────────────────────────────────┴──────────────────────────────────────┘
+  
+  '''
+# ---
 # name: TestPostsWorkflow.test_workflow_screen_table
   '''
                             Workflow screen (post 21269)                          
