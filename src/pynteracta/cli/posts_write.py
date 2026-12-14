@@ -289,7 +289,7 @@ def for_edit_row(obj: object) -> dict[str, object]:
         "custom_id": form.custom_id,
         "title": content.title if content is not None else None,
         "visibility": content.visibility if content is not None else None,
-        "current_state": _state_name(form.current_workflow_state),
+        "current_state": _state_name(form.workflow_state),
     }
 
 
@@ -329,7 +329,7 @@ def screen_row(obj: object) -> dict[str, object]:
         return {}
     return {
         "screen_occ_token": screen.screen_occ_token,
-        "current_state": _state_name(screen.current_workflow_state),
+        "current_state": _state_name(screen.workflow_state),
         "screen": screen.screen.name if screen.screen is not None else None,
         **_flatten("screen_data", screen.screen_data),
     }
@@ -341,10 +341,8 @@ def operation_result_row(obj: object) -> dict[str, object]:
     if result is None:
         return {}
     return {
-        "new_state": _state_name(result.new_current_state),
-        "permitted_operations": ", ".join(
-            f"{op.id} {op.name}" for op in result.new_permitted_operations
-        ),
+        "new_state": _state_name(result.new_state),
+        "permitted_operations": ", ".join(f"{op.id} {op.name}" for op in result.new_transitions),
         "can_edit_screen_data": result.new_can_edit_workflow_screen_data,
         "post_data_has_changed": result.post_data_has_changed,
         **_flatten("screen_data", result.new_screen_data),

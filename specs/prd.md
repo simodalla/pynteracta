@@ -242,6 +242,14 @@ più `*_raw`, comando CLI, test unit e contract).
     di `--timezone` (in `edit-event`, per default quello dell'evento letto), e con `allDay` nel
     blocco unito diventano sole date senza fuso; `--cover` carica la copertina (RF-024a). *(Spec
     08.)*
+  - RF-021g. Stati e transizioni del workflow di un post si leggono con le facciate
+    `WorkflowState` e `WorkflowTransition` (RF-007b): `PostCapabilities.workflow_transitions`,
+    `WorkflowOperationResult.new_state` e `new_transitions`, `workflow_state` di `PostForEdit`
+    e `WorkflowScreen`. I nomi che restituiscono i DTO generati
+    (`workflow_permitted_operations`, `new_current_state`, `new_permitted_operations`,
+    `current_workflow_state`) sono deprecati secondo RNF-015. Negli strumenti MCP
+    `get_post_capabilities` ed `execute_workflow_operation` un elemento delle transizioni che
+    non è un oggetto è saltato. *(Spec 21, 2026-12-14.)*
 - RF-022. Task: creazione, modifica, eliminazione. La libreria invia solo i campi passati, in una
   sola richiesta; `edit` riceve l'`occToken` dal chiamante. Il server tratta la modifica come una
   sostituzione (i campi omessi sono azzerati, tranne watcher e allegati, che hanno coppie
@@ -792,6 +800,13 @@ Confermato dal maintainer il 2026-10-13. Solo ciò che il codice o la configuraz
     restano come sono. *(Spec 18, 2026-12-07.)* La prima passata dell'avvio gira in
     background: il server risponde mentre è in corso. *(Precisato dalla revisione del codice
     della spec 18, 2026-12-08, branch `bugfix_mcp_difese_rilievi_minori`.)*
+- RNF-015. Deprecazione prima della rimozione: una proprietà o un metodo pubblico della
+  libreria che deve cambiare tipo o nome arriva con il nome nuovo accanto al vecchio; il
+  vecchio continua a funzionare come prima ed emette un `DeprecationWarning` che indica il nome
+  nuovo, con un messaggio che comincia con `pynteracta: ` e attribuito alla riga di chi chiama;
+  la documentazione lo segnala; la rimozione passa da una spec, non prima della minore
+  successiva al rilascio della deprecazione. La suite di test fallisce se il codice di
+  pynteracta usa un proprio nome deprecato. *(Spec 21, 2026-12-14.)*
 
 ## 5. Integrazioni esterne
 
@@ -1019,6 +1034,9 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   post): nuovi RF-007b, RF-007c e RF-006e (correzione della convalida dei filtri sui campi delle
   schermate, promessa da RF-006); RF-027b precisato (`workflow_screen_fields` in
   `get_post_definition`).
+- 2026-12-14: [spec 21](21-facciate-workflow-capabilities/spec.md) (facciate del workflow in
+  capabilities e risultati): nuovi RF-021g e RNF-015 (politica di deprecazione, da RNF-N1
+  della spec).
 - 2026-12-14: sito della documentazione con Zensical, bilingue con due build, vedi
   [ADR 0009](adr/0009-sito-della-documentazione-con-zensical.md) (Material for MkDocs a fine
   vita il 2027-05-05; valutazione in `ROADMAP.md`): RNF-006 precisato (sito bilingue agli URL di

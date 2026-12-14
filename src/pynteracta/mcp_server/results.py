@@ -21,6 +21,8 @@ from pynteracta.models.facade.communities import (
     PostDefinition,
     PostFieldDefinition,
     WorkflowScreenFieldDefinition,
+    WorkflowState,
+    WorkflowTransition,
 )
 from pynteracta.models.facade.posts import Post, PostCapabilities
 from pynteracta.models.facade.posts_write import (
@@ -188,6 +190,12 @@ def workflow_state(value: Any) -> dict[str, Any] | None:
     """Uno stato del workflow: id e nome."""
     state = as_dict(value)
     return {"id": state.get("id"), "name": state.get("name")} if state else None
+
+
+def state_entry(state: WorkflowState | None) -> dict[str, Any] | None:
+    """Lo stato corrente o nuovo del workflow letto da una facciata: id e nome, ``None`` se
+    manca; uno stato arrivato vuoto dà id e nome nulli, come prima della spec 21."""
+    return workflow_state(state.raw) if state is not None else None
 
 
 def post_summary(item: Any, web_urls: WebUrls) -> dict[str, Any]:
@@ -368,19 +376,27 @@ def post_create(
     }
 
 
-def _operation(item: Any) -> dict[str, Any]:
-    data = as_dict(getattr(item, "root", item))
+def _transition_state(state: WorkflowState | None) -> dict[str, Any] | None:
+    # Lo stato di arrivo di una transizione: None se manca o se Interacta l'ha mandato vuoto,
+    # come quando si leggeva dal dizionario grezzo (prima della spec 21).
+    if state is None or not state.raw.model_dump(exclude_unset=True):
+        return None
+    return workflow_state(state.raw)
+
+
+def _operation(transition: WorkflowTransition) -> dict[str, Any]:
     return {
-        "id": data.get("id"),
-        "name": data.get("name"),
-        "to_state": workflow_state(data.get("toState")),
-        "has_screen": data.get("screen") is not None,
+        "id": transition.id,
+        "name": transition.name,
+        "to_state": _transition_state(transition.to_state),
+        "has_screen": transition.has_screen,
     }
 
 
 def post_capabilities(post_id: int, capabilities: PostCapabilities) -> dict[str, Any]:
-    """Che cosa l'identità corrente può fare su un post, con le transizioni permesse."""
-    operations = [_operation(item) for item in capabilities.raw.workflowPermittedOperations or []]
+    """Che cosa l'identità corrente può fare su un post, con le transizioni permesse; quelle
+    che non sono oggetti sono saltate (spec 21)."""
+    operations = [_operation(item) for item in capabilities.workflow_transitions]
     return {
         "post_id": post_id,
         "can_modify": capabilities.can_modify,
@@ -394,10 +410,8 @@ def workflow_operation(post_id: int, done: WorkflowOperationResult) -> dict[str,
     """L'esito di una transizione: il nuovo stato e le transizioni ora permesse."""
     return {
         "post_id": post_id,
-        "state": workflow_state(done.new_current_state),
-        "workflow_operations": [
-            _operation(item) for item in done.raw.newCurrentWorkflowPermittedOperations or []
-        ],
+        "state": state_entry(done.new_state),
+        "workflow_operations": [_operation(item) for item in done.new_transitions],
         "can_edit_workflow_screen_data": done.new_can_edit_workflow_screen_data,
     }
 

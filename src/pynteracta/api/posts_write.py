@@ -539,7 +539,7 @@ class PostsWriteAPI(ResourceClient):
         Esegue una transizione di workflow. Se la transizione ha uno screen, ``screen_data`` e
         ``screen_occ_token`` (letto con :meth:`get_workflow_screen` passando ``operation_id``)
         vanno nel corpo; senza argomenti il corpo è ``{}``. Gli ``operation_id`` permessi si
-        leggono da ``PostCapabilities.workflow_permitted_operations``.
+        leggono da ``PostCapabilities.workflow_transitions``.
 
         Args:
             post_id: Il post.

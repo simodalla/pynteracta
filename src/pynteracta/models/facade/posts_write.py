@@ -6,13 +6,19 @@ varianti tipizzate (``PostDetailDTO1``, ``PostEditableContentDataDTO1``, ``PostC
 ``PostWorkflowDefinitionStateDTO1``, ``PostWorkflowDefinitionTransitionDTO1``,
 ``WorkflowDefinitionScreenDTO1``, ``PostAttachmentDataDTO1``, ``UserDTOModel``). Il DTO generato
 resta sempre disponibile in ``.raw``.
+
+Stati e transizioni del workflow si leggono con le facciate :class:`WorkflowState` e
+:class:`WorkflowTransition` (``workflow_state``, ``new_state``, ``new_transitions``); le
+proprietà che restituiscono i DTO generati sono deprecate (spec 21).
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from pynteracta.models.facade._deprecation import warn_deprecated
 from pynteracta.models.facade._stubs import typed, typed_list
+from pynteracta.models.facade.communities import WorkflowState, WorkflowTransition
 from pynteracta.models.generated import external_v2 as generated
 
 
@@ -120,8 +126,20 @@ class PostForEdit:
         return self.raw.customId
 
     @property
+    def workflow_state(self) -> WorkflowState | None:
+        """Stato corrente del workflow, se la community ne ha uno, come :class:`WorkflowState`;
+        ``None`` se manca (spec 21)."""
+        return WorkflowState(self._state) if self._state is not None else None
+
+    @property
     def current_workflow_state(self) -> generated.PostWorkflowDefinitionStateDTO1 | None:
-        """Stato corrente del workflow, se la community ne ha uno."""
+        """Stato corrente del workflow, se la community ne ha uno, come DTO generato.
+
+        .. deprecated::
+            Usare :attr:`workflow_state`, che restituisce la facciata :class:`WorkflowState`;
+            sarà rimossa in una versione futura.
+        """
+        warn_deprecated("PostForEdit.current_workflow_state", "PostForEdit.workflow_state")
         return self._state
 
     @property
@@ -289,8 +307,20 @@ class WorkflowScreen:
         return self._screen
 
     @property
+    def workflow_state(self) -> WorkflowState | None:
+        """Stato corrente del workflow del post, come :class:`WorkflowState`; ``None`` se manca
+        (spec 21)."""
+        return WorkflowState(self._state) if self._state is not None else None
+
+    @property
     def current_workflow_state(self) -> generated.PostWorkflowDefinitionStateDTO1 | None:
-        """Stato corrente del workflow del post."""
+        """Stato corrente del workflow del post, come DTO generato.
+
+        .. deprecated::
+            Usare :attr:`workflow_state`, che restituisce la facciata :class:`WorkflowState`;
+            sarà rimossa in una versione futura.
+        """
+        warn_deprecated("WorkflowScreen.current_workflow_state", "WorkflowScreen.workflow_state")
         return self._state
 
     @classmethod
@@ -311,8 +341,22 @@ class WorkflowOperationResult:
         self._state = typed(raw.newCurrentState, generated.PostWorkflowDefinitionStateDTO1)
 
     @property
+    def new_state(self) -> WorkflowState | None:
+        """Stato del workflow dopo la transizione, come :class:`WorkflowState`; ``None`` se
+        manca (spec 21)."""
+        return WorkflowState(self._state) if self._state is not None else None
+
+    @property
     def new_current_state(self) -> generated.PostWorkflowDefinitionStateDTO1 | None:
-        """Stato del workflow dopo la transizione."""
+        """Stato del workflow dopo la transizione, come DTO generato.
+
+        .. deprecated::
+            Usare :attr:`new_state`, che restituisce la facciata :class:`WorkflowState`; sarà
+            rimossa in una versione futura.
+        """
+        warn_deprecated(
+            "WorkflowOperationResult.new_current_state", "WorkflowOperationResult.new_state"
+        )
         return self._state
 
     @property
@@ -321,8 +365,28 @@ class WorkflowOperationResult:
         return dict(self.raw.newScreenData or {})
 
     @property
+    def new_transitions(self) -> list[WorkflowTransition]:
+        """Transizioni permesse dal nuovo stato, come :class:`WorkflowTransition`, nell'ordine di
+        Interacta (spec 21)."""
+        return [WorkflowTransition(item) for item in self._permitted_operations()]
+
+    @property
     def new_permitted_operations(self) -> list[generated.PostWorkflowDefinitionTransitionDTO1]:
-        """Transizioni permesse dal nuovo stato."""
+        """Transizioni permesse dal nuovo stato, come DTO generati.
+
+        .. deprecated::
+            Usare :attr:`new_transitions`, che restituisce le facciate
+            :class:`WorkflowTransition`; sarà rimossa in una versione futura.
+        """
+        warn_deprecated(
+            "WorkflowOperationResult.new_permitted_operations",
+            "WorkflowOperationResult.new_transitions",
+        )
+        return self._permitted_operations()
+
+    def _permitted_operations(self) -> list[generated.PostWorkflowDefinitionTransitionDTO1]:
+        # Le transizioni permesse rivalidate nel DTO tipizzato; quelle che non sono oggetti
+        # sono saltate.
         return typed_list(
             self.raw.newCurrentWorkflowPermittedOperations,
             generated.PostWorkflowDefinitionTransitionDTO1,

@@ -1005,6 +1005,40 @@ class TestPostCapabilities:
             ],
         }
 
+    # criterio: 21-C07
+    # criterio: 21-C10
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_capabilities_edge_states(self, tmp_path: Path) -> None:
+        # Stati vuoti o mancanti e screen nullo come prima (21-T01); l'elemento non oggetto è
+        # saltato (21-C10).
+        mock_sa_token()
+        respx.get(f"{POSTS_DATA}/post-capabilities/501").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "workflowPermittedOperations": [
+                        {"id": 1, "name": "Vuoto", "toState": {}, "screen": None},
+                        {"id": 2, "name": "Senza stato"},
+                        None,
+                        {"id": 3, "name": "Pieno", "toState": {"externalId": "x"}},
+                    ],
+                },
+            )
+        )
+        async with connect(tmp_path) as client:
+            data = data_of(await call(client, "get_post_capabilities", {"post_id": 501}))
+        assert data["workflow_operations"] == [
+            {"id": 1, "name": "Vuoto", "to_state": None, "has_screen": False},
+            {"id": 2, "name": "Senza stato", "to_state": None, "has_screen": False},
+            {
+                "id": 3,
+                "name": "Pieno",
+                "to_state": {"id": None, "name": None},
+                "has_screen": False,
+            },
+        ]
+
 
 class TestPersonName:
     """Il nome di una persona viene da nome e cognome, mai dalla caption se ci sono."""

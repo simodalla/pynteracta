@@ -71,8 +71,9 @@ reads, extended to the writes by ADR 0001 on 2026-10-08).
 | **0.20.1** | Follow-ups of the reusable Google login (patch): network and keychain errors no longer chain the original exception, which could carry the request body or the stored value; a loopback port given by the caller must be an integer from 1 to 65535; the profile login page says where log lines go | — | ✅ Shipped 2026-12-10 | [specs/19-login-google-riusabile/spec.md](specs/19-login-google-riusabile/spec.md) |
 | **0.21.0** | Workflow in the post definition: typed facades for workflow screen fields (id, label, type), states and transitions, `communities workflow` CLI command, screen fields in the MCP tool `get_post_definition`; the validation of screen-field filters now checks the workflow screen fields | M44 | ✅ Shipped 2026-12-13 | [specs/20-workflow-definizione-post/spec.md](specs/20-workflow-definizione-post/spec.md) |
 | **0.21.1** | Maintenance patch: ty moves to the 1.4 minor (dev group and pre-commit hook, no new diagnostics, ADR 0006), dependencies refreshed (fastmcp 4.2.9, filelock 4.6, platformdirs 4.15, uvicorn 0.57, ruff 0.17.7). No user-visible change | — | ✅ Shipped 2026-12-14 | — |
+| **0.22.0** | Workflow facades in post capabilities and workflow results: `workflow_transitions`, `new_transitions`, `new_state` and `workflow_state` return the typed `WorkflowTransition` / `WorkflowState` facades; the old properties returning generated DTOs keep working and emit a `DeprecationWarning` (removal in a later minor) | M45 | ⏳ Planned | [specs/21-facciate-workflow-capabilities/spec.md](specs/21-facciate-workflow-capabilities/spec.md) |
 
-> Milestone numbers continue the `PROGRESS.md` sequence (last used: M44). The gap M11–M13 is
+> Milestone numbers continue the `PROGRESS.md` sequence (last used: M45). The gap M11–M13 is
 > unused legacy numbering and is intentionally skipped.
 
 ## Read-surface inventory (target for the 0.2–0.6 line, all shipped)

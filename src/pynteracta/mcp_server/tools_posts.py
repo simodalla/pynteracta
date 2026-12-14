@@ -546,7 +546,7 @@ def register_workflow_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             data: dict[str, Any] = {
                 "post_id": post_id,
                 "operation_id": operation_id,
-                "state": results.workflow_state(screen.current_workflow_state),
+                "state": results.state_entry(screen.workflow_state),
                 "fields": fields,
                 "formatting_lost": lost,
                 "screen_occ_token": screen.screen_occ_token,
