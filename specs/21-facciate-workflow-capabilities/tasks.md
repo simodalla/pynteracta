@@ -36,7 +36,7 @@ stesso commit ogni lettura di quella proprietà in `src/` e nei test, altrimenti
   2. commit `test: caratterizzazione di workflow-execute e degli stati vuoti negli strumenti
      MCP (21-T01)`.
 
-### [ ] T02 – Helper di deprecazione e filtro di pytest
+### [x] T02 – Helper di deprecazione e filtro di pytest
 
 - Criteri: 21-C04 (messaggio, categoria, posizione), 21-C08 (filtro)
 - Dipende da: nessuno
