@@ -1,6 +1,17 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.21.1] - 2026-12-14
+
+### Build
+
+- Ty 1.4 e aggiornamento delle dipendenze
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.21.0
+- Release v0.21.1, riga di ROADMAP a shipped
+
 ## [0.21.0] - 2026-12-13
 
 ### Chores
