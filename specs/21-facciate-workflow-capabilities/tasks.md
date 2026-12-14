@@ -135,7 +135,7 @@ stesso commit ogni lettura di quella proprietà in `src/` e nei test, altrimenti
   3. commit `fix(mcp): transizioni dalle facciate del workflow, elementi non oggetto saltati
      (21-T06)`.
 
-### [ ] T07 – Chiusura: documentazione e PRD
+### [x] T07 – Chiusura: documentazione e PRD
 
 - Criteri: 21-C09
 - Dipende da: T03, T04, T05, T06
