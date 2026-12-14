@@ -118,7 +118,7 @@ stesso commit ogni lettura di quella proprietà in `src/` e nei test, altrimenti
   4. commit `feat(models): workflow_state di PostForEdit e WorkflowScreen con WorkflowState,
      current_workflow_state deprecata (21-T05)`.
 
-### [ ] T06 – Transizioni dalle facciate nel server MCP
+### [x] T06 – Transizioni dalle facciate nel server MCP
 
 - Criteri: 21-C07, 21-C10
 - Dipende da: T01, T03, T04

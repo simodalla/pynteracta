@@ -1006,10 +1006,12 @@ class TestPostCapabilities:
         }
 
     # criterio: 21-C07
+    # criterio: 21-C10
     @pytest.mark.asyncio
     @respx.mock
     async def test_capabilities_edge_states(self, tmp_path: Path) -> None:
-        # Caratterizzazione (21-T01): stati vuoti o mancanti, screen nullo, elemento non oggetto.
+        # Stati vuoti o mancanti e screen nullo come prima (21-T01); l'elemento non oggetto è
+        # saltato (21-C10).
         mock_sa_token()
         respx.get(f"{POSTS_DATA}/post-capabilities/501").mock(
             return_value=httpx.Response(
@@ -1029,7 +1031,6 @@ class TestPostCapabilities:
         assert data["workflow_operations"] == [
             {"id": 1, "name": "Vuoto", "to_state": None, "has_screen": False},
             {"id": 2, "name": "Senza stato", "to_state": None, "has_screen": False},
-            {"id": None, "name": None, "to_state": None, "has_screen": False},
             {
                 "id": 3,
                 "name": "Pieno",

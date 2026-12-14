@@ -1077,6 +1077,7 @@ class TestExecuteWorkflowOperation:
         }
 
     # criterio: 21-C07
+    # criterio: 21-C10
     @pytest.mark.asyncio
     @respx.mock
     @pytest.mark.parametrize(
@@ -1086,8 +1087,8 @@ class TestExecuteWorkflowOperation:
     async def test_execute_edge_states(
         self, tmp_path: Path, state: dict[str, Any] | None, expected: dict[str, Any] | None
     ) -> None:
-        # Caratterizzazione (21-T01): nuovo stato vuoto o assente, transizioni con stato vuoto
-        # e un elemento non oggetto.
+        # Nuovo stato vuoto o assente e transizioni con stato vuoto come prima (21-T01);
+        # l'elemento non oggetto è saltato (21-C10).
         mock_sa_token()
         _mock_post()
         _mock_caps()
@@ -1107,7 +1108,6 @@ class TestExecuteWorkflowOperation:
         assert data["state"] == expected
         assert data["workflow_operations"] == [
             {"id": 14, "name": "Riapri", "to_state": None, "has_screen": False},
-            {"id": None, "name": None, "to_state": None, "has_screen": False},
         ]
 
     # criterio: 15-C31
