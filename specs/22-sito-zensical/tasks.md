@@ -118,7 +118,7 @@ il controllo del sito è il comando unico.
      poi `uv lock` e `uv sync`;
   5. commit `build(docs): sito costruito da Zensical in due lingue (22-T04)`.
 
-### [ ] T05 – Selettore di lingua e `hreflang` sulla pagina gemella
+### [x] T05 – Selettore di lingua e `hreflang` sulla pagina gemella
 
 - Criteri: 22-C05
 - Dipende da: T04

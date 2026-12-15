@@ -160,6 +160,7 @@ def test_check_passes_on_matching_pages(
 
 
 # criterio: 22-C08
+# criterio: 22-C05
 @pytest.mark.parametrize(
     ("it_text", "expected"),
     [
@@ -533,8 +534,9 @@ def test_italian_api_references_stay_italian(built_repo_site: BuiltSite) -> None
     api_links = 0
     for page in sorted((site / "it").rglob("*.html")):
         html = page.read_text(encoding="utf-8")
-        for href in re.findall(r'href="([^"#]*api/[^"#]*)', html):
-            if "://" in href:
+        for tag, href in re.findall(r'(<a\b[^>]*?href="([^"#]*api/[^"#]*)[^>]*>)', html):
+            # il selettore di lingua porta apposta all'altra lingua (22-C05)
+            if "://" in href or "hreflang=" in tag:
                 continue
             if href.startswith("/"):
                 # link assoluti (pagina 404): relativi al percorso di `site_url`
@@ -651,3 +653,43 @@ def test_dependencies_and_site_config() -> None:
     plugins = [next(iter(p)) if isinstance(p, dict) else p for p in config["plugins"]]
     assert "i18n" not in plugins
     assert config["theme"]["variant"] == "classic"
+
+
+_SITE_URL = "https://simodalla.github.io/pynteracta/"
+
+
+def selector_target(site: Path, page: str, lang: str) -> str:
+    """Pagina, relativa a `site/`, a cui porta il link del selettore per la lingua `lang`."""
+    html = (site / page / "index.html").read_text(encoding="utf-8")
+    links = re.findall(rf'<a href="([^"]*)" hreflang="{lang}" class="md-select__link"', html)
+    assert len(links) == 1, (page, lang, links)
+    target = (site / page / links[0]).resolve().relative_to(site.resolve()).as_posix()
+    return "" if target == "." else target + "/"
+
+
+def head_alternate(site: Path, page: str, lang: str) -> str:
+    html = (site / page / "index.html").read_text(encoding="utf-8")
+    links = re.findall(rf'<link rel="alternate" href="([^"]*)" hreflang="{lang}">', html)
+    assert len(links) == 1, (page, lang, links)
+    return links[0]
+
+
+@pytest.mark.parametrize(
+    ("page", "other_lang", "twin"),
+    [
+        ("cli/", "it", "it/cli/"),
+        ("it/cli/", "en", "cli/"),
+        ("", "it", "it/"),
+        ("it/", "en", ""),
+        ("api/users/", "it", "it/api/users/"),
+    ],
+)
+def test_language_selector_and_hreflang_point_to_twin_page(
+    built_repo_site: BuiltSite, page: str, other_lang: str, twin: str
+) -> None:
+    site = built_repo_site.site
+    own_lang = "it" if page.startswith("it/") else "en"
+    assert selector_target(site, page, other_lang) == twin
+    assert selector_target(site, page, own_lang) == page
+    assert head_alternate(site, page, other_lang) == _SITE_URL + twin
+    assert head_alternate(site, page, own_lang) == _SITE_URL + page
