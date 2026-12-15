@@ -1,4 +1,4 @@
-# Configurazione
+# Configurazione { #configuration }
 
 ## Precedenza (vince il più alto) { #precedence-highest-wins }
 

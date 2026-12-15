@@ -1,4 +1,4 @@
-# Esempio: leggere un post
+# Esempio: leggere un post { #example-fetch-a-post }
 
 ```python
 from pathlib import Path

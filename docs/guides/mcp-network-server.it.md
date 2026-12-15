@@ -1,4 +1,4 @@
-# Server MCP di rete
+# Server MCP di rete { #network-mcp-server }
 
 `pynteracta mcp serve --transport http` esegue lo stesso server MCP di quello
 [locale](mcp-server.md), ma via HTTP, dentro la rete della tua organizzazione. I colleghi usano

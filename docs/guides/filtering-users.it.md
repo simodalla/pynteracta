@@ -1,4 +1,4 @@
-# Filtrare e ordinare gli utenti
+# Filtrare e ordinare gli utenti { #filtering-and-sorting-users }
 
 Questa guida copre le possibilità di filtro e di ordinamento di `client.users.list()` e
 `client.users.iterate()` (endpoint `POST admin/data/users`, servono permessi di amministratore),

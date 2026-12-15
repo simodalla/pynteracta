@@ -69,7 +69,7 @@ La versione del pacchetto è **dinamica**: hatchling legge `__version__` da
    uv run ruff check . && uv run ruff format --check . && uv run ty check \
      && uv run pytest -m "not integration and not contract" --cov --cov-fail-under=85 \
      && uv run pytest -m contract \
-     && uv run mkdocs build --strict && uv run pre-commit run --all-files
+     && uv run python scripts/docs_site.py build && uv run pre-commit run --all-files
    ```
 7. **Invariante di versione.** `__version__` in `src/pynteracta/__init__.py` è uguale all'ultimo
    tag (`git describe --tags --abbrev=0`). Se no, riallinea con un commit `chore:` prima.

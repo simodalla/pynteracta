@@ -73,7 +73,7 @@ are kept for continuity with `PROGRESS.md` and the legacy specs.
    ┌─ 4. GATE — the "Controlli bloccanti" of CLAUDE.md "Configurazione SDD" ────────┐
    │  ruff check . · ruff format --check . · ty check ·                             │
    │  pytest -m "not integration and not contract" --cov · pytest -m contract       │
-   │  (+ mkdocs build --strict · pre-commit run --all-files at verification)        │
+   │  (+ scripts/docs_site.py build · pre-commit run --all-files at verification)   │
    └────────────────────────────────────────────────────────────────────────────────┘
    ┌─ 5. LOG — /sddpa:verifica <nn> ────────────────────────────────────────────────┐
    │  • Traceability criteria → tests, checks, coverage, non-negotiable rules.      │

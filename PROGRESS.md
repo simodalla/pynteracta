@@ -2665,3 +2665,64 @@ nuovi RF-021g e RNF-015 (deprecazione prima della rimozione). Minor **0.22.0**, 
   (`PostWorkflowDefinitionStateDTO`): da valutare con la stessa politica.
 - `test_mcp_bridge.py::TestBridgeErrors::test_sign_in_cancelled_or_expired[deny-cancelled]` è
   fallito una volta nella suite completa ed è passato rieseguito: test instabile da guardare.
+
+## M46 — Sito della documentazione con Zensical — completata 2026-12-15
+
+Ventiduesima spec del metodo: [`specs/22-sito-zensical/`](specs/22-sito-zensical/)
+(`spec.md`, `plan.md`, `tasks.md`, `verifica.md`), branch `m46_sito_zensical`. Realizza
+l'[ADR 0009](specs/adr/0009-sito-della-documentazione-con-zensical.md): Material for MkDocs
+arriva a fine vita il 2027-05-05. RNF-006 realizzato, nessun requisito nuovo. Patch **0.22.1**,
+senza cambiamenti per chi usa il pacchetto.
+
+### Fatto
+
+- Il sito è costruito da Zensical 0.1.x (`zensical~=0.1.6`, variante `classic`) invece che
+  da `mkdocs-material` e `mkdocs-static-i18n`, tolti dalle dipendenze. MkDocs resta solo come
+  dipendenza di mkdocstrings (22-T04).
+- `scripts/docs_site.py` con tre comandi (22-T02, 22-T04, 22-T06):
+  - `build` fa il confronto delle lingue, poi la build inglese da `mkdocs.yml` e la build
+    italiana da una configurazione derivata in una cartella temporanea, copiata in `site/it/`.
+    Tutte e due le build sono `--strict`, e gli errori della build italiana nominano il file
+    `.it.md`;
+  - `check` fa solo il confronto: titoli e ancore, linguaggi dei blocchi di codice, indirizzi
+    dei link, traduzioni orfane e titoli italiani della navigazione;
+  - `serve` mostra in anteprima le due lingue su `127.0.0.1:8000`.
+- `mkdocs.yml` resta l'unica fonte della configurazione: titoli italiani della navigazione e
+  descrizione in `extra.i18n.it`, lingue in `extra.alternate` (22-T04).
+- Override del tema in `overrides/`: il selettore di lingua e gli `hreflang` portano alla
+  pagina gemella (22-T05).
+- I 16 titoli di livello 1 delle pagine italiane hanno l'ancora inglese (22-T03).
+- CI (`ci.yml`, `docs.yml`) sul comando unico; hook di pre-commit `docs-languages` (22-T07).
+- Stessi URL di prima, fissati in T01 dalla build MkDocs: 63 pagine, più i 34 titoli italiani
+  della navigazione.
+- 42 unit test nuovi (3485 → 3527); copertura totale invariata, 97,09 %;
+  `scripts/docs_site.py` al 97 % misurato a parte.
+- README, CONTRIBUTING, WORKFLOW, `CLAUDE.md` (stack, comandi, Configurazione SDD), skill di
+  release, PRD e ROADMAP sul comando unico (22-T09).
+
+### Decisioni oltre la spec
+
+- Ancora inglese anche sul titolo di livello 1 delle pagine italiane: correzione della spec
+  prima del piano (`c2a7a90`).
+- Il confronto legge le pagine con lo stesso Python-Markdown e le stesse estensioni di
+  `mkdocs.yml`; i linguaggi dei blocchi si leggono dalla classe `language-X`
+  (`pygments_lang_class`).
+- La skill di release (`.claude/skills/release/SKILL.md`) lancia il comando unico: non era nel
+  testo di T09, ma senza la modifica avrebbe chiamato `mkdocs build`.
+- Il maintainer ha visto in anteprima la variante `modern`: con 12 voci di primo livello la
+  riga delle tab trabocca e l'ultima voce è tagliata. Ha deciso di chiudere con `classic`.
+- Nel clone non c'era nessun hook di pre-commit installato: commit e messaggi non erano
+  controllati in locale. Gli hook sono stati installati durante T08, su richiesta del
+  maintainer.
+- La verifica ha trovato il marker di 22-C05 sul test sbagliato; spostato con `6aabe4c`.
+
+### Follow-up
+
+- Dopo il merge e il deploy di `docs.yml`, controllare il sito pubblicato: stessi URL in
+  inglese e sotto `/it/`, selettore in tutte e due le direzioni (verifica manuale della
+  spec).
+- Variante `modern`: un ADR che precisi la decisione 3 dell'ADR 0009 e una spec che risolva
+  la riga delle tab, raggruppando voci o togliendo `navigation.tabs`. C'è già una sessione
+  pronta a partire dopo il merge.
+- Quando Zensical gestirà i siti multilingue in modo nativo, `scripts/docs_site.py` potrà
+  sparire (ADR 0009).

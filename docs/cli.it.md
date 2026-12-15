@@ -1,4 +1,4 @@
-# Riferimento della CLI
+# Riferimento della CLI { #cli-reference }
 
 ## Opzioni globali { #global-options }
 

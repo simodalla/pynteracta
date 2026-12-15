@@ -72,8 +72,9 @@ reads, extended to the writes by ADR 0001 on 2026-10-08).
 | **0.21.0** | Workflow in the post definition: typed facades for workflow screen fields (id, label, type), states and transitions, `communities workflow` CLI command, screen fields in the MCP tool `get_post_definition`; the validation of screen-field filters now checks the workflow screen fields | M44 | ✅ Shipped 2026-12-13 | [specs/20-workflow-definizione-post/spec.md](specs/20-workflow-definizione-post/spec.md) |
 | **0.21.1** | Maintenance patch: ty moves to the 1.4 minor (dev group and pre-commit hook, no new diagnostics, ADR 0006), dependencies refreshed (fastmcp 4.2.9, filelock 4.6, platformdirs 4.15, uvicorn 0.57, ruff 0.17.7). No user-visible change | — | ✅ Shipped 2026-12-14 | — |
 | **0.22.0** | Workflow facades in post capabilities and workflow results: `workflow_transitions`, `new_transitions`, `new_state` and `workflow_state` return the typed `WorkflowTransition` / `WorkflowState` facades; the old properties returning generated DTOs keep working and emit a `DeprecationWarning` (removal in a later minor) | M45 | ✅ Shipped 2026-12-14 | [specs/21-facciate-workflow-capabilities/spec.md](specs/21-facciate-workflow-capabilities/spec.md) |
+| **0.22.1** | Docs site built by Zensical instead of Material for MkDocs (end of life 2027-05-05): same bilingual site at the same URLs, two builds (English at the root, Italian under `/it/`) from one script, broken links and anchors and Italian pages diverging from the English ones block the build (ADR 0009). No user-visible change in the package | M46 | ⏳ In progress | [specs/22-sito-zensical/spec.md](specs/22-sito-zensical/spec.md) |
 
-> Milestone numbers continue the `PROGRESS.md` sequence (last used: M45). The gap M11–M13 is
+> Milestone numbers continue the `PROGRESS.md` sequence (last used: M46). The gap M11–M13 is
 > unused legacy numbering and is intentionally skipped.
 
 ## Read-surface inventory (target for the 0.2–0.6 line, all shipped)
@@ -134,6 +135,13 @@ None: since 0.15.0 the library exposes all 76 endpoints of the pinned swagger (t
 ## Planned maintenance
 
 ### Docs site: from Material for MkDocs to Zensical
+
+> **Done (2026-12-15):** [spec 22](specs/22-sito-zensical/spec.md) (0.22.1, M46), decided by
+> [ADR 0009](specs/adr/0009-sito-della-documentazione-con-zensical.md). The site is built by
+> `uv run python scripts/docs_site.py build` (language check, then the English and Italian
+> builds with `--strict`); `check` alone also runs as the `docs-languages` pre-commit hook, and
+> `serve` previews both languages. The published site is checked online after the next deploy
+> of `docs.yml`. The text below is the evaluation that led to ADR 0009.
 
 **Why.** Material for MkDocs reaches end of life on **2027-05-05**: critical fixes and security
 updates stop on that date (notice printed by `mkdocs build` since 2026-12). Its maintained
