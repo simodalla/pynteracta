@@ -11,12 +11,16 @@ import re
 import shutil
 import sys
 import textwrap
+import threading
 import tomllib
+import urllib.request
 from collections.abc import Iterator
 from dataclasses import dataclass
 from html.parser import HTMLParser
+from http import HTTPStatus
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 import yaml
@@ -693,3 +697,40 @@ def test_language_selector_and_hreflang_point_to_twin_page(
     assert selector_target(site, page, own_lang) == page
     assert head_alternate(site, page, other_lang) == _SITE_URL + twin
     assert head_alternate(site, page, own_lang) == _SITE_URL + page
+
+
+# criterio: 22-C16
+def test_serve_builds_and_serves_both_languages(script: ModuleType, tmp_path: Path) -> None:
+    root = make_build_site(
+        tmp_path,
+        {"index.md": "# Home\n\nWelcome.\n", "index.it.md": "# Home { #home }\n\nBenvenuti.\n"},
+    )
+    servers: list[Any] = []
+    ready = threading.Event()
+
+    def on_ready(server: Any) -> None:
+        servers.append(server)
+        ready.set()
+
+    results: list[int] = []
+    worker = threading.Thread(
+        target=lambda: results.append(script.serve(root, port=0, on_ready=on_ready))
+    )
+    worker.start()
+    try:
+        assert ready.wait(timeout=120)
+        host, port = servers[0].server_address[:2]
+        assert host == "127.0.0.1"
+        base = f"http://127.0.0.1:{port}"
+        with urllib.request.urlopen(f"{base}/", timeout=10) as response:
+            assert response.status == HTTPStatus.OK
+            assert "Welcome." in response.read().decode("utf-8")
+        with urllib.request.urlopen(f"{base}/it/", timeout=10) as response:
+            assert response.status == HTTPStatus.OK
+            assert "Benvenuti." in response.read().decode("utf-8")
+    finally:
+        if servers:
+            servers[0].shutdown()
+        worker.join(timeout=30)
+    assert not worker.is_alive()
+    assert results == [0]

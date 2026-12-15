@@ -135,7 +135,7 @@ il controllo del sito è il comando unico.
      assoluto;
   5. commit `build(docs): selettore di lingua e hreflang sulla pagina gemella (22-T05)`.
 
-### [ ] T06 – Anteprima in locale (`serve`)
+### [x] T06 – Anteprima in locale (`serve`)
 
 - Criteri: 22-C16
 - Dipende da: T04
