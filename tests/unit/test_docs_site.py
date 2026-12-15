@@ -164,7 +164,6 @@ def test_check_passes_on_matching_pages(
 
 
 # criterio: 22-C08
-# criterio: 22-C05
 @pytest.mark.parametrize(
     ("it_text", "expected"),
     [
@@ -678,6 +677,7 @@ def head_alternate(site: Path, page: str, lang: str) -> str:
     return links[0]
 
 
+# criterio: 22-C05
 @pytest.mark.parametrize(
     ("page", "other_lang", "twin"),
     [
