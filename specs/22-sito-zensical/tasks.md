@@ -168,7 +168,7 @@ il controllo del sito è il comando unico.
   5. commit `ci: sito costruito dal comando unico, confronto delle lingue in pre-commit
      (22-T07)`.
 
-### [ ] T08 – Controllo a vista e prova dell'hook (manuale)
+### [x] T08 – Controllo a vista e prova dell'hook (manuale)
 
 - Criteri: 22-C13 (il commit bloccato davvero); verifica manuale della spec (aspetto)
 - Chi: maintainer
@@ -179,7 +179,31 @@ il controllo del sito è il comando unico.
      selettore resti sulla stessa pagina, su `cli/` e su una pagina API.
   2. Cambiare il linguaggio di un blocco di codice in `docs/urls.it.md` e provare un commit.
      L'hook `docs-languages` deve bloccarlo e nominare la pagina. Poi annullare la modifica.
-- Esito: <compilato a mano>
+- Esito (2026-12-15, fatto da Claude su richiesta del maintainer):
+  1. **Aspetto: ok.** Confronto in Chrome tra il sito pubblicato e l'anteprima di `serve`, su
+     `cli/`, `it/cli/` e `it/api/users/`. Header indigo, tab di navigazione, barra laterale,
+     tipografia, blocchi di codice e colori sono gli stessi. Le differenze vengono dal tema di
+     Zensical:
+     - l'indice della pagina si chiama "On this page" (in italiano resta "Indice");
+     - il codice nei titoli dell'indice è in monospazio;
+     - la ricerca mostra la scorciatoia ⌘K e i risultati in una finestra centrata.
+
+     Il selettore porta da `cli/` a `it/cli/`. Su `it/api/users/` porta a `api/users/`, e gli
+     `hreflang` sono gli URL assoluti delle pagine gemelle. La ricerca italiana
+     ("paginazione") trova le pagine italiane.
+
+     Il maintainer ha visto anche un'anteprima con la variante `modern`: la riga delle tab
+     trabocca, con l'ultima voce tagliata. Ha deciso di chiudere la spec con `classic` e di
+     valutare `modern` a parte, dopo il merge.
+  2. **Hook: ok.** Al primo tentativo nel clone non c'era nessun hook di pre-commit installato,
+     e il commit di prova è passato. Il problema c'era già prima della spec. Il commit è stato
+     annullato con `git reset --soft HEAD~1`.
+
+     Gli hook sono stati poi installati, su richiesta del maintainer, con
+     `uv run pre-commit install -t pre-commit -t commit-msg`. Con il linguaggio di un blocco di
+     `docs/urls.it.md` cambiato (`python` → `bash`), il commit è bloccato da `docs-languages`
+     con il messaggio `docs/urls.it.md: code blocks differ from the English page`. Poi la
+     pagina è stata ripristinata.
 
 ### [ ] T09 – Chiusura: documenti e PRD
 
