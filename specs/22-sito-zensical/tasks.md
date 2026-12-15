@@ -147,7 +147,7 @@ il controllo del sito è il comando unico.
      cartella `site/`, con 8000 come porta di default;
   3. commit `build(docs): anteprima locale delle due lingue, comando serve (22-T06)`.
 
-### [ ] T07 – CI, pubblicazione e hook di pre-commit
+### [x] T07 – CI, pubblicazione e hook di pre-commit
 
 - Criteri: 22-C13, 22-C15
 - Dipende da: T04

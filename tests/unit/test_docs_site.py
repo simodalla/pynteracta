@@ -734,3 +734,49 @@ def test_serve_builds_and_serves_both_languages(script: ModuleType, tmp_path: Pa
         worker.join(timeout=30)
     assert not worker.is_alive()
     assert results == [0]
+
+
+_BUILD_COMMAND = "uv run python scripts/docs_site.py build"
+
+
+def _workflow_steps(name: str, job: str) -> list[dict[str, Any]]:
+    workflow = yaml.safe_load((_ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+    return workflow["jobs"][job]["steps"]
+
+
+# criterio: 22-C15
+@pytest.mark.parametrize(("workflow", "job"), [("ci.yml", "docs"), ("docs.yml", "deploy")])
+def test_workflows_build_the_site_with_the_single_command(workflow: str, job: str) -> None:
+    steps = _workflow_steps(workflow, job)
+    runs = [str(step.get("run", "")) for step in steps]
+    assert _BUILD_COMMAND in runs
+    assert not [run for run in runs if "mkdocs build" in run]
+    uploads = [
+        step
+        for step in steps
+        if "upload-pages-artifact" in str(step.get("uses", ""))
+        or "upload-artifact" in str(step.get("uses", ""))
+    ]
+    assert [step["with"]["path"] for step in uploads if "site" in str(step["with"])] == ["site/"]
+
+
+# criterio: 22-C13
+def test_pre_commit_runs_the_language_check() -> None:
+    config = yaml.safe_load((_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    hooks = [
+        hook
+        for repo in config["repos"]
+        if repo["repo"] == "local"
+        for hook in repo["hooks"]
+        if hook["id"] == "docs-languages"
+    ]
+    assert len(hooks) == 1
+    hook = hooks[0]
+    assert hook["entry"] == "uv run python scripts/docs_site.py check"
+    assert hook["language"] == "system"
+    assert hook["pass_filenames"] is False
+    files = re.compile(hook["files"])
+    assert files.search("docs/cli.it.md")
+    assert files.search("docs/guides/mcp-server.md")
+    assert files.search("mkdocs.yml")
+    assert not files.search("src/pynteracta/client.py")
