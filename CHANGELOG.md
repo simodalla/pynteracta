@@ -1,6 +1,40 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.22.1] - 2026-12-15
+
+### Build
+
+- **docs**: Confronto delle lingue del sito, comando check (22-T02)
+- **docs**: Sito costruito da Zensical in due lingue (22-T04)
+- **docs**: Selettore di lingua e hreflang sulla pagina gemella (22-T05)
+- **docs**: Anteprima locale delle due lingue, comando serve (22-T06)
+
+### CI
+
+- Sito costruito dal comando unico, confronto delle lingue in pre-commit (22-T07)
+
+### Chores
+
+- Caratterizzazione della build MkDocs del sito e riga 0.22.1 in ROADMAP (22-T01)
+- Marker di 22-C05 sul test del selettore di lingua (22-T05)
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.22.0
+- ROADMAP, piano di passaggio del sito da Material for MkDocs a Zensical
+- ROADMAP, esito della valutazione di Zensical per il sito
+- ADR 0009, sito della documentazione con Zensical, bilingue con due build
+- Spec 22, sito della documentazione con Zensical
+- Spec 22, ancora inglese sui titoli di livello 1 delle pagine italiane
+- Piano 22, sito della documentazione con Zensical
+- Task 22, sito della documentazione con Zensical
+- Ancora inglese sul titolo delle pagine italiane (22-T03)
+- Esito del controllo a vista e della prova dell'hook (22-T08)
+- Chiusura della spec 22, documenti e PRD sul sito con Zensical (22-T09)
+- Verifica 22, sito della documentazione con Zensical
+- Release v0.22.1, riga di ROADMAP a shipped
+
 ## [0.22.0] - 2026-12-14
 
 ### Chores
