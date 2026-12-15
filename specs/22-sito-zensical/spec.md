@@ -1,6 +1,6 @@
 # 22 – Sito della documentazione con Zensical
 
-Stato: approvata
+Stato: chiusa
 Branch: `m46_sito_zensical`
 Requisiti del PRD: RNF-006
 Dipende da: [ADR 0009](../adr/0009-sito-della-documentazione-con-zensical.md) (accettato), che
