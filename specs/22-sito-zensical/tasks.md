@@ -32,7 +32,7 @@ il controllo del sito è il comando unico.
 
 ## Elenco
 
-### [ ] T01 – Apertura e caratterizzazione della build MkDocs
+### [x] T01 – Apertura e caratterizzazione della build MkDocs
 
 - Criteri: prepara 22-C01 e 22-C02
 - Dipende da: nessuno
