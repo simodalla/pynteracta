@@ -51,7 +51,7 @@ il controllo del sito è il comando unico.
   4. commit `test: caratterizzazione della build MkDocs del sito e riga 0.22.1 in ROADMAP
      (22-T01)`.
 
-### [ ] T02 – Confronto delle lingue (`check`)
+### [x] T02 – Confronto delle lingue (`check`)
 
 - Criteri: 22-C08, 22-C09, 22-C10, 22-C11 (la parte del `check`), 22-C12
 - Dipende da: nessuno
