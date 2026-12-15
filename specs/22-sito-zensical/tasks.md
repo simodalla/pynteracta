@@ -205,7 +205,7 @@ il controllo del sito è il comando unico.
      con il messaggio `docs/urls.it.md: code blocks differ from the English page`. Poi la
      pagina è stata ripristinata.
 
-### [ ] T09 – Chiusura: documenti e PRD
+### [x] T09 – Chiusura: documenti e PRD
 
 - Criteri: nessuno nuovo; chiude la spec (la spec non introduce requisiti nuovi)
 - Dipende da: T01–T08

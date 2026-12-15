@@ -137,6 +137,9 @@ uv run pytest -m contract        # contract tests (require swagger.json fixture)
 uv run pytest -m integration     # integration tests (opt-in, hits real tenant)
 uv run pytest --cov --cov-fail-under=85  # with coverage gate
 pre-commit run --all-files       # run all hooks
+uv run python scripts/docs_site.py build  # docs site: language check + both builds (strict)
+uv run python scripts/docs_site.py check  # docs site: language check only
+uv run python scripts/docs_site.py serve  # docs site: build, then serve on 127.0.0.1:8000
 ```
 
 ## Architecture
@@ -229,10 +232,12 @@ Python ≥ 3.12; `httpx` (client sincrono), `pydantic` v2 + `pydantic-settings`,
 4.2.x con `keyring`, `filelock` e `mistune` (extra `mcp`: server MCP su stdio e in rete, con
 uvicorn e starlette portati da fastmcp, ponte, Markdown delle scritture a gruppi). Gestore delle dipendenze `uv`, lint e formato con `ruff`, tipi con `ty` (minore bloccata, ADR 0006), build `hatchling`, modelli generati con
 `datamodel-code-generator`, test con `pytest` + `respx` + `syrupy` + `pytest-asyncio` (modalità
-`strict`, solo per i test del server MCP), sito con `mkdocs-material`
-(pubblica `docs/` su GitHub Pages: PRD, ADR e spec non vanno lì), che Zensical sostituirà con
-due build per il sito bilingue ([ADR 0009](specs/adr/0009-sito-della-documentazione-con-zensical.md),
-da realizzare con una spec). I comandi stanno nella Configurazione SDD.
+`strict`, solo per i test del server MCP), sito con Zensical (minore bloccata, variante
+`classic`) e mkdocstrings, bilingue con due build lanciate da `scripts/docs_site.py`
+([ADR 0009](specs/adr/0009-sito-della-documentazione-con-zensical.md), spec 22): pubblica
+`docs/` su GitHub Pages (PRD, ADR e spec non vanno lì); `mkdocs.yml` resta l'unica fonte della
+configurazione, con i titoli italiani in `extra.i18n.it`. I comandi stanno nella Configurazione
+SDD.
 
 ## Metodo
 
@@ -270,11 +275,11 @@ Plugin: `sddpa` 0.4.2. Regole del metodo in `riferimenti/metodo.md` del plugin.
 - Controlli a cricchetto: nessuno
 - Copertura: `uv run pytest -m "not integration and not contract" --cov --cov-report=term-missing`; soglie: totale ≥ 85 % e mai sotto la linea di partenza; file toccati da una spec ≥ 85 %
 - Marker dei criteri: `# criterio: <nn>-C<mm>` (commento sulla riga sopra il test)
-- Controlli di verifica aggiuntivi: `uv run mkdocs build --strict`, `uv run pre-commit run --all-files`
+- Controlli di verifica aggiuntivi: `uv run python scripts/docs_site.py build`, `uv run pre-commit run --all-files`
 - Voci aggiuntive della checklist:
   - endpoint e DTO del swagger pinnato toccati; serve rigenerare i modelli con `scripts/generate_models.py` (solo se il swagger cambia)?
   - esposizione in CLI tramite `render_output` (così `--output`, `--full`, `--fields`, `--web-url`, `--export` compongono) e snapshot `syrupy`?
-  - pagine di `docs/` da aggiornare (`cli.md`, `api/*.md`, guide)? Il sito è pubblico e `mkdocs build --strict` lo verifica
+  - pagine di `docs/` da aggiornare (`cli.md`, `api/*.md`, guide), con la loro traduzione `.it.md` se c'è (stessi titoli e ancore, blocchi di codice e link)? Il sito è pubblico e `uv run python scripts/docs_site.py build` lo verifica
   - la spec cambia la superficie o lo scope (nuovo gruppo di endpoint, scritture, auth, async)? Allora vanno aggiornati anche `docs/index.md` (home del sito) e `README.md`, che descrivono cosa c'è e cosa manca; non devono citare numeri di versione, che invecchiano a ogni release
   - riga ⏳ in `ROADMAP.md` all'apertura e sezione `M<n>` in `PROGRESS.md` (Done / Decisions / Follow-ups) alla verifica
 

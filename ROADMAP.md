@@ -136,8 +136,12 @@ None: since 0.15.0 the library exposes all 76 endpoints of the pinned swagger (t
 
 ### Docs site: from Material for MkDocs to Zensical
 
-> **In progress:** [spec 22](specs/22-sito-zensical/spec.md) (0.22.1, M46), decided by
-> [ADR 0009](specs/adr/0009-sito-della-documentazione-con-zensical.md).
+> **Done (2026-12-15):** [spec 22](specs/22-sito-zensical/spec.md) (0.22.1, M46), decided by
+> [ADR 0009](specs/adr/0009-sito-della-documentazione-con-zensical.md). The site is built by
+> `uv run python scripts/docs_site.py build` (language check, then the English and Italian
+> builds with `--strict`); `check` alone also runs as the `docs-languages` pre-commit hook, and
+> `serve` previews both languages. The published site is checked online after the next deploy
+> of `docs.yml`. The text below is the evaluation that led to ADR 0009.
 
 **Why.** Material for MkDocs reaches end of life on **2027-05-05**: critical fixes and security
 updates stop on that date (notice printed by `mkdocs build` since 2026-12). Its maintained

@@ -704,9 +704,9 @@ Confermato dal maintainer il 2026-10-13. Solo ciò che il codice o la configuraz
   Il sito è bilingue, inglese alla radice e italiano sotto `/it/`; la sua build blocca link e
   ancore rotti e le pagine italiane che divergono da quelle inglesi (titoli e ancore, blocchi di
   codice, link), e lo costruisce Zensical con due build, una per lingua, con le regole di
-  [ADR 0009](adr/0009-sito-della-documentazione-con-zensical.md). *(ADR 0009, 2026-12-14:
-  deciso e da realizzare con una spec; fino ad allora lo costruisce MkDocs con
-  `mkdocs-static-i18n`.)*
+  [ADR 0009](adr/0009-sito-della-documentazione-con-zensical.md). *(ADR 0009, 2026-12-14;
+  realizzato dalla [spec 22](22-sito-zensical/spec.md): `scripts/docs_site.py`, con il
+  confronto delle lingue anche come hook di pre-commit.)*
 - RNF-007. Licenza Apache-2.0 con intestazione SPDX su ogni sorgente; distribuzione su PyPI via
   trusted publishing (OIDC), senza token nel repository.
 - RNF-008. Timeout configurabile (`timeout_seconds`, default 30 s); nessun retry automatico.
@@ -1042,3 +1042,6 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   vita il 2027-05-05; valutazione in `ROADMAP.md`): RNF-006 precisato (sito bilingue agli URL di
   oggi, build che blocca link, ancore e pagine italiane divergenti). Il passaggio è deciso e da
   realizzare con una spec. Nessun requisito nuovo.
+- 2026-12-15: [spec 22](22-sito-zensical/spec.md) (sito della documentazione con Zensical):
+  RNF-006 realizzato nella parte di ADR 0009. Le pagine italiane prendono l'ancora inglese
+  anche sul titolo di livello 1. Nessun requisito nuovo.

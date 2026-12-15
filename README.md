@@ -176,7 +176,8 @@ Full documentation: **<https://simodalla.github.io/pynteracta/>**
 - Planning: [`ROADMAP.md`](https://github.com/simodalla/pynteracta/blob/main/ROADMAP.md) (what ships when), [`specs/`](https://github.com/simodalla/pynteracta/blob/main/specs/) (one spec per
   version), [`WORKFLOW.md`](https://github.com/simodalla/pynteracta/blob/main/WORKFLOW.md) (how we work), [`CHANGELOG.md`](https://github.com/simodalla/pynteracta/blob/main/CHANGELOG.md).
 
-To preview the site locally: `uv run mkdocs serve`.
+To preview the site locally: `uv run python scripts/docs_site.py serve` (English and Italian, at
+http://127.0.0.1:8000/), or `uv run zensical serve` (English only, with live reload).
 
 ## License
 
