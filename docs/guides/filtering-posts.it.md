@@ -1,4 +1,4 @@
-# Filtrare e ordinare i post
+# Filtrare e ordinare i post { #filtering-and-sorting-posts }
 
 Questa guida copre tutte le possibilità di filtro e di ordinamento di
 `client.posts.list_in_community()` e `client.posts.iterate_in_community()`.

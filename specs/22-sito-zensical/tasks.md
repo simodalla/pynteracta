@@ -72,7 +72,7 @@ il controllo del sito è il comando unico.
      exit 0 o 1;
   3. commit `build(docs): confronto delle lingue del sito, comando check (22-T02)`.
 
-### [ ] T03 – Ancore inglesi sui titoli delle pagine italiane
+### [x] T03 – Ancore inglesi sui titoli delle pagine italiane
 
 - Criteri: prepara 22-C03 e 22-C17 (i titoli delle pagine del repository)
 - Dipende da: T02

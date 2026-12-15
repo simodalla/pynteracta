@@ -13,6 +13,8 @@ import pytest
 
 _ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = _ROOT / "scripts" / "docs_site.py"
+# Pagine con la traduzione italiana nel repository alla spec 22.
+_TRANSLATED_PAGES = 17
 
 # Estensioni Markdown dei mini-siti: le stesse famiglie di `mkdocs.yml` che toccano titoli,
 # blocchi di codice e link.
@@ -341,3 +343,21 @@ def test_nav_titles_include_sections(script: ModuleType) -> None:
     issues = script.check_nav_titles(config)
     assert len(issues) == 1
     assert "Guides" in issues[0]
+
+
+# criterio: 22-C03
+# criterio: 22-C17
+def test_repository_translations_match_english_pages(script: ModuleType) -> None:
+    config = script.load_config(_ROOT)
+    pairs = list(script.translation_pairs(_ROOT))
+    assert len(pairs) == _TRANSLATED_PAGES
+    issues = [
+        issue
+        for english, italian in pairs
+        for issue in script.compare_pages(
+            italian.relative_to(_ROOT).as_posix(),
+            script.page_outline(english.read_text(encoding="utf-8"), config),
+            script.page_outline(italian.read_text(encoding="utf-8"), config),
+        )
+    ]
+    assert issues == []

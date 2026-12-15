@@ -1,4 +1,4 @@
-# Server MCP locale
+# Server MCP locale { #local-mcp-server }
 
 `pynteracta mcp serve` avvia sul tuo computer un server
 [Model Context Protocol](https://modelcontextprotocol.io). Lo lancia un client MCP come Claude

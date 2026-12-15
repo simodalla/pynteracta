@@ -1,4 +1,4 @@
-# Collegarsi al server MCP di rete
+# Collegarsi al server MCP di rete { #connecting-to-the-network-mcp-server }
 
 Se la tua organizzazione gestisce il [server MCP di rete](mcp-network-server.md), puoi usare
 Interacta da Claude con **i tuoi permessi** senza configurare pynteracta: accedi una volta con il

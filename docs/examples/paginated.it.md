@@ -1,4 +1,4 @@
-# Esempio: iterazione con paginazione
+# Esempio: iterazione con paginazione { #example-paginated-iteration }
 
 Tutti i metodi `iterate*` scaricano le pagine quando servono: la pagina successiva viene
 richiesta solo quando quella corrente è esaurita.

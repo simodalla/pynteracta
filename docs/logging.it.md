@@ -1,4 +1,4 @@
-# Audit log
+# Audit log { #audit-logging }
 
 `pynteracta` può registrare ogni chiamata all'API in uscita, con gli header di richiesta e risposta e, a richiesta, i body, sulla console e/o in un file JSON-lines a rotazione.
 

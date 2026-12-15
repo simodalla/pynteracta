@@ -1,4 +1,4 @@
-# Autenticazione
+# Autenticazione { #authentication }
 
 `pynteracta` supporta due metodi di autenticazione; entrambi producono un access token di
 Interacta, inviato come `Authorization: Bearer <token>`:
