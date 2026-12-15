@@ -3,13 +3,23 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
+import json
+import re
+import shutil
 import sys
 import textwrap
+import tomllib
+from collections.abc import Iterator
+from dataclasses import dataclass
+from html.parser import HTMLParser
 from pathlib import Path
 from types import ModuleType
 
 import pytest
+import yaml
 
 _ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = _ROOT / "scripts" / "docs_site.py"
@@ -361,3 +371,283 @@ def test_repository_translations_match_english_pages(script: ModuleType) -> None
         )
     ]
     assert issues == []
+
+
+# --- Build con Zensical -------------------------------------------------------------------
+
+_FIXTURES = _ROOT / "tests" / "fixtures" / "docs_site"
+# Percorso di `site_url` in `mkdocs.yml`.
+_SITE_PATH = "/pynteracta/"
+# Riga d'errore di Zensical 0.1.6 così come esce, con i codici di colore (prototipo del
+# 2026-12-15): il percorso è relativo alla cartella delle pagine.
+_ZENSICAL_ERROR_LINE = (
+    "    \x1b[38;5;246m╭\x1b[0m\x1b[38;5;246m─\x1b[0m\x1b[38;5;246m[\x1b[0m urls.md:58:10 "
+    "\x1b[38;5;246m]\x1b[0m"
+)
+
+
+class _NavTitles(HTMLParser):
+    """Titoli del menu principale di una pagina, senza l'indice della pagina corrente."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.stack: list[tuple[str, list[str]]] = []
+        self.titles: list[str] = []
+        self.current: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        classes = (dict(attrs).get("class") or "").split()
+        self.stack.append((tag, classes))
+        if tag == "span" and "md-ellipsis" in classes:
+            self.current = []
+
+    def handle_endtag(self, tag: str) -> None:
+        while self.stack:
+            name, _ = self.stack.pop()
+            if name == tag:
+                break
+        if tag == "span" and self.current is not None:
+            navs = [classes for name, classes in self.stack if name == "nav"]
+            primary = any("md-nav--primary" in classes for classes in navs)
+            secondary = any("md-nav--secondary" in classes for classes in navs)
+            if primary and not secondary:
+                self.titles.append(" ".join("".join(self.current).split()))
+            self.current = None
+
+    def handle_data(self, data: str) -> None:
+        if self.current is not None:
+            self.current.append(data)
+
+
+def nav_titles_of(page: Path) -> list[str]:
+    """Titoli del menu, con le voci ripetute di fila contate una volta (la pagina attiva)."""
+    parser = _NavTitles()
+    parser.feed(page.read_text(encoding="utf-8"))
+    titles: list[str] = []
+    for title in parser.titles:
+        if not titles or titles[-1] != title:
+            titles.append(title)
+    return titles
+
+
+def heading_ids(page: Path) -> list[str]:
+    return re.findall(r"<h[1-6][^>]*\bid=\"([^\"]+)\"", page.read_text(encoding="utf-8"))
+
+
+def html_pages(site: Path) -> list[str]:
+    return sorted(path.relative_to(site).as_posix() for path in site.rglob("*.html"))
+
+
+@dataclass
+class BuiltSite:
+    root: Path
+    exit_code: int
+    output: str
+
+    @property
+    def site(self) -> Path:
+        return self.root / "site"
+
+
+@pytest.fixture(scope="session")
+def built_repo_site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[BuiltSite]:
+    """Copia del sito del repository, costruita una volta per sessione con `build`."""
+    root = tmp_path_factory.mktemp("repo_site")
+    for name in ("docs", "overrides", "src"):
+        if (_ROOT / name).exists():
+            shutil.copytree(_ROOT / name, root / name)
+    shutil.copy(_ROOT / "mkdocs.yml", root / "mkdocs.yml")
+    with pytest.MonkeyPatch.context() as patch:
+        module = _load_script(patch)
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            exit_code = module.main(["build", "--root", str(root)])
+        yield BuiltSite(root=root, exit_code=exit_code, output=stderr.getvalue())
+
+
+# criterio: 22-C17
+def test_repository_site_builds(built_repo_site: BuiltSite) -> None:
+    assert built_repo_site.exit_code == 0, built_repo_site.output
+
+
+# criterio: 22-C01
+def test_site_has_the_same_pages_as_mkdocs(built_repo_site: BuiltSite) -> None:
+    expected = (_FIXTURES / "mkdocs_urls.txt").read_text(encoding="utf-8").split()
+    assert html_pages(built_repo_site.site) == sorted([*expected, "it/404.html"])
+
+
+# criterio: 22-C01
+def test_english_site_has_no_italian_source_pages(built_repo_site: BuiltSite) -> None:
+    site = built_repo_site.site
+    assert not [path for path in site.rglob("*") if ".it/" in path.as_posix() + "/"]
+    sitemap = re.findall(r"<loc>([^<]+)</loc>", (site / "sitemap.xml").read_text(encoding="utf-8"))
+    assert sitemap
+    assert not [url for url in sitemap if ".it/" in url]
+    search = json.loads((site / "search.json").read_text(encoding="utf-8"))
+    locations = [item["location"] for item in search["items"]]
+    assert locations
+    assert not [location for location in locations if ".it/" in location]
+
+
+# criterio: 22-C02
+def test_italian_pages_are_italian(built_repo_site: BuiltSite) -> None:
+    site = built_repo_site.site
+    config = yaml.safe_load((_ROOT / "mkdocs.yml").read_text(encoding="utf-8"))
+    description = config["extra"]["i18n"]["it"]["site_description"]
+    pages = sorted((site / "it").rglob("*.html"))
+    assert pages
+    for page in pages:
+        html = page.read_text(encoding="utf-8")
+        assert '<html lang="it"' in html, page
+        assert f'<meta name="description" content="{description}">' in html, page
+
+
+# criterio: 22-C02
+def test_italian_menu_matches_mkdocs(built_repo_site: BuiltSite) -> None:
+    expected = (_FIXTURES / "mkdocs_nav_it.txt").read_text(encoding="utf-8").splitlines()
+    assert nav_titles_of(built_repo_site.site / "it" / "index.html") == expected
+
+
+# criterio: 22-C02
+def test_italian_text_and_english_fallback(built_repo_site: BuiltSite) -> None:
+    site = built_repo_site.site
+    assert "Opzioni globali" in (site / "it" / "cli" / "index.html").read_text(encoding="utf-8")
+    # pagina senza traduzione: in `/it/` con il testo inglese
+    assert "Users API" in (site / "it" / "api" / "users" / "index.html").read_text(encoding="utf-8")
+
+
+# criterio: 22-C03
+def test_italian_heading_ids_match_english(built_repo_site: BuiltSite) -> None:
+    site = built_repo_site.site
+    for english in sorted(site.rglob("index.html")):
+        relative = english.relative_to(site)
+        if relative.parts[0] == "it":
+            continue
+        italian = site / "it" / relative
+        assert heading_ids(italian) == heading_ids(english), relative.as_posix()
+
+
+# criterio: 22-C04
+def test_italian_api_references_stay_italian(built_repo_site: BuiltSite) -> None:
+    site = built_repo_site.site
+    api_links = 0
+    for page in sorted((site / "it").rglob("*.html")):
+        html = page.read_text(encoding="utf-8")
+        for href in re.findall(r'href="([^"#]*api/[^"#]*)', html):
+            if "://" in href:
+                continue
+            if href.startswith("/"):
+                # link assoluti (pagina 404): relativi al percorso di `site_url`
+                target = Path(href.removeprefix(_SITE_PATH))
+            else:
+                target = (page.parent / href).resolve().relative_to(site.resolve())
+            assert target.parts[0] == "it", (page, href)
+            api_links += 1
+    assert api_links > 0
+    for page in site.rglob("*.html"):
+        assert "<autoref" not in page.read_text(encoding="utf-8"), page
+
+
+_EN_BROKEN = """\
+    # Guide
+
+    A [missing page](nowhere.md) and [a missing anchor](other.md#nothing-here).
+    """
+
+_IT_BROKEN = """\
+    # Guida { #guide }
+
+    Riga due.
+
+    Un [link](other.md#solo-in-italiano).
+    """
+
+_MINI_BUILD_CONFIG = """\
+theme:
+  name: material
+  variant: classic
+exclude_docs: |
+  *.it.md
+"""
+
+
+def make_build_site(root: Path, pages: dict[str, str]) -> Path:
+    make_site(root, pages)
+    config = root / "mkdocs.yml"
+    config.write_text(config.read_text(encoding="utf-8") + _MINI_BUILD_CONFIG, encoding="utf-8")
+    return root
+
+
+# criterio: 22-C06
+def test_build_fails_on_broken_english_link(
+    script: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = make_build_site(tmp_path, {"guide.md": _EN_BROKEN, "other.md": _OTHER_PAGE})
+    assert script.main(["build", "--root", str(root)]) == 1
+    err = capsys.readouterr().err
+    assert "guide.md:3" in err
+    assert "English build failed" in err
+
+
+# criterio: 22-C07
+def test_build_reports_italian_source_path(
+    script: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    en = """\
+    # Guide
+
+    Line two.
+
+    A [link](other.md#top).
+    """
+    root = make_build_site(
+        tmp_path, {"guide.md": en, "guide.it.md": _IT_BROKEN, "other.md": _OTHER_PAGE}
+    )
+    assert script.main(["build", "--root", str(root)]) == 1
+    err = capsys.readouterr().err
+    assert "docs/guide.it.md:5" in err
+    assert "English build ok" in err
+    assert "Italian build failed" in err
+
+
+# criterio: 22-C07
+def test_rewrite_paths_points_to_source(script: ModuleType) -> None:
+    mapping = {"urls.md": "docs/urls.it.md", "api/users.md": "docs/api/users.md"}
+    line = script.rewrite_paths(_ZENSICAL_ERROR_LINE, mapping)
+    assert " docs/urls.it.md:58:10 " in line
+    assert line.startswith("    \x1b[38;5;246m╭")
+    untouched = "Build finished in 2.95s"
+    assert script.rewrite_paths(untouched, mapping) == untouched
+
+
+# criterio: 22-C11
+def test_untranslated_page_is_english_under_it(script: ModuleType, tmp_path: Path) -> None:
+    root = make_build_site(
+        tmp_path,
+        {
+            "guide.md": _EN_PAGE,
+            "guide.it.md": _IT_PAGE,
+            "other.md": "# Top\n\nOnly in English.\n",
+        },
+    )
+    assert script.main(["build", "--root", str(root)]) == 0
+    assert "Only in English." in (root / "site" / "it" / "other" / "index.html").read_text(
+        encoding="utf-8"
+    )
+    assert "Introduzione con" in (root / "site" / "it" / "guide" / "index.html").read_text(
+        encoding="utf-8"
+    )
+
+
+# criterio: 22-C14
+def test_dependencies_and_site_config() -> None:
+    pyproject = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    dev = pyproject["dependency-groups"]["dev"]
+    names = [re.split(r"[\s<>=~!\[]", requirement, maxsplit=1)[0] for requirement in dev]
+    assert "mkdocs-material" not in names
+    assert "mkdocs-static-i18n" not in names
+    assert "zensical~=0.1.6" in dev
+    config = yaml.safe_load((_ROOT / "mkdocs.yml").read_text(encoding="utf-8"))
+    plugins = [next(iter(p)) if isinstance(p, dict) else p for p in config["plugins"]]
+    assert "i18n" not in plugins
+    assert config["theme"]["variant"] == "classic"

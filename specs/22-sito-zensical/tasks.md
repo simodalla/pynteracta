@@ -84,7 +84,7 @@ il controllo del sito è il comando unico.
      l'hanno;
   3. commit `docs: ancora inglese sul titolo delle pagine italiane (22-T03)`.
 
-### [ ] T04 – Build con Zensical e configurazione del sito
+### [x] T04 – Build con Zensical e configurazione del sito
 
 - Criteri: 22-C01, 22-C02, 22-C03, 22-C04, 22-C06, 22-C07, 22-C11 (la parte del sito), 22-C14,
   22-C17

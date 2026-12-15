@@ -6,6 +6,8 @@ repo_name: simodalla/pynteracta
 
 theme:
   name: material
+  # Aspetto di Material for MkDocs: senza `classic` Zensical usa la variante `modern`.
+  variant: classic
   features:
     - navigation.tabs
     - navigation.sections
@@ -19,46 +21,17 @@ theme:
 validation:
   anchors: warn
 
+# Sito bilingue (ADR 0009, spec 22): `pagina.md` è la versione inglese, alla radice del sito,
+# `pagina.it.md` quella italiana, sotto `/it/`. Questa configurazione costruisce il sito
+# inglese; `scripts/docs_site.py` ne ricava quella italiana con `extra.i18n.it` e lancia le due
+# build. Una pagina senza traduzione compare anche in `/it/`, in inglese.
+exclude_docs: |
+  *.it.md
+
 plugins:
   - search
-  # Sito bilingue: `pagina.md` è la versione inglese (predefinita, alla radice del sito),
-  # `pagina.it.md` quella italiana (sotto `/it/`). Una pagina senza traduzione mostra la
-  # versione inglese anche nel sito italiano.
-  - i18n:
-      docs_structure: suffix
-      fallback_to_default: true
-      languages:
-        - locale: en
-          name: English
-          default: true
-          build: true
-        - locale: it
-          name: Italiano
-          build: true
-          site_description: Client Python non ufficiale per la piattaforma Interacta.
-          nav_translations:
-            Quickstart: Primi passi
-            Configuration: Configurazione
-            Authentication: Autenticazione
-            URL Construction: Costruzione degli URL
-            CLI Reference: Riferimento della CLI
-            Audit Logging: Audit log
-            Development Workflow: Flusso di sviluppo
-            Testing: Test
-            Guides: Guide
-            Filtering and sorting posts: Filtrare e ordinare i post
-            Filtering and sorting users: Filtrare e ordinare gli utenti
-            Local MCP server: Server MCP locale
-            Network MCP server: Server MCP di rete
-            Connecting to the network MCP server: Collegarsi al server MCP di rete
-            Examples: Esempi
-            List Users: Elencare gli utenti
-            Fetch a Post: Leggere un post
-            Paginated Iteration: Iterazione paginata
-            API Reference: Riferimento API
-            Reusable Google login: Login Google riutilizzabile
   # Le pagine API esistono in entrambe le lingue: un riferimento punta alla copia della
-  # lingua della pagina che lo contiene.
+  # lingua della pagina che lo contiene (il sito italiano è una build a parte).
   - autorefs:
       resolve_closest: true
   - mkdocstrings:
@@ -69,6 +42,59 @@ plugins:
             docstring_style: google
             show_source: true
             show_root_heading: true
+
+extra:
+  # Selettore di lingua: `link` è relativo alla radice della build (lo script lo capovolge per
+  # la build italiana), `url` è l'indirizzo pubblico della lingua.
+  alternate:
+    - name: English
+      lang: en
+      link: ""
+      url: https://simodalla.github.io/pynteracta/
+    - name: Italiano
+      lang: it
+      link: it/
+      url: https://simodalla.github.io/pynteracta/it/
+  i18n:
+    it:
+      site_description: Client Python non ufficiale per la piattaforma Interacta.
+      # Ogni voce della navigazione ha il suo titolo italiano, anche quando resta uguale:
+      # il confronto delle lingue blocca una voce senza titolo.
+      nav:
+        Home: Home
+        Quickstart: Primi passi
+        Configuration: Configurazione
+        Authentication: Autenticazione
+        URL Construction: Costruzione degli URL
+        CLI Reference: Riferimento della CLI
+        Audit Logging: Audit log
+        Development Workflow: Flusso di sviluppo
+        Testing: Test
+        Guides: Guide
+        Filtering and sorting posts: Filtrare e ordinare i post
+        Filtering and sorting users: Filtrare e ordinare gli utenti
+        Local MCP server: Server MCP locale
+        Network MCP server: Server MCP di rete
+        Connecting to the network MCP server: Collegarsi al server MCP di rete
+        Examples: Esempi
+        List Users: Elencare gli utenti
+        Fetch a Post: Leggere un post
+        Paginated Iteration: Iterazione paginata
+        API Reference: Riferimento API
+        Client: Client
+        Auth: Auth
+        Google login: Google login
+        Reusable Google login: Login Google riutilizzabile
+        MCP server: MCP server
+        Users: Users
+        Posts: Posts
+        Communities: Communities
+        Catalogs: Catalogs
+        Attachments: Attachments
+        Tasks: Tasks
+        Groups: Groups
+        Hashtags: Hashtags
+        Admin Manage: Admin Manage
 
 nav:
   - Home: index.md
