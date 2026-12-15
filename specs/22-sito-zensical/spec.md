@@ -45,6 +45,11 @@ divergono da quelle inglesi.
 - il riferimento API e i suoi rimandi;
 - la ricerca e l'aspetto, con la variante `classic` e la palette indigo.
 
+Unica eccezione: il titolo della pagina (livello 1) delle 16 pagine italiane che oggi ha
+un'ancora italiana (per esempio `#riferimento-della-cli`) prende l'ancora inglese con `{ #id }`
+(`#cli-reference`), come gli altri titoli. Così il confronto dei titoli vale per tutti i livelli,
+senza eccezioni.
+
 Il selettore di lingua continua a portare alla stessa pagina nell'altra lingua. I tag
 `<link rel="alternate" hreflang>` dell'head, che leggono solo i motori di ricerca, puntano anche
 loro alla stessa pagina nell'altra lingua.
@@ -171,6 +176,7 @@ Nessuno: RNF-006 è già precisato dall'ADR 0009.
 | Decisione | Alternative scartate | Motivo |
 |---|---|---|
 | Blocchi di codice confrontati per numero, ordine e linguaggio dichiarato | Anche lo stesso numero di righe; contenuto identico | Oggi i commenti nei blocchi sono tradotti (50 blocchi su 173 differiscono). Il numero di righe sarebbe fragile senza catturare molto di più. |
+| Titolo della pagina (livello 1) italiano con l'ancora inglese `{ #id }`, nelle 16 pagine che oggi non l'hanno | Escludere l'ancora del titolo di livello 1 dal confronto | Deciso con il piano (2026-12-15): il confronto non ha eccezioni; nessun link del sito punta oggi all'ancora del titolo di una pagina italiana. |
 | Link confrontati come insieme di indirizzi con ripetizioni, esterni compresi, in ordine libero | Solo i link interni; stesso ordine | Oggi tutte le 17 coppie hanno gli stessi link. L'ordine dipende dalla sintassi della frase. |
 | Pagina inglese senza traduzione ammessa; `.it.md` orfano bloccato | Traduzione obbligatoria fuori da `docs/api/`; solo un avviso | Mantiene il comportamento di oggi (`fallback_to_default`) e blocca solo l'errore certo. |
 | Titolo della navigazione senza voce italiana bloccato; la tabella elenca ogni voce, anche quelle uguali | Titolo inglese ammesso in silenzio; sezione API esente | Ogni titolo inglese nel menu italiano è scritto apposta, senza eccezioni nel controllo. |
