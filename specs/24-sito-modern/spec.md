@@ -1,6 +1,6 @@
 # 24 – Sito con la variante `modern` e pagine in sezioni
 
-Stato: approvata
+Stato: chiusa
 Branch: `m48_sito_modern`
 Requisiti del PRD: RNF-006
 Dipende da: [ADR 0010](../adr/0010-variante-modern-e-sezioni-del-sito.md) (accettato), che
