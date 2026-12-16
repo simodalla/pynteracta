@@ -32,6 +32,19 @@ exclude_docs: |
 
 plugins:
   - search
+  # Vecchi indirizzi delle pagine spostate (ADR 0010): valgono per le due lingue. Chi sposta
+  # una pagina aggiunge qui una riga e il nuovo indirizzo in
+  # `tests/fixtures/docs_site/published_urls.txt`.
+  - redirects:
+      redirect_maps:
+        quickstart.md: getting-started/quickstart.md
+        configuration.md: getting-started/configuration.md
+        authentication.md: getting-started/authentication.md
+        cli.md: usage/cli.md
+        urls.md: usage/urls.md
+        logging.md: usage/logging.md
+        development-workflow.md: development/development-workflow.md
+        testing.md: development/testing.md
   # Le pagine API esistono in entrambe le lingue: un riferimento punta alla copia della
   # lingua della pagina che lo contiene (il sito italiano è una build a parte).
   - autorefs:
@@ -64,14 +77,14 @@ extra:
       # il confronto delle lingue blocca una voce senza titolo.
       nav:
         Home: Home
+        Getting started: Per iniziare
         Quickstart: Primi passi
         Configuration: Configurazione
         Authentication: Autenticazione
-        URL Construction: Costruzione degli URL
+        Usage: Uso
         CLI Reference: Riferimento della CLI
+        URL Construction: Costruzione degli URL
         Audit Logging: Audit log
-        Development Workflow: Flusso di sviluppo
-        Testing: Test
         Guides: Guide
         Filtering and sorting posts: Filtrare e ordinare i post
         Filtering and sorting users: Filtrare e ordinare gli utenti
@@ -97,17 +110,20 @@ extra:
         Groups: Groups
         Hashtags: Hashtags
         Admin Manage: Admin Manage
+        Development: Sviluppo
+        Development Workflow: Flusso di sviluppo
+        Testing: Test
 
 nav:
   - Home: index.md
-  - Quickstart: quickstart.md
-  - Configuration: configuration.md
-  - Authentication: authentication.md
-  - URL Construction: urls.md
-  - CLI Reference: cli.md
-  - Audit Logging: logging.md
-  - Development Workflow: development-workflow.md
-  - Testing: testing.md
+  - Getting started:
+      - Quickstart: getting-started/quickstart.md
+      - Configuration: getting-started/configuration.md
+      - Authentication: getting-started/authentication.md
+  - Usage:
+      - CLI Reference: usage/cli.md
+      - URL Construction: usage/urls.md
+      - Audit Logging: usage/logging.md
   - Guides:
       - Filtering and sorting posts: guides/filtering-posts.md
       - Filtering and sorting users: guides/filtering-users.md
@@ -133,6 +149,9 @@ nav:
       - Groups: api/groups.md
       - Hashtags: api/hashtags.md
       - Admin Manage: api/admin_manage.md
+  - Development:
+      - Development Workflow: development/development-workflow.md
+      - Testing: development/testing.md
 
 markdown_extensions:
   - admonition

@@ -122,4 +122,4 @@ rate_limit = 60
 Chiavi accettate: `profile`, `host`, `port`, `public_url`, `web_client_id`, `client_secret_file`,
 `server_key_file`, `state_dir`, `tls_cert_file`, `tls_key_file`, `session_idle_timeout`,
 `max_sessions`, `rate_limit`. Una chiave sconosciuta ferma il server di rete all'avvio; gli altri
-comandi ignorano la tabella. Vedi la guida al [server MCP di rete](guides/mcp-network-server.md).
+comandi ignorano la tabella. Vedi la guida al [server MCP di rete](../guides/mcp-network-server.md).

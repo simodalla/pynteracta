@@ -107,7 +107,7 @@ called; importing the library still configures nothing.
 
 The audit log is the recommended trace of what a model did through the server: enable it on the
 profile or with `--audit-log-file` before `mcp serve`. See the
-[Local MCP server](guides/mcp-server.md) guide.
+[Local MCP server](../guides/mcp-server.md) guide.
 
 Independently of the audit log, the server writes one application log line, `mcp.write`, at
 level `INFO` for every write of a tool: sent (`ok`, `conflict`, `unknown_outcome`, `error`),
@@ -115,7 +115,7 @@ refused by the defences (`write_not_allowed`, `write_limit_reached`) or done as 
 (`dry_run`). It carries the tool, its write group, the outcome and the Interacta ids involved
 (`community_id`, `post_id`, `task_id`, `comment_id`), never contents, names or tokens; on the
 network server it also carries `person`, the opaque id of the access log. See
-[the write trace](guides/mcp-server.md#keep-a-trace-the-write-trace).
+[the write trace](../guides/mcp-server.md#keep-a-trace-the-write-trace).
 
 ---
 

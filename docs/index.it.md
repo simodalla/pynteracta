@@ -18,7 +18,7 @@ suoi contenuti sono elencati nel
   oppure si scambia un access token Google che si ha già.
 - **Login Google riutilizzabile**: altri pacchetti possono riusare l'accesso con Google per i
   propri servizi Google, con i propri scope e le proprie voci nel portachiavi di sistema,
-  attraverso un'[interfaccia pubblica e stabile](authentication.md#using-the-google-login-from-another-package).
+  attraverso un'[interfaccia pubblica e stabile](getting-started/authentication.md#using-the-google-login-from-another-package).
 - **Risorse in lettura**: `auth`, `users`, `posts`, `communities`, `catalogs`, `attachments`,
   `tasks`, `groups`, `hashtags`, `admin_manage` (form di gestione e modifica). Ogni risposta è
   avvolta in una facade scritta a mano, con `.raw` come escape hatch verso il DTO generato.
@@ -75,17 +75,17 @@ suoi contenuti sono elencati nel
 
 ## Collegamenti rapidi { #quick-links }
 
-- [Primi passi](quickstart.md): operativi in 5 minuti.
-- [Riferimento della CLI](cli.md): tutti i comandi, le opzioni e i codici di uscita.
+- [Primi passi](getting-started/quickstart.md): operativi in 5 minuti.
+- [Riferimento della CLI](usage/cli.md): tutti i comandi, le opzioni e i codici di uscita.
 - Guide: [Filtrare e ordinare i post](guides/filtering-posts.md),
   [Filtrare e ordinare gli utenti](guides/filtering-users.md),
   [Server MCP locale](guides/mcp-server.md), [Server MCP di rete](guides/mcp-network-server.md),
   [Collegarsi al server MCP di rete](guides/mcp-bridge.md).
-- [Autenticazione](authentication.md), [Configurazione](configuration.md),
-  [Audit log](logging.md), [Costruzione degli URL](urls.md).
+- [Autenticazione](getting-started/authentication.md), [Configurazione](getting-started/configuration.md),
+  [Audit log](usage/logging.md), [Costruzione degli URL](usage/urls.md).
 - [Riferimento API](api/client.md): documentazione dei moduli generata in automatico, una pagina
   per risorsa.
-- [Test](testing.md) e [Flusso di sviluppo](development-workflow.md).
+- [Test](development/testing.md) e [Flusso di sviluppo](development/development-workflow.md).
 
 !!! note "Riferimento API in inglese"
     Il riferimento API resta in inglese, perché è generato dalle docstring del codice.

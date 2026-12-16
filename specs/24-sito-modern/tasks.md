@@ -42,7 +42,7 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
   4. commit `test: elenco degli indirizzi pubblicati del sito e riga 0.22.3 in ROADMAP
      (24-T01)`.
 
-### [ ] T02 – Pagine in sezioni e redirect
+### [x] T02 – Pagine in sezioni e redirect
 
 - Criteri: 24-C02, 24-C03, 24-C04, 24-C06, 24-C07, 24-C09
 - Dipende da: T01

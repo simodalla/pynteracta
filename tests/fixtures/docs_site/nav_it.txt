@@ -1,12 +1,12 @@
 Home
+Per iniziare
 Primi passi
 Configurazione
 Autenticazione
-Costruzione degli URL
+Uso
 Riferimento della CLI
+Costruzione degli URL
 Audit log
-Flusso di sviluppo
-Test
 Guide
 Filtrare e ordinare i post
 Filtrare e ordinare gli utenti
@@ -32,3 +32,6 @@ Tasks
 Groups
 Hashtags
 Admin Manage
+Sviluppo
+Flusso di sviluppo
+Test

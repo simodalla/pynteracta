@@ -17,7 +17,7 @@ that grows one resource group at a time; the current version and its contents ar
   hold.
 - **Reusable Google login** — other packages can reuse the Google sign-in for their own
   Google services, with their own scopes and their own entries in the system keychain,
-  through a [public, stable interface](authentication.md#using-the-google-login-from-another-package).
+  through a [public, stable interface](getting-started/authentication.md#using-the-google-login-from-another-package).
 - **Read resources** — `auth`, `users`, `posts`, `communities`, `catalogs`, `attachments`,
   `tasks`, `groups`, `hashtags`, `admin_manage` (manage/edit forms). Each response is wrapped in a
   hand-written facade with a `.raw` escape hatch to the generated DTO.
@@ -71,13 +71,13 @@ that grows one resource group at a time; the current version and its contents ar
 
 ## Quick links
 
-- [Quickstart](quickstart.md) — up and running in 5 minutes.
-- [CLI Reference](cli.md) — all commands, flags and exit codes.
+- [Quickstart](getting-started/quickstart.md) — up and running in 5 minutes.
+- [CLI Reference](usage/cli.md) — all commands, flags and exit codes.
 - Guides — [Filtering and sorting posts](guides/filtering-posts.md),
   [Filtering and sorting users](guides/filtering-users.md),
   [Local MCP server](guides/mcp-server.md), [Network MCP server](guides/mcp-network-server.md),
   [Connecting to the network MCP server](guides/mcp-bridge.md).
-- [Authentication](authentication.md), [Configuration](configuration.md),
-  [Audit Logging](logging.md), [URL Construction](urls.md).
+- [Authentication](getting-started/authentication.md), [Configuration](getting-started/configuration.md),
+  [Audit Logging](usage/logging.md), [URL Construction](usage/urls.md).
 - [API Reference](api/client.md) — auto-rendered module docs, one page per resource.
-- [Testing](testing.md) and [Development Workflow](development-workflow.md).
+- [Testing](development/testing.md) and [Development Workflow](development/development-workflow.md).

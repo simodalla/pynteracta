@@ -113,11 +113,11 @@ del service account, e inviato come `Authorization: Bearer <token>`.
 
 ### Attraverso il server MCP di rete { #through-the-network-mcp-server }
 
-Quando la tua organizzazione gestisce il [server MCP di rete](guides/mcp-network-server.md), non
+Quando la tua organizzazione gestisce il [server MCP di rete](../guides/mcp-network-server.md), non
 accedi affatto con pynteracta: il tuo client MCP (Claude Code direttamente, Claude Desktop
 attraverso `pynteracta mcp bridge`) ti fa accedere attraverso il server, con il client OAuth
 "Web" dell'organizzazione e il tuo account Google, e il server scambia il tuo token Google con
-Interacta a ogni tua richiesta. Vedi [Collegarsi al server MCP di rete](guides/mcp-bridge.md).
+Interacta a ogni tua richiesta. Vedi [Collegarsi al server MCP di rete](../guides/mcp-bridge.md).
 
 ### Accesso dal browser { #sign-in-from-the-browser }
 
@@ -240,7 +240,7 @@ Nessuna di queste funzioni scrive sullo standard output. Le loro righe di log pa
 `structlog` e seguono la configurazione del tuo programma: se `structlog` non è configurato
 finiscono sullo standard output, quindi configura il logging prima della prima chiamata, per
 esempio con `pynteracta.logging.setup_default_logging()`, che scrive sullo standard error (vedi
-[Logging](logging.md)). Vedi il [riferimento dell'API](api/google_login.md).
+[Logging](../usage/logging.md)). Vedi il [riferimento dell'API](../api/google_login.md).
 
 **Creare il client OAuth (una volta per organizzazione)**
 
@@ -309,7 +309,7 @@ token Google, quindi devi fornirne uno fresco (per esempio con `google_token_pro
 
 Un altro pacchetto Python può riusare questo accesso per autenticare una persona della tua
 organizzazione presso un servizio Google diverso da Interacta (BigQuery, per esempio). Dipende da
-`pynteracta[google]` e usa solo i nomi elencati nel [riferimento dell'API](api/google_session.md),
+`pynteracta[google]` e usa solo i nomi elencati nel [riferimento dell'API](../api/google_session.md),
 che sono un'interfaccia pubblica e stabile. Il client OAuth resta il client "Desktop app"
 dell'organizzazione: `pynteracta` non ne distribuisce mai uno.
 
@@ -334,7 +334,7 @@ Cosa decide il pacchetto chiamante:
   `structlog` non è configurato finiscono sullo standard output, mescolate al tuo output.
   Configura il logging prima della prima chiamata, con la tua configurazione di `structlog` o con
   `pynteracta.logging.setup_default_logging()`, che scrive sullo standard error (vedi
-  [Logging](logging.md)).
+  [Logging](../usage/logging.md)).
 
 **Accesso dal browser, poi salvataggio**
 

@@ -121,4 +121,4 @@ rate_limit = 60
 Accepted keys: `profile`, `host`, `port`, `public_url`, `web_client_id`, `client_secret_file`,
 `server_key_file`, `state_dir`, `tls_cert_file`, `tls_key_file`, `session_idle_timeout`,
 `max_sessions`, `rate_limit`. An unknown key stops the network server at startup; the other
-commands ignore the table. See the [Network MCP server](guides/mcp-network-server.md) guide.
+commands ignore the table. See the [Network MCP server](../guides/mcp-network-server.md) guide.

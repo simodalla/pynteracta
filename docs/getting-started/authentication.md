@@ -112,11 +112,11 @@ flow, and sent as `Authorization: Bearer <token>`.
 
 ### Through the network MCP server
 
-When your organisation runs the [network MCP server](guides/mcp-network-server.md), you do not
+When your organisation runs the [network MCP server](../guides/mcp-network-server.md), you do not
 sign in with pynteracta at all: your MCP client (Claude Code directly, Claude Desktop through
 `pynteracta mcp bridge`) signs you in through the server, with the organisation's OAuth "Web"
 client and your Google account, and the server exchanges your Google token with Interacta for
-each of your requests. See [Connecting to the network MCP server](guides/mcp-bridge.md).
+each of your requests. See [Connecting to the network MCP server](../guides/mcp-bridge.md).
 
 ### Sign in from the browser
 
@@ -236,7 +236,7 @@ None of these functions writes to standard output. Their log lines go through `s
 and follow your program's configuration: with `structlog` left unconfigured they are printed
 to standard output, so configure logging before the first call, for example with
 `pynteracta.logging.setup_default_logging()`, which writes to standard error (see
-[Logging](logging.md)). See the [API reference](api/google_login.md).
+[Logging](../usage/logging.md)). See the [API reference](../api/google_login.md).
 
 **Creating the OAuth client (once per organization)**
 
@@ -306,7 +306,7 @@ Google token, so you must provide a fresh one (e.g. via `google_token_provider`)
 Another Python package can reuse this sign-in to authenticate a person of your organisation
 with a Google service other than Interacta (BigQuery, for example). It depends on
 `pynteracta[google]` and uses only the names listed in the
-[API reference](api/google_session.md), which are a public and stable interface. The OAuth
+[API reference](../api/google_session.md), which are a public and stable interface. The OAuth
 client is still the organisation's "Desktop app" client: `pynteracta` never ships one.
 
 What the calling package decides:
@@ -330,7 +330,7 @@ What the calling package decides:
   unconfigured they are printed to standard output, mixed with your own output. Configure
   logging before the first call, with your own `structlog` setup or with
   `pynteracta.logging.setup_default_logging()`, which writes to standard error (see
-  [Logging](logging.md)).
+  [Logging](../usage/logging.md)).
 
 **Sign in from the browser, then save**
 
