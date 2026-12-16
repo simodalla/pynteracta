@@ -77,7 +77,7 @@ soli test, `docs:` per i soli documenti. Nei test solo indirizzi e dati finti (`
   3. usarle in `edit_post`;
   4. commit `fix(mcp): edit_post non rimanda i campi di sola lettura (23-T05)`.
 
-### [ ] T06 – Valori rifiutati, obbligatori e letture MCP
+### [x] T06 – Valori rifiutati, obbligatori e letture MCP
 
 - Criteri: 23-C08, 23-C09, 23-C10
 - Dipende da: T05

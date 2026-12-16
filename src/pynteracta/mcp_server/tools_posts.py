@@ -88,15 +88,16 @@ FIELDS = (
     "People written in a field with `notifies: true` are notified by Interacta and may gain "
     "access to the post."
 )
+READONLY = "Fields with `readonly: true` cannot be written: do not pass them, not even as null."
 _CREATE_POST = (
     "Create a custom post in a community enabled for writes: a title, an optional description, "
     "custom field values by field id (as in `get_post_definition`) and `draft` to create it as "
     "a draft, to be reviewed before publishing. Visibility, announcement and initial workflow "
-    f"state stay as Interacta sets them by default. {MARKDOWN} {FIELDS} Required fields are "
-    "checked unless the post is a draft. Returns the post id, its `occ_token`, title, `draft`, "
-    f"web link and the `client_uid` sent with it. {PEOPLE} {LIMIT} {CONFIRM} If the result is "
-    "`unknown_outcome`, do not call again: first look for the post with "
-    "`find_post_by_client_uid`."
+    f"state stay as Interacta sets them by default. {MARKDOWN} {FIELDS} {READONLY} "
+    "Required fields are checked unless the post is a draft. Returns the post id, its "
+    f"`occ_token`, title, `draft`, web link and the `client_uid` sent with it. {PEOPLE} {LIMIT} "
+    f"{CONFIRM} If the result is `unknown_outcome`, do not call again: first look for the post "
+    "with `find_post_by_client_uid`."
 )
 _FIND_BY_CLIENT_UID = (
     "Find the post created with a `client_uid` (as returned by `create_post` or named in an "
@@ -110,9 +111,9 @@ FORMATTING = (
 )
 _GET_POST_FOR_EDIT = (
     "Get the editable data of a post, to pass to `edit_post`: title, description as Markdown, "
-    "`formatting_lost`, custom fields (id, label, type, whether required, catalog id, "
-    "`notifies` and value in the input form), `draft`, visibility, community and `occ_token`. "
-    f"{FORMATTING} {THIRD_PARTY_NOTICE}"
+    "`formatting_lost`, custom fields (id, label, type, whether required, `readonly`, "
+    "catalog id, `notifies` and value in the input form), `draft`, visibility, "
+    f"community and `occ_token`. {FORMATTING} {THIRD_PARTY_NOTICE}"
 )
 _EDIT_POST = (
     "Edit a post as a patch: pass the `occ_token` read with `get_post_for_edit` and only what "
@@ -121,8 +122,8 @@ _EDIT_POST = (
     "pass replaces the whole description (its formatting outside Markdown is lost); without "
     "it the description is kept as it is. A draft stays a draft: this tool never publishes. "
     f"If the post changed after you read it the result is a `conflict`. {MARKDOWN} {FIELDS} "
-    f"Returns the post id, the next `occ_token` and the web link. {PEOPLE} {LIMIT} {CONFIRM} "
-    "If the result is `unknown_outcome`, do not call again: first check the post with "
+    f"{READONLY} Returns the post id, the next `occ_token` and the web link. {PEOPLE} {LIMIT} "
+    f"{CONFIRM} If the result is `unknown_outcome`, do not call again: first check the post with "
     "`get_post_for_edit`."
 )
 
@@ -241,8 +242,9 @@ def input_fields(
         value, field_lost = read_input_value(spec, read.get(str(spec.id)))
         lost = lost or field_lost
         described = spec.describe()
-        if not with_comment:
+        if not with_comment:  # campi del post: ``readonly`` vale solo per loro
             described.pop("creates_comment")
+            described["readonly"] = spec.readonly
         fields.append({**described, "value": value})
     return fields, lost
 

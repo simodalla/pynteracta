@@ -158,6 +158,7 @@ class TestCommunities:
         }
 
     # criterio: 11-C15
+    # criterio: 23-C09
     @pytest.mark.asyncio
     @respx.mock
     async def test_get_post_definition(self, tmp_path: Path) -> None:
@@ -195,6 +196,7 @@ class TestCommunities:
                     "label": "Rate the experience",
                     "type": "FEEDBACK",
                     "required": False,
+                    "readonly": False,
                     "catalog_id": None,
                 },
                 {
@@ -202,6 +204,7 @@ class TestCommunities:
                     "label": "Category",
                     "type": "ENUM",
                     "required": True,
+                    "readonly": False,
                     "catalog_id": None,
                 },
                 {
@@ -209,6 +212,7 @@ class TestCommunities:
                     "label": "Ufficio",
                     "type": "GENERIC_ENTITY_LIST",
                     "required": True,
+                    "readonly": False,
                     "catalog_id": _CATALOG_ID,
                 },
             ],
@@ -253,6 +257,7 @@ class TestCommunities:
                 "label": "Categoria",
                 "type": "ENUM",
                 "required": True,
+                "readonly": False,
                 "catalog_id": None,
             },
             {
@@ -260,6 +265,7 @@ class TestCommunities:
                 "label": "Riferimento",
                 "type": "STRING",
                 "required": False,
+                "readonly": False,
                 "catalog_id": None,
             },
         ]

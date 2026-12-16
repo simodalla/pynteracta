@@ -679,6 +679,7 @@ class TestGetPostForEdit:
             "label": "Codice",
             "type": "STRING",
             "required": True,
+            "readonly": False,
             "catalog_id": None,
             "notifies": False,
             "value": "codice letto",
@@ -1000,6 +1001,90 @@ class TestEditPostReadonlyFields:
         route = _mock_edit()
         await _edit(tmp_path, {"title": "Titolo nuovo"})
         assert "customData" not in body_of(route)
+
+    # criterio: 23-C08
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("value", [_TICKET["url"], None], ids=["valore", "null"])
+    @respx.mock
+    async def test_given_readonly_value_is_refused(self, tmp_path: Path, value: Any) -> None:
+        mock_sa_token()
+        mock_identity()
+        _mock_activity(_TICKET)
+        edit = _mock_edit()
+        create = _mock_create()
+        async with _connect(tmp_path, groups="posts", max_writes=3) as client:
+            edited = await call(
+                client,
+                "edit_post",
+                {
+                    "post_id": _POST_ID,
+                    "occ_token": _MODEL_OCC,
+                    "title": "x",
+                    "custom_fields": {"1412": value},
+                },
+            )
+            created = await call(
+                client,
+                "create_post",
+                {
+                    "community_id": _ALLOWED,
+                    "title": "x",
+                    "custom_fields": {"1415": [1042], "1411": 28, "1412": value},
+                },
+            )
+            identity = data_of(await call(client, "get_current_identity"))
+        for result in (edited, created):
+            text = text_of(result)
+            assert text.startswith("[validation] ")
+            assert "field 1412 (Ticket): the field is read-only" in text
+            assert "riservato" not in text.lower()
+        assert edit.call_count == 0
+        assert create.call_count == 0
+        assert identity["writes_remaining"] == 3  # noqa: PLR2004
+
+    # criterio: 23-C10
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_empty_required_readonly_field_does_not_block(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_activity(None, required=True)
+        edit = _mock_edit()
+        create = _mock_create()
+        edited = await _edit(tmp_path, {"title": "x"})
+        fields = {"1415": [1042], "1411": 28}
+        async with _connect(tmp_path, groups="posts") as client:
+            created = await call(
+                client,
+                "create_post",
+                {"community_id": _ALLOWED, "title": "x", "custom_fields": fields},
+            )
+            missing = await call(
+                client,
+                "create_post",
+                {"community_id": _ALLOWED, "title": "x", "custom_fields": {"1411": 28}},
+            )
+        assert edited.is_error is False, text_of(edited)
+        assert created.is_error is False, text_of(created)
+        assert edit.call_count == 1
+        assert body_of(create)["customData"] == fields
+        assert "field 1415 (Assegnatari): the field is required" in text_of(missing)
+        assert create.call_count == 1
+
+    # criterio: 23-C09
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_readonly_is_shown_by_the_two_reads(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_activity(_TICKET)
+        async with _connect(tmp_path, groups="posts") as client:
+            form = data_of(await call(client, "get_post_for_edit", {"post_id": _POST_ID}))
+            definition = data_of(
+                await call(client, "get_post_definition", {"community_id": _ALLOWED})
+            )
+        for fields in (form["custom_fields"], definition["fields"]):
+            assert {field["id"] for field in fields if field["readonly"] is True} == {1412}
+            assert _field(fields, 1411)["readonly"] is False
+        assert _field(form["custom_fields"], 1412)["value"] == _TICKET  # si legge comunque
 
 
 # --- workflow ---------------------------------------------------------------------------------
