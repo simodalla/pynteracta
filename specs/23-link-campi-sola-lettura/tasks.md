@@ -13,7 +13,7 @@ soli test, `docs:` per i soli documenti. Nei test solo indirizzi e dati finti (`
 
 ## Elenco
 
-### [ ] T01 – Caratterizzazione di conversione e screen
+### [x] T01 – Caratterizzazione di conversione e screen
 
 - Criteri: 23-C04
 - Dipende da: nessuno

@@ -656,3 +656,64 @@ def test_header_of_any_level_reads_as_a_heading(level: int) -> None:
     text, lost = delta_to_markdown(json.dumps(ops))
     assert text == f"{'#' * level} Titolo\nTesto."
     assert lost is False
+
+
+# --- indirizzi nudi (spec 23) ------------------------------------------------------------------
+
+_URL = "https://esempio.it/a"
+
+
+# Dove un indirizzo non è nudo il delta resta quello di prima della spec 23.
+# criterio: 23-C04
+@pytest.mark.parametrize(
+    ("markdown", "expected"),
+    [
+        (
+            f"Vedi `{_URL}` qui",
+            [
+                {"insert": "Vedi "},
+                {"insert": _URL, "attributes": {"code": True}},
+                {"insert": " qui\n"},
+            ],
+        ),
+        (f"```\n{_URL}\n```", [{"insert": f"```\n{_URL}\n```\n"}]),
+        (f"```{_URL}\nx\n```", [{"insert": f"```{_URL}\nx\n```\n"}]),
+        (f"testo\n\n    {_URL}", [{"insert": f"testo\n\n    {_URL}\n"}]),
+        (f"![foto]({_URL}.png)", [{"insert": f"![foto]({_URL}.png)\n"}]),
+        (f"![{_URL}](b.png)", [{"insert": f"![{_URL}](b.png)\n"}]),
+        (f'Un <a href="{_URL}">x</a>', [{"insert": f'Un <a href="{_URL}">x</a>\n'}]),
+        (f"<div>\n{_URL}\n</div>", [{"insert": f"<div>\n{_URL}\n</div>\n"}]),
+        ("nome@esempio.it", [{"insert": "nome@esempio.it\n"}]),
+        ("nome@www.esempio.it", [{"insert": "nome@www.esempio.it\n"}]),
+        (f"[testo]({_URL})", [{"insert": "testo", "attributes": {"link": _URL}}, _NL]),
+        (
+            f"[{_URL}](https://b.example.com)",
+            [{"insert": _URL, "attributes": {"link": "https://b.example.com"}}, _NL],
+        ),
+        (
+            "[www.esempio.it](https://b.example.com)",
+            [{"insert": "www.esempio.it", "attributes": {"link": "https://b.example.com"}}, _NL],
+        ),
+        (f"<{_URL}>", [{"insert": _URL, "attributes": {"link": _URL}}, _NL]),
+    ],
+    ids=[
+        "codice-in-linea",
+        "blocco-di-codice",
+        "intestazione-del-blocco",
+        "codice-rientrato",
+        "immagine",
+        "testo-dell-immagine",
+        "html-in-linea",
+        "html-a-blocco",
+        "email",
+        "email-www",
+        "link",
+        "link-con-indirizzo-nel-testo",
+        "link-con-www-nel-testo",
+        "link-tra-angolari",
+    ],
+)
+def test_address_that_is_not_bare_keeps_its_delta(
+    markdown: str, expected: list[dict[str, Any]]
+) -> None:
+    assert _ops(markdown) == expected

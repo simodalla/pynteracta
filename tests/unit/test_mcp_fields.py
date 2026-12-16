@@ -291,6 +291,21 @@ class TestValidate:
 # --- forma d'ingresso -------------------------------------------------------------------------
 
 
+class TestReadonlyScreenField:
+    """Gli screen del workflow sono fuori dalla spec 23: ``readonly`` non vi cambia nulla."""
+
+    # criterio: 15-C33
+    # criterio: 15-C48
+    def test_readonly_is_not_shown_and_accepts_a_value(self) -> None:
+        screen = _screen()
+        screen["fieldMetadatas"][2]["readonly"] = True
+        specs = specs_from_screen(screen)
+        assert specs == specs_from_screen(_screen())
+        assert "readonly" not in specs[5238].describe()
+        values = validate_values(specs, {"5238": "nota"}, check_required=False)
+        assert json.loads(values[5238]) == {"ops": [{"insert": "nota\n"}]}
+
+
 class TestInputValue:
     # criterio: 15-C45
     def test_datetime_epoch_to_local_iso(self) -> None:

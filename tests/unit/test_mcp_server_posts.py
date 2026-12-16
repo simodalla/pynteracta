@@ -1275,6 +1275,37 @@ class TestExecuteWorkflowOperation:
 
 class TestEditWorkflowScreen:
     # criterio: 15-C33
+    # criterio: 15-C30
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_readonly_screen_field_is_read_and_written_as_before(
+        self, tmp_path: Path
+    ) -> None:
+        """Gli screen sono fuori dalla spec 23: un campo ``readonly`` si scrive com'era."""
+        mock_sa_token()
+        _mock_post()
+        _mock_caps()
+        payload = load_payload("screen_with_fields_response.json")
+        for field in payload["screen"]["fieldMetadatas"]:
+            field["readonly"] = True
+        _mock_screen(payload)
+        route = _mock_edit_screen()
+        read = data_of(await _workflow(tmp_path, "get_workflow_screen", {}))
+        assert all("readonly" not in field for field in read["fields"])
+        await _workflow(
+            tmp_path,
+            "edit_workflow_screen",
+            {
+                "screen_occ_token": _MODEL_SCREEN_OCC,
+                "screen_fields": {"6105": "https://example.com/nuovo"},
+            },
+        )
+        data = body_of(route)["screenData"]
+        assert data["6105"] == {"url": "https://example.com/nuovo"}
+        assert data["6101"] == [7]
+        assert data["6102"] == [801]
+
+    # criterio: 15-C33
     @pytest.mark.asyncio
     @respx.mock
     async def test_patch(self, tmp_path: Path) -> None:
