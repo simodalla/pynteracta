@@ -16,12 +16,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Build and deploy to Pages
+  build:
+    name: Build site
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
@@ -34,5 +31,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site/
+
+  # Job a parte: GitHub può elencare l'artifact con qualche secondo di ritardo, e un deploy
+  # fallito si rilancia da solo ("Re-run failed jobs"), senza caricare un secondo artifact.
+  deploy:
+    name: Deploy to Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5
