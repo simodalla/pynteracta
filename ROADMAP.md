@@ -76,8 +76,9 @@ reads, extended to the writes by ADR 0001 on 2026-10-08).
 | **0.22.2** | Write fixes: bare `http://`, `https://` and `www.` addresses in Markdown sent through the MCP server become links; read-only custom fields are no longer sent back by `edit_post`, `posts edit`, `posts edit-custom-data` and `posts copy`, which Interacta rejected (patch) | M47 | ✅ Shipped 2026-12-16 | [specs/23-link-campi-sola-lettura/spec.md](specs/23-link-campi-sola-lettura/spec.md) |
 | **0.22.3** | Docs site with the `modern` variant of Zensical: one collapsible side menu, loose pages grouped into sections (Getting started, Usage, Development) with new URLs, redirects from every old address in both languages, README links to the published site (ADR 0010). No user-visible change in the package | M48 | ✅ Shipped 2026-12-16 | [specs/24-sito-modern/spec.md](specs/24-sito-modern/spec.md) |
 | **0.22.4** | Maintenance patch, fixes to 0.22.2: in Markdown sent through the MCP server, `_` and `__` emphasis ending in a bare address and followed by punctuation is converted again, closing typographic quotes stay out of the link, addresses separated by `,`, `;` or `\|` become separate links, long bracket tails are trimmed in linear time; `posts copy` no longer warns about blank read-only fields | — | ✅ Shipped 2026-12-16 | [specs/23-link-campi-sola-lettura/spec.md](specs/23-link-campi-sola-lettura/spec.md) |
+| **0.22.5** | Link schemes in Markdown sent through the MCP server: only `http`, `https` and `mailto` (and addresses without a scheme) become links; `javascript:`, `data:` and any other scheme stay literal text, and reading such a saved link reports `formatting_lost` (patch) | M49 | ⏳ | [specs/25-schemi-link/spec.md](specs/25-schemi-link/spec.md) |
 
-> Milestone numbers continue the `PROGRESS.md` sequence (last used: M48). The gap M11–M13 is
+> Milestone numbers continue the `PROGRESS.md` sequence (last used: M49). The gap M11–M13 is
 > unused legacy numbering and is intentionally skipped.
 
 ## Read-surface inventory (target for the 0.2–0.6 line, all shipped)
