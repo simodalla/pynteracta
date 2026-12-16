@@ -1,4 +1,4 @@
-# Task 23 – Sito con la variante `modern` e pagine in sezioni
+# Task 24 – Sito con la variante `modern` e pagine in sezioni
 
 Stato: approvati
 Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
@@ -8,8 +8,8 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
 **Test.**
 
 - Un test nuovo si scrive prima della modifica e fallisce per il motivo giusto. Fa eccezione
-  23-C05: il comportamento è già di Zensical, e il test lo fissa.
-- Ogni test porta `# criterio: 23-Cmm` sulla riga sopra. I test della spec 22 che si aggiornano
+  24-C05: il comportamento è già di Zensical, e il test lo fissa.
+- Ogni test porta `# criterio: 24-Cmm` sulla riga sopra. I test della spec 22 che si aggiornano
   tengono anche il loro marker.
 - I test stanno in `tests/unit/test_docs_site.py` e, salvo dove indicato, usano la build di
   sessione `built_repo_site`.
@@ -20,13 +20,13 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
   `uv run python scripts/docs_site.py build` verdi.
 - Messaggi Conventional Commits in italiano, con l'id del task: `build(docs):` per la
   configurazione e la struttura del sito, `test:` per i soli test, `docs:` per i soli documenti.
-- Nessun `feat` né `fix`: il rilascio è la patch 0.22.2, senza cambiamenti visibili nel pacchetto.
+- Nessun `feat` né `fix`: il rilascio è la patch 0.22.3, senza cambiamenti visibili nel pacchetto.
 
 ## Elenco
 
 ### [ ] T01 – Apertura ed elenco degli indirizzi pubblicati
 
-- Criteri: 23-C03, 23-C05
+- Criteri: 24-C03, 24-C05
 - Dipende da: nessuno
 - Test:
   - nessun indirizzo di `published_urls.txt` (per ora i 63 di oggi) manca dal sito; su una
@@ -34,17 +34,17 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
   - mini-sito con `redirect_maps` verso un file inesistente: `main(["build"])` ritorna 1; con la
     destinazione giusta ritorna 0 (C05).
 - Passi:
-  1. riga ⏳ **0.22.2** (M47) in `ROADMAP.md`, con il rimando a
-     `specs/23-sito-modern/spec.md`;
+  1. riga ⏳ **0.22.3** (M48) in `ROADMAP.md`, con il rimando a
+     `specs/24-sito-modern/spec.md`;
   2. `git mv` di `mkdocs_urls.txt` in `published_urls.txt` e di `mkdocs_nav_it.txt` in
      `nav_it.txt`, contenuto invariato, e percorsi aggiornati nei test;
   3. scrivere i test, con le funzioni di supporto `missing_urls()` e `is_redirect()`;
-  4. commit `test: elenco degli indirizzi pubblicati del sito e riga 0.22.2 in ROADMAP
-     (23-T01)`.
+  4. commit `test: elenco degli indirizzi pubblicati del sito e riga 0.22.3 in ROADMAP
+     (24-T01)`.
 
 ### [ ] T02 – Pagine in sezioni e redirect
 
-- Criteri: 23-C02, 23-C03, 23-C04, 23-C06, 23-C07, 23-C09
+- Criteri: 24-C02, 24-C03, 24-C04, 24-C06, 24-C07, 24-C09
 - Dipende da: T01
 - Test:
   - le pagine HTML sono quelle di `published_urls.txt`, ora con i 16 indirizzi nuovi, più
@@ -65,13 +65,13 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
   4. `mkdocs.yml`: `nav` con le sezioni, titoli in `extra.i18n.it.nav` e plugin `redirects`; poi
      togliere per prova una voce dei redirect, vedere fallire C03 con l'indirizzo, e rimetterla;
   5. commit `build(docs): pagine del sito in sezioni, con redirect dai vecchi indirizzi
-     (23-T02)`.
+     (24-T02)`.
 
 È il task più grande, ma non si divide: con `--strict` ogni stato intermedio fa fallire la build.
 
 ### [ ] T03 – Variante `modern` e menu richiudibile
 
-- Criteri: 23-C01, 23-C08
+- Criteri: 24-C01, 24-C08
 - Dipende da: T02
 - Test:
   - `mkdocs.yml` ha `variant: modern` e nessuna delle opzioni `navigation.tabs`,
@@ -82,11 +82,11 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
   1. scrivere i test;
   2. `mkdocs.yml`: variante, commento aggiornato e opzioni tolte;
   3. usare `modern` anche nei mini-siti dei test;
-  4. commit `build(docs): variante modern e menu laterale richiudibile (23-T03)`.
+  4. commit `build(docs): variante modern e menu laterale richiudibile (24-T03)`.
 
 ### [ ] T04 – Link del README e percorsi negli altri documenti
 
-- Criteri: 23-C10
+- Criteri: 24-C10
 - Dipende da: T02
 - Test: nel README non c'è `blob/main/docs/`; ogni link a
   `https://simodalla.github.io/pynteracta/…` corrisponde a una pagina costruita che non è un
@@ -101,7 +101,7 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
      "Fuori ambito", in `specs/`, nella mappa dei redirect, negli esempi delle docstring di
      `scripts/docs_site.py` e di `tests/unit/test_docs_site.py`, dove il percorso è solo
      illustrativo, e in `CLAUDE.md`, che si aggiorna in T06;
-  5. commit `docs: link del README al sito pubblicato (23-T04)`.
+  5. commit `docs: link del README al sito pubblicato (24-T04)`.
 
 ### [ ] T05 – Controllo nel browser (manuale)
 
@@ -120,35 +120,35 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
 
 ### [ ] T06 – Chiusura: documenti e PRD
 
-- Criteri: 23-C11 (la spec non introduce requisiti nuovi)
+- Criteri: 24-C11 (la spec non introduce requisiti nuovi)
 - Dipende da: T01–T05
-- Test: `test_repository_site_builds` prende anche il marker 23-C11. Si verifica che
+- Test: `test_repository_site_builds` prende anche il marker 24-C11. Si verifica che
   `uv run python scripts/docs_site.py build` e `uv run pre-commit run --all-files` siano verdi.
 - Passi:
-  1. marker 23-C11 sul test;
+  1. marker 24-C11 sul test;
   2. `CLAUDE.md`: stack con la variante `modern`; nella checklist della Configurazione SDD,
      `usage/cli.md` e la regola per chi sposta una pagina (redirect e
      `published_urls.txt`);
   3. `specs/prd.md`: in RNF-006 la parte dell'ADR 0010 è realizzata, con una riga nella storia;
   4. `ROADMAP.md`: la sezione "Docs site" dice che il passaggio a `modern` è fatto, e che resta
      da controllare il sito pubblicato dopo il deploy;
-  5. commit `docs: chiusura della spec 23, documenti e PRD sul sito modern (23-T06)`.
+  5. commit `docs: chiusura della spec 24, documenti e PRD sul sito modern (24-T06)`.
 
-La sezione M47 di `PROGRESS.md` la scrive `/sddpa:verifica`. Il controllo del sito pubblicato si
-fa dopo il merge e il deploy, prima di rilasciare la 0.22.2.
+La sezione M48 di `PROGRESS.md` la scrive `/sddpa:verifica`. Il controllo del sito pubblicato si
+fa dopo il merge e il deploy, prima di rilasciare la 0.22.3.
 
 ## Copertura dei criteri
 
 | Criterio | Task |
 |---|---|
-| 23-C01 | T03 |
-| 23-C02 | T02 |
-| 23-C03 | T01, T02 |
-| 23-C04 | T02 |
-| 23-C05 | T01 |
-| 23-C06 | T02 |
-| 23-C07 | T02 |
-| 23-C08 | T03 |
-| 23-C09 | T02 |
-| 23-C10 | T04 |
-| 23-C11 | T06 |
+| 24-C01 | T03 |
+| 24-C02 | T02 |
+| 24-C03 | T01, T02 |
+| 24-C04 | T02 |
+| 24-C05 | T01 |
+| 24-C06 | T02 |
+| 24-C07 | T02 |
+| 24-C08 | T03 |
+| 24-C09 | T02 |
+| 24-C10 | T04 |
+| 24-C11 | T06 |
