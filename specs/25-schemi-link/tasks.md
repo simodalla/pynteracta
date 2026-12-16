@@ -34,7 +34,7 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
   1. Scrivere i test.
   2. Aggiornare la frase `MARKDOWN` e gli snapshot.
 
-### [ ] T04 – Guide del server MCP
+### [x] T04 – Guide del server MCP
 
 - Criteri: nessuno (documentazione di 25-C01…C07)
 - Dipende da: T01, T02

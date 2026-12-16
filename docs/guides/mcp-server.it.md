@@ -240,6 +240,12 @@ separati da `,`, `;` o `|` senza spazi diventano link distinti. Un indirizzo che
 coppia di `*` o di apici inversi viene letto come formattazione: scrivilo come `<https://…>` per
 mantenerlo intero.
 
+Un link, scritto come `[testo](url)` o `<url>`, resta un link solo con lo schema `http`, `https` o
+`mailto`, oppure senza schema (`/post/1`); `[testo](www.…)` prende `https://` davanti. Un link con
+qualsiasi altro schema, come `javascript:`, `data:` o `tel:`, viene inviato come testo letterale: il
+post mostra sia il testo sia l'indirizzo, e niente su cui fare clic. Un indirizzo con una porta ha
+bisogno del suo schema: `https://example.com:8080`, non `example.com:8080`.
+
 Tutto il resto (blocchi di codice, tabelle, immagini, barrato, HTML) resta come testo letterale.
 L'interfaccia web di Interacta mostra una citazione come un paragrafo normale. Le descrizioni dei
 task restano testo semplice.
@@ -248,7 +254,8 @@ Il testo riletto per la modifica arriva come Markdown. Quando aveva una formatta
 Markdown non sa esprimere (sottolineato, colori, menzioni, immagini…) gli strumenti rispondono
 `formatting_lost: true`: riscrivere quel testo fa perdere quella formattazione. `edit_post` senza
 descrizione mantiene la descrizione così com'è. Un indirizzo che era testo semplice non conta come
-formattazione persa; diventa un link se riscrivi quel testo.
+formattazione persa; diventa un link se riscrivi quel testo. Un link già salvato con uno schema
+non ammesso torna intero, con `formatting_lost: true`: se lo riscrivi diventa testo letterale.
 
 ### Chi riceve una notifica { #who-is-notified }
 
