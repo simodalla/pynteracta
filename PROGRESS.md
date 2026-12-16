@@ -2834,6 +2834,37 @@ Patch al prossimo rilascio.
 - Resta aperto quello della M47: se Interacta conserva un campo `readonly` compilato quando la
   modifica lo omette. Si può verificare solo con una community che ne dichiari uno.
 
+## M49 — Schemi ammessi nei link Markdown — completata 2026-12-16
+
+Venticinquesima spec del metodo: [`specs/25-schemi-link/`](specs/25-schemi-link/) (`spec.md`,
+`plan.md`, `tasks.md`, `verifica.md`), branch `m49_schemi_link`. Difesa in più sul server MCP,
+nata da una revisione di sicurezza: i link espliciti accettavano ogni schema, da prima della
+0.21.1. RF-031d precisato, nessun requisito nuovo. Patch **0.22.5**.
+
+### Fatto
+
+- Nei testi Markdown scritti via MCP restano link solo quelli con schema `http`, `https` o `mailto`,
+  o senza schema; gli altri (`javascript:`, `data:`, `tel:`…) sono testo letterale, anche se lo
+  schema è mascherato con entità, codifica `%` o caratteri di controllo. `[x](www.…)` prende
+  `https://` (25-T01).
+- Un link già salvato con uno schema non ammesso si legge intero, con `formatting_lost: true`
+  (25-T02).
+- Descrizioni di `add_comment`, `create_post` ed `edit_post` (25-T03) e guida del server MCP in
+  inglese e in italiano (25-T04).
+
+### Decisioni oltre la spec
+
+- Un link non ammesso con il testo vuoto, `[](javascript:a)`, prima spariva e ora resta testo
+  letterale, come ogni altro.
+
+### Follow-up
+
+- Sul tenant le scritture con `javascript:alert(…)` nel testo sono rifiutate con `403`, anche come
+  testo letterale; senza quella stringa riescono. È probabile un filtro davanti a Interacta, da
+  confermare con chi lo gestisce. Il server MCP traduce il `403` in `permission_denied`, "manca il
+  permesso", che in questo caso porta fuori strada.
+- Non osservato: come l'interfaccia web tratti un link `javascript:` già salvato nel delta.
+
 ## Documentazione — Pagina della CLI divisa in sezioni, con esempi — 2026-12-16
 
 Branch `feature_docs_cli`. Nessuna spec: sola documentazione, senza cambiamenti nel pacchetto

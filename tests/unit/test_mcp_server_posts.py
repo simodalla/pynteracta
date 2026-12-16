@@ -51,6 +51,8 @@ _ADDRESS_OPS = [
     {"insert": _ADDRESS, "attributes": {"link": _ADDRESS}},
     {"insert": ".\n"},
 ]
+_JS_LINK = "Vedi [qui](javascript:alert(1))."
+_JS_OPS = [{"insert": f"{_JS_LINK}\n"}]
 
 _FAILURES = [
     httpx.ReadTimeout("timed out"),
@@ -110,6 +112,17 @@ class TestAddComment:
         async with _connect(tmp_path) as client:
             await call(client, "add_comment", {"post_id": _POST_ID, "text": f"Vedi {_ADDRESS}."})
         assert json.loads(body_of(route)["comment"]) == {"ops": _ADDRESS_OPS}
+
+    # criterio: 25-C08
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_link_with_a_forbidden_scheme_is_sent_as_text(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_post()
+        route = _mock_comment()
+        async with _connect(tmp_path) as client:
+            await call(client, "add_comment", {"post_id": _POST_ID, "text": _JS_LINK})
+        assert json.loads(body_of(route)["comment"]) == {"ops": _JS_OPS}
 
     # criterio: 15-C22
     @pytest.mark.asyncio
@@ -351,6 +364,26 @@ class TestCreatePost:
         body = body_of(route)
         assert json.loads(body["description"]) == {"ops": _ADDRESS_OPS}
         assert json.loads(body["customData"]["3011"]) == {"ops": _ADDRESS_OPS}
+
+    # criterio: 25-C08
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_link_with_a_forbidden_scheme_is_sent_as_text(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_definition()
+        _mock_catalog([5, 6])
+        route = _mock_create()
+        arguments = {
+            "community_id": _ALLOWED,
+            "title": "t",
+            "description": _JS_LINK,
+            "custom_fields": {**_VALID_FIELDS, "3011": _JS_LINK},
+        }
+        async with _connect(tmp_path, groups="posts") as client:
+            await call(client, "create_post", arguments)
+        body = body_of(route)
+        assert json.loads(body["description"]) == {"ops": _JS_OPS}
+        assert json.loads(body["customData"]["3011"]) == {"ops": _JS_OPS}
 
     # criterio: 15-C23
     # criterio: 15-C18
@@ -733,6 +766,25 @@ class TestEditPost:
         assert json.loads(body["description"]) == {"ops": _ADDRESS_OPS}
         assert json.loads(body["customData"]["3011"]) == {"ops": _ADDRESS_OPS}
 
+    # criterio: 25-C08
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_link_with_a_forbidden_scheme_is_sent_as_text(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_for_edit()
+        _mock_definition()
+        route = _mock_edit()
+        await _edit(
+            tmp_path,
+            {
+                "description": _JS_LINK,
+                "custom_fields": {"3011": _JS_LINK},
+            },
+        )
+        body = body_of(route)
+        assert json.loads(body["description"]) == {"ops": _JS_OPS}
+        assert json.loads(body["customData"]["3011"]) == {"ops": _JS_OPS}
+
     # criterio: 23-C06
     @pytest.mark.asyncio
     @respx.mock
@@ -741,6 +793,22 @@ class TestEditPost:
         mock_sa_token()
         payload = _for_edit()
         read = json.dumps({"ops": [{"insert": f"Vedi {_ADDRESS}.\n"}]})
+        payload["contentData"]["descriptionDelta"] = read
+        respx.get(_FOR_EDIT_URL).mock(return_value=httpx.Response(200, json=payload))
+        _mock_definition()
+        route = _mock_edit()
+        await _edit(tmp_path, {"title": "Titolo nuovo"})
+        assert body_of(route)["description"] == read
+
+    # criterio: 25-C08
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_saved_forbidden_link_is_sent_back_untouched(self, tmp_path: Path) -> None:
+        """Senza una descrizione nuova il link già salvato parte com'è."""
+        mock_sa_token()
+        payload = _for_edit()
+        link = {"insert": "qui", "attributes": {"link": "javascript:alert(1)"}}
+        read = json.dumps({"ops": [link, {"insert": "\n"}]})
         payload["contentData"]["descriptionDelta"] = read
         respx.get(_FOR_EDIT_URL).mock(return_value=httpx.Response(200, json=payload))
         _mock_definition()
@@ -1717,3 +1785,13 @@ class TestWriteDeltaAreas:
         empty: dict[str, Any] = {"1": None, "2": "x"}
         assert write_delta_areas(self._specs(), empty) is None
         assert empty == {"1": None, "2": "x"}
+
+
+# criterio: 25-C09
+@pytest.mark.asyncio
+@respx.mock
+async def test_descriptions_name_the_schemes_that_become_links(tmp_path: Path) -> None:
+    async with _connect(tmp_path, groups="comments,posts") as client:
+        tools = {tool.name: tool.description or "" for tool in await client.list_tools()}
+    for name in ("add_comment", "create_post", "edit_post"):
+        assert "only `http`, `https` and `mailto` links" in tools[name]

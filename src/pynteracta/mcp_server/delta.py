@@ -11,6 +11,9 @@ una regola di ``mistune`` lo protegge, così i ``_`` al suo interno non sono cor
 crea poi sulle operazioni del delta, dove gli escape sono risolti e si sa che cosa è codice, link
 o testo letterale.
 
+Un link esplicito resta un link solo con uno schema ``http``, ``https`` o ``mailto``, o senza schema
+(spec 25): con ogni altro, come ``javascript:``, è testo letterale.
+
 I titoli, di ogni livello, diventano righe in grassetto e non l'attributo ``header``, che
 l'editor web di Interacta perde alla prima modifica (ADR 0007); una riga vuota subito dopo un
 titolo non diventa una riga vuota del delta, come quella dopo un elenco, che il Markdown non
@@ -28,11 +31,14 @@ paragrafo nuovo da un a capo.
 from __future__ import annotations
 
 import functools
+import html
+import itertools
 import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import unquote
 
 Attributes = dict[str, Any]
 Op = dict[str, Any]
@@ -54,6 +60,10 @@ _GLUED = re.compile(r"[\w@/.\-]")  # prima di un indirizzo: fa parte di una paro
 # Comprende le virgolette tipografiche che chiudono, anche alla tedesca, e i puntini di sospensione.
 _TRAILING = ".,;:!?\"'\u201d\u2019\u201c\u00bb\u203a\u2026"
 _CLOSING = {")": "(", "]": "["}
+
+# Un elenco di ammessi e non di vietati: ciò che non è previsto non diventa un link.
+_LINK_SCHEMES = frozenset({"http", "https", "mailto"})
+_WWW = re.compile(r"www\.(?=[\w\-]+\.\w)", re.IGNORECASE)
 
 _MAX_HEADER = 6  # in lettura, ``header`` oltre il sesto livello: formattazione persa
 
@@ -152,6 +162,31 @@ def _insert_with_links(
     out.insert(text[position:], attributes)
 
 
+def _allowed_link(url: str) -> bool:
+    """Dice se ``url`` può essere la destinazione di un link: schema ammesso o nessuno schema.
+
+    Lo schema si cerca con la codifica ``%`` e le entità già risolte, e deve essere esatto: uno
+    spazio o un carattere di controllo lo rende non ammesso.
+    """
+    head = re.split(r"[/?#]", html.unescape(unquote(url)), maxsplit=1)[0]
+    scheme, colon, _ = head.partition(":")
+    return not colon or scheme.lower() in _LINK_SCHEMES
+
+
+def _link_url(url: str) -> str:
+    """La destinazione da scrivere: ``www.`` prende ``https://``, come negli indirizzi nudi."""
+    return f"https://{url}" if _WWW.match(url) else url
+
+
+def _literal_link(text: str, url: str, title: str | None = None) -> tuple[str, str]:
+    """Ciò che sta prima e dopo ``text`` in un link non ammesso, scritto come testo letterale."""
+    if title:
+        return "[", f']({url} "{title}")'
+    if unquote(text) == unquote(url):
+        return "<", ">"
+    return "[", f"]({url})"
+
+
 def _plain_text(nodes: list[dict[str, Any]]) -> str:
     """Il testo dei nodi in linea, senza formattazione (per i casi letterali)."""
     parts: list[str] = []
@@ -170,21 +205,36 @@ def _inline(
     nodes: list[dict[str, Any]],
     attributes: Attributes,
     line_attributes: Attributes | None,
+    *,
+    literal: bool = False,
 ) -> None:
+    """Converte i nodi in linea; ``literal`` vale dentro un link non ammesso, scritto come testo."""
     for node in nodes:
         kind = node.get("type")
         children = node.get("children", [])
         if kind in {"text", "bare_address"}:
-            builder.insert(str(node["raw"]), attributes)
+            builder.insert(str(node["raw"]), attributes, literal=literal)
         elif kind == "strong":
-            _inline(builder, children, {**attributes, "bold": True}, line_attributes)
+            _inline(
+                builder, children, {**attributes, "bold": True}, line_attributes, literal=literal
+            )
         elif kind == "emphasis":
-            _inline(builder, children, {**attributes, "italic": True}, line_attributes)
+            _inline(
+                builder, children, {**attributes, "italic": True}, line_attributes, literal=literal
+            )
         elif kind == "codespan":
-            builder.insert(str(node["raw"]), {**attributes, "code": True})
+            builder.insert(str(node["raw"]), {**attributes, "code": True}, literal=literal)
         elif kind == "link":
-            url = str(node.get("attrs", {}).get("url", ""))
-            _inline(builder, children, {**attributes, "link": url}, line_attributes)
+            target = node.get("attrs", {})
+            url = str(target.get("url", ""))
+            if _allowed_link(url):
+                linked = {**attributes, "link": _link_url(url)}
+                _inline(builder, children, linked, line_attributes, literal=literal)
+                continue
+            before, after = _literal_link(_plain_text(children), url, target.get("title"))
+            builder.insert(before, attributes, literal=True)
+            _inline(builder, children, attributes, line_attributes, literal=True)
+            builder.insert(after, attributes, literal=True)
         elif kind in {"softbreak", "linebreak"}:
             builder.newline(line_attributes)
         elif kind == "image":
@@ -194,7 +244,7 @@ def _inline(
         elif "raw" in node:  # HTML in linea e ogni altro nodo con il testo originale
             builder.insert(str(node["raw"]), attributes, literal=True)
         else:
-            _inline(builder, children, attributes, line_attributes)
+            _inline(builder, children, attributes, line_attributes, literal=literal)
 
 
 def _heading(
@@ -419,6 +469,8 @@ class _Reader:
     def _inline(self, attributes: Attributes) -> Attributes:
         if set(attributes) - _INLINE_KEYS - _LINE_KEYS:
             self.lost = True
+        if "link" in attributes and not _allowed_link(str(attributes["link"])):
+            self.lost = True  # riscritto, sarà testo letterale (spec 25)
         return {
             key: str(value) if key == "link" else True
             for key, value in attributes.items()
@@ -529,12 +581,30 @@ def _reads_back(markdown: str, runs: list[Run]) -> bool:
     """Dice se ``markdown``, riletto come paragrafo, dà di nuovo ``runs``.
 
     Gli indirizzi nudi si confrontano come testo: che alla riscrittura diventino link non è
-    formattazione persa (spec 23).
+    formattazione persa (spec 23). I link si confrontano come la scrittura li produce (spec 25).
     """
-    expected = _DeltaBuilder()
-    for text, attributes in runs:
-        expected.insert(text, attributes)
-    return _flat(_build(markdown).ops) == _flat(expected.ops)
+    return _flat(_build(markdown).ops) == _flat(_as_written(runs))
+
+
+def _as_written(runs: list[Run]) -> list[Op]:
+    """Le operazioni che la scrittura produce per ``runs``, con i link non ammessi come testo."""
+    builder = _DeltaBuilder()
+    emphasis = ("bold", "italic")
+    for (url, *_), group in itertools.groupby(
+        runs, key=lambda run: tuple(run[1].get(key) for key in ("link", *emphasis))
+    ):
+        items = list(group)
+        if url and not _allowed_link(url):
+            outer = {key: items[0][1].get(key) for key in emphasis}
+            before, after = _literal_link("".join(text for text, _ in items), url)
+            builder.insert(before, outer)
+            for text, attributes in items:
+                builder.insert(text, {**attributes, "link": None})
+            builder.insert(after, outer)
+            continue
+        for text, attributes in items:
+            builder.insert(text, {**attributes, "link": _link_url(url)} if url else attributes)
+    return builder.ops
 
 
 def _lstrip(runs: list[Run]) -> list[Run]:
@@ -678,6 +748,7 @@ def delta_to_markdown(delta: Any) -> tuple[str, bool]:
     Accetta ``{"ops": [...]}`` o la lista nuda, come stringa JSON o già letti. Ciò che il
     sottoinsieme non rappresenta (sottolineato, colori, titoli dal terzo livello, menzioni,
     immagini, ...) si perde e il secondo valore è ``True``; un delta illeggibile dà testo vuoto.
+    Un link con uno schema non ammesso torna intero, ma conta come formattazione persa.
     """
     if delta is None or delta == "":
         return "", False
