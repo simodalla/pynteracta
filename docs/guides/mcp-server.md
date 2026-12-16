@@ -230,9 +230,10 @@ editor of the Interacta web interface has no headings and drops them at the firs
 it keeps bold text, also inside a list item or a quote. A blank line right after a heading adds
 no empty line, as after a list, except before indented code.
 
-A bare address becomes a link: `https://…` and `http://…` as they are, `www.…` with `https://`
-in front. Final punctuation and an unmatched closing parenthesis stay out of the link, and an
-address inside code stays text. An address with a pair of `*` or backticks in it is read as
+A bare address becomes a link: `https://…` and `http://…` as they are, `www.…` with `https://` in
+front. Final punctuation, closing quotes included, and an unmatched closing parenthesis stay out of
+the link, and an address inside code stays text. Addresses separated by `,`, `;` or `|` without
+spaces become separate links. An address with a pair of `*` or backticks in it is read as
 formatting: write it as `<https://…>` to keep it whole.
 
 Everything else (code blocks, tables, images, strikethrough, HTML) stays as literal text. The
