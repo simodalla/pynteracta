@@ -1,6 +1,26 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.22.5] - 2026-12-16
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.22.4
+- Spec 25, schemi ammessi nei link Markdown
+- Piano della spec 25, schemi ammessi nei link Markdown
+- Task della spec 25, schemi ammessi nei link Markdown
+- Schemi dei link nella guida del server MCP (25-T04)
+- Esito della prova sul tenant (25-T05)
+- Chiusura della spec 25, PRD e PROGRESS (25-T06)
+- Verifica della spec 25, schemi ammessi nei link Markdown (M49)
+- Release v0.22.5, riga di ROADMAP a shipped
+
+### Fixes
+
+- **mcp**: Solo http, https e mailto come schemi dei link Markdown (25-T01)
+- **mcp**: Formatting_lost per i link salvati con uno schema non ammesso (25-T02)
+- **mcp**: Schemi dei link nelle descrizioni degli strumenti (25-T03)
+
 ## [0.22.4] - 2026-12-16
 
 ### Documentation
