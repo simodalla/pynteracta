@@ -149,7 +149,9 @@ Variante, tab tolte, URL che seguono le sezioni e redirect sono decisi dall'ADR 
 
 - **Aspetto**, a occhio, nelle due lingue, su schermo largo e stretto: un test non lo misura.
 - **Menu da tastiera**: le sezioni si raggiungono, si aprono e si chiudono senza mouse, anche su
-  schermo stretto. Dipende dal tema di Zensical e richiede un browser.
+  schermo stretto. Dipende dal tema di Zensical e richiede un browser. Limite accettato dal
+  maintainer il 2026-12-16: su schermo stretto il pulsante che apre il menu non si raggiunge da
+  tastiera, come già con `classic`.
 - **Redirect in un browser**: un vecchio indirizzo con ancora, in inglese e in italiano, arriva
   al titolo giusto. Il test automatico legge la pagina di redirect, non la esegue.
 - **Sito pubblicato**, dopo il merge e il deploy di `docs.yml`: indirizzi nuovi, redirect e link

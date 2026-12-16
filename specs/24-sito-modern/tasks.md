@@ -103,7 +103,7 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
      illustrativo, e in `CLAUDE.md`, che si aggiorna in T06;
   5. commit `docs: link del README al sito pubblicato (24-T04)`.
 
-### [ ] T05 – Controllo nel browser (manuale)
+### [x] T05 – Controllo nel browser (manuale)
 
 - Criteri: nessuno; è la verifica manuale della spec, tranne il sito pubblicato
 - Dipende da: T03
@@ -116,7 +116,18 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
      sezione, anche a finestra stretta.
   3. **Redirect**: `/cli/#exit-codes` e `/it/cli/#exit-codes` arrivano al titolo giusto, nella
      stessa lingua.
-- Esito: da compilare
+- Esito (2026-12-16, fatto da Claude su richiesta del maintainer, nel browser integrato):
+  1. **Aspetto: ok.** A 1440×900: home, `it/usage/cli/`, `guides/mcp-server/` e
+     `it/api/users/`. A 375×812: `it/usage/cli/`, con il menu chiuso e aperto, e `api/users/`.
+     Nessun testo tagliato e nessuno scorrimento orizzontale della pagina; i blocchi di codice
+     larghi scorrono da soli.
+  2. **Menu da tastiera: ok a finestra larga, con un limite a finestra stretta.** Con Tab e
+     Invio una sezione si raggiunge, si apre e si chiude, e le sue pagine entrano nel giro di
+     Tab solo quando è aperta. A finestra stretta vale lo stesso dentro il menu, ma il pulsante
+     ☰ che lo apre non si raggiunge con Tab. È un limite del tema: il sito pubblicato con
+     `classic` ha lo stesso HTML. Il maintainer lo ha accettato.
+  3. **Redirect: ok.** `/cli/#exit-codes` arriva a "Exit codes" in `/usage/cli/`, e
+     `/it/cli/#exit-codes` a "Codici di uscita" in `/it/usage/cli/`.
 
 ### [ ] T06 – Chiusura: documenti e PRD
 
