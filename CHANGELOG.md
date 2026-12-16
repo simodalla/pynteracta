@@ -1,6 +1,19 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.22.4] - 2026-12-16
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.22.3
+- Nota sul controllo del sito pubblicato in PROGRESS e ROADMAP
+- Release v0.22.4, riga di ROADMAP a shipped
+
+### Fixes
+
+- **mcp**: Fine degli indirizzi nudi con enfasi, virgolette e separatori
+- **cli**: Posts copy senza avviso per i campi di sola lettura vuoti
+
 ## [0.22.3] - 2026-12-16
 
 ### Documentation
