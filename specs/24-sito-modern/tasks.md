@@ -84,7 +84,7 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
   3. usare `modern` anche nei mini-siti dei test;
   4. commit `build(docs): variante modern e menu laterale richiudibile (24-T03)`.
 
-### [ ] T04 – Link del README e percorsi negli altri documenti
+### [x] T04 – Link del README e percorsi negli altri documenti
 
 - Criteri: 24-C10
 - Dipende da: T02

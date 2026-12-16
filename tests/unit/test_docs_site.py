@@ -866,6 +866,24 @@ def test_language_selector_and_hreflang_point_to_twin_page(
     assert head_alternate(site, page, own_lang) == _SITE_URL + page
 
 
+# criterio: 24-C10
+def test_readme_links_reach_the_published_site(built_repo_site: BuiltSite) -> None:
+    site = built_repo_site.site
+    readme = (_ROOT / "README.md").read_text(encoding="utf-8")
+    on_github = r"https://github\.com/simodalla/pynteracta/(?:blob|tree)/[^/\s)]+/docs/[^\s)]*"
+    assert re.findall(on_github, readme) == []
+    assert re.findall(r"\]\((?:\./)?docs/[^)]*\)", readme) == []
+    links = re.findall(rf"{re.escape(_SITE_URL)}([^)\s#>\"]*)(?:#([^)\s>\"]+))?", readme)
+    assert [page for page, _ in links if page], "no link to a documentation page"
+    for page, anchor in links:
+        target = site / page / "index.html"
+        assert target.is_file(), f"README links to a missing page: {page}"
+        assert not is_redirect(target), f"README links to a redirect: {page}"
+        if anchor:
+            html = target.read_text(encoding="utf-8")
+            assert f'id="{anchor}"' in html, f"README links to a missing anchor: {page}#{anchor}"
+
+
 # criterio: 22-C16
 def test_serve_builds_and_serves_both_languages(script: ModuleType, tmp_path: Path) -> None:
     root = make_build_site(

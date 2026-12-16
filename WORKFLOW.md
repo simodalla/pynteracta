@@ -94,7 +94,7 @@ are kept for continuity with `PROGRESS.md` and the legacy specs.
 Regenerate models (if swagger changed) → write/extend the façade model → add the resource method
 (explicit kwargs + `*_raw` escape hatch) → add unit + contract tests + a JSON fixture → expose in
 the CLI through `render_output` (so `--output`/`--full`/`--fields`/`--web-url`/`--export` compose)
-→ update `docs/cli.md` and the relevant `docs/api/*.md`. (See also `CONTRIBUTING.md`.)
+→ update `docs/usage/cli.md` and the relevant `docs/api/*.md`. (See also `CONTRIBUTING.md`.)
 
 ---
 
