@@ -233,7 +233,9 @@ Python ≥ 3.12; `httpx` (client sincrono), `pydantic` v2 + `pydantic-settings`,
 uvicorn e starlette portati da fastmcp, ponte, Markdown delle scritture a gruppi). Gestore delle dipendenze `uv`, lint e formato con `ruff`, tipi con `ty` (minore bloccata, ADR 0006), build `hatchling`, modelli generati con
 `datamodel-code-generator`, test con `pytest` + `respx` + `syrupy` + `pytest-asyncio` (modalità
 `strict`, solo per i test del server MCP), sito con Zensical (minore bloccata, variante
-`classic`) e mkdocstrings, bilingue con due build lanciate da `scripts/docs_site.py`
+`classic`, che `modern` sostituirà con
+[ADR 0010](specs/adr/0010-variante-modern-e-sezioni-del-sito.md), da realizzare con una spec) e
+mkdocstrings, bilingue con due build lanciate da `scripts/docs_site.py`
 ([ADR 0009](specs/adr/0009-sito-della-documentazione-con-zensical.md), spec 22): pubblica
 `docs/` su GitHub Pages (PRD, ADR e spec non vanno lì); `mkdocs.yml` resta l'unica fonte della
 configurazione, con i titoli italiani in `extra.i18n.it`. I comandi stanno nella Configurazione
