@@ -309,12 +309,8 @@ def _parser() -> Callable[[str], Any]:
     return parse
 
 
-def markdown_to_delta(text: str) -> str:
-    """Il Markdown ``text`` come delta di Interacta: stringa JSON ``{"ops": [...]}``.
-
-    Il delta finisce sempre con ``\\n``; un testo vuoto o di soli spazi è il delta di una riga
-    vuota.
-    """
+def _build(text: str) -> _DeltaBuilder:
+    """Le operazioni del Markdown ``text``, con gli indirizzi nudi ancora come testo."""
     nodes: list[dict[str, Any]] = _parser()(text.strip("\n") if text.strip() else "")
     builder = _DeltaBuilder()
     blocks = _strip_blank_lines(nodes)
@@ -323,7 +319,16 @@ def markdown_to_delta(text: str) -> str:
             _block(builder, node)
     if not builder.ends_with_newline():
         builder.newline()
-    return json.dumps({"ops": builder.linked()}, ensure_ascii=False)
+    return builder
+
+
+def markdown_to_delta(text: str) -> str:
+    """Il Markdown ``text`` come delta di Interacta: stringa JSON ``{"ops": [...]}``.
+
+    Il delta finisce sempre con ``\\n``; un testo vuoto o di soli spazi è il delta di una riga
+    vuota.
+    """
+    return json.dumps({"ops": _build(text).linked()}, ensure_ascii=False)
 
 
 # --- delta → Markdown ------------------------------------------------------------------------
@@ -502,12 +507,15 @@ def _flat(ops: list[Op]) -> list[tuple[str, tuple[tuple[str, Any], ...]]]:
 
 
 def _reads_back(markdown: str, runs: list[Run]) -> bool:
-    """Dice se ``markdown``, riletto come paragrafo, dà di nuovo ``runs``."""
+    """Dice se ``markdown``, riletto come paragrafo, dà di nuovo ``runs``.
+
+    Gli indirizzi nudi si confrontano come testo: che alla riscrittura diventino link non è
+    formattazione persa (spec 23).
+    """
     expected = _DeltaBuilder()
     for text, attributes in runs:
         expected.insert(text, attributes)
-    actual = json.loads(markdown_to_delta(markdown))["ops"]
-    return _flat(actual) == _flat(expected.ops)
+    return _flat(_build(markdown).ops) == _flat(expected.ops)
 
 
 def _lstrip(runs: list[Run]) -> list[Run]:

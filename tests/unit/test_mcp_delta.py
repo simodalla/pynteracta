@@ -853,3 +853,62 @@ def test_address_in_parentheses_leaves_them_out() -> None:
         _link(_URL),
         {"insert": ")\n"},
     ]
+
+
+# criterio: 23-C05
+@pytest.mark.parametrize(
+    "address",
+    [
+        _URL,
+        "www.esempio.it/a",
+        "https://esempio.it/__init__.py",
+        "https://esempio.it/_a_/b_c",
+        "https://esempio.it/a*b*c",
+        "https://esempio.it/?a=1&b=2",
+        "https://esempio.it/?a=1&copy=2",
+        "https://esempio.it/?x=[1]",
+        "https://esempio.it/a\\b",
+        "https://esempio.it/`a`",
+        "https://esempio.it/a_(b)",
+        "https://esempio.it/a_",
+    ],
+)
+@pytest.mark.parametrize("attributes", [{}, _BOLD, {"italic": True}], ids=["", "b", "i"])
+def test_plain_address_reads_without_loss_and_rewrites_as_a_link(
+    address: str, attributes: dict[str, Any]
+) -> None:
+    """Un indirizzo scritto come testo prima della spec 23 si legge senza perdite e, riscritto,
+    è un link con testo e destinazione esatti."""
+    op: dict[str, Any] = {"insert": address}
+    if attributes:
+        op["attributes"] = attributes
+    ops = [{"insert": "Vedi "}, op, {"insert": " qui\n"}]
+    text, lost = delta_to_markdown(json.dumps({"ops": ops}))
+    assert lost is False
+    url = address if address.startswith("http") else f"https://{address}"
+    assert _ops(text) == [
+        {"insert": "Vedi "},
+        _link(address, url, **attributes),
+        {"insert": " qui\n"},
+    ]
+
+
+# criterio: 23-C05
+def test_plain_address_next_to_bold_text_reads_without_loss() -> None:
+    ops = [
+        {"insert": f"{_URL}/"},
+        {"insert": "nome", "attributes": _BOLD},
+        {"insert": " qui\n"},
+    ]
+    text, lost = delta_to_markdown(json.dumps({"ops": ops}))
+    assert lost is False
+    assert _ops(text) == [_link(f"{_URL}/"), *ops[1:]]
+
+
+# criterio: 23-C05
+@pytest.mark.parametrize("address", [_URL, "https://esempio.it/_a_?b=1&c=2"])
+def test_link_with_its_address_as_text_survives_the_round_trip(address: str) -> None:
+    ops = [_link(address), _NL]
+    text, lost = delta_to_markdown(json.dumps({"ops": ops}))
+    assert lost is False
+    assert _ops(text) == ops

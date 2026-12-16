@@ -41,7 +41,7 @@ soli test, `docs:` per i soli documenti. Nei test solo indirizzi e dati finti (`
   4. aggiornare la docstring del modulo;
   5. commit `fix(mcp): indirizzi nudi come link nei testi Markdown (23-T02)`.
 
-### [ ] T03 – Rilettura degli indirizzi rimasti testo
+### [x] T03 – Rilettura degli indirizzi rimasti testo
 
 - Criteri: 23-C05
 - Dipende da: T02
