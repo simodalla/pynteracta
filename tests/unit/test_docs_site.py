@@ -435,6 +435,25 @@ def nav_titles_of(page: Path) -> list[str]:
     return titles
 
 
+def open_sections(page: Path) -> list[str]:
+    """Titoli delle sezioni del menu aperte quando la pagina si carica."""
+    html = page.read_text(encoding="utf-8")
+    toggles = re.findall(r'<input class="(md-nav__toggle[^"]*)"[^>]*id="(__nav_\d+)"([^>]*)>', html)
+    assert toggles, page
+    titles = []
+    for classes, toggle, state in toggles:
+        # `indeterminate`: sezione tenuta aperta da `navigation.expand`
+        if "checked" in state or "indeterminate" in classes:
+            title = re.search(
+                rf'<label class="md-nav__title" for="{toggle}">.*?</span>([^<]+)</label>',
+                html,
+                flags=re.DOTALL,
+            )
+            assert title is not None, (page, toggle)
+            titles.append(title[1].strip())
+    return titles
+
+
 def heading_ids(page: Path) -> list[str]:
     return re.findall(r"<h[1-6][^>]*\bid=\"([^\"]+)\"", page.read_text(encoding="utf-8"))
 
@@ -609,6 +628,29 @@ def test_menu_has_the_sections_in_order(
     assert nav_titles_of(built_repo_site.site / page) == expected
 
 
+# criterio: 24-C08
+@pytest.mark.parametrize(
+    ("page", "section", "italian_section"),
+    [
+        ("getting-started/quickstart/", "Getting started", "Per iniziare"),
+        ("usage/cli/", "Usage", "Uso"),
+        ("guides/mcp-server/", "Guides", "Guide"),
+        ("examples/list-users/", "Examples", "Esempi"),
+        ("api/users/", "API Reference", "Riferimento API"),
+        ("development/testing/", "Development", "Sviluppo"),
+        ("", None, None),
+    ],
+)
+def test_only_the_current_section_is_open(
+    built_repo_site: BuiltSite, page: str, section: str | None, italian_section: str | None
+) -> None:
+    site = built_repo_site.site
+    expected = [section] if section else []
+    italian = [italian_section] if italian_section else []
+    assert open_sections(site / page / "index.html") == expected
+    assert open_sections(site / "it" / page / "index.html") == italian
+
+
 # criterio: 22-C02
 def test_italian_text_and_english_fallback(built_repo_site: BuiltSite) -> None:
     site = built_repo_site.site
@@ -668,7 +710,7 @@ _IT_BROKEN = """\
 _MINI_BUILD_CONFIG = """\
 theme:
   name: material
-  variant: classic
+  variant: modern
 exclude_docs: |
   *.it.md
 """
@@ -765,6 +807,7 @@ def test_untranslated_page_is_english_under_it(script: ModuleType, tmp_path: Pat
 
 
 # criterio: 22-C14
+# criterio: 24-C01
 def test_dependencies_and_site_config() -> None:
     pyproject = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     dev = pyproject["dependency-groups"]["dev"]
@@ -775,7 +818,10 @@ def test_dependencies_and_site_config() -> None:
     config = yaml.safe_load((_ROOT / "mkdocs.yml").read_text(encoding="utf-8"))
     plugins = [next(iter(p)) if isinstance(p, dict) else p for p in config["plugins"]]
     assert "i18n" not in plugins
-    assert config["theme"]["variant"] == "classic"
+    assert config["theme"]["variant"] == "modern"
+    # un solo menu laterale, con le sezioni richiudibili (ADR 0010)
+    navigation = {"navigation.tabs", "navigation.sections", "navigation.expand"}
+    assert navigation.isdisjoint(config["theme"]["features"])
 
 
 def selector_target(site: Path, page: str, lang: str) -> str:

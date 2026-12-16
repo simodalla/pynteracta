@@ -6,14 +6,12 @@ repo_name: simodalla/pynteracta
 
 theme:
   name: material
-  # Aspetto di Material for MkDocs: senza `classic` Zensical usa la variante `modern`.
-  variant: classic
+  # Aspetto predefinito di Zensical (ADR 0010): un solo menu laterale, senza tab e con le
+  # sezioni richiudibili. Con `navigation.tabs` le voci di troppo restano tagliate.
+  variant: modern
   # Selettore di lingua e `hreflang` sulla pagina gemella (spec 22).
   custom_dir: overrides
   features:
-    - navigation.tabs
-    - navigation.sections
-    - navigation.expand
     - content.code.copy
   palette:
     - scheme: default

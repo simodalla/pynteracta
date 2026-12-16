@@ -69,7 +69,7 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
 
 È il task più grande, ma non si divide: con `--strict` ogni stato intermedio fa fallire la build.
 
-### [ ] T03 – Variante `modern` e menu richiudibile
+### [x] T03 – Variante `modern` e menu richiudibile
 
 - Criteri: 24-C01, 24-C08
 - Dipende da: T02
