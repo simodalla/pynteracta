@@ -148,8 +148,8 @@ None: since 0.15.0 the library exposes all 76 endpoints of the pinned swagger (t
 > **Look and navigation (2026-12-16):** [spec 24](specs/24-sito-modern/spec.md) (0.22.3, M48),
 > decided by [ADR 0010](specs/adr/0010-variante-modern-e-sezioni-del-sito.md), moves the site to
 > the `modern` variant with one side menu and the loose pages grouped into sections; the old
-> addresses redirect to the new ones. Still to check online after the deploy of `docs.yml`: new
-> addresses, redirects and README links.
+> addresses redirect to the new ones. Checked online on 2026-12-16, after the deploy of
+> `docs.yml`: new addresses, redirects and README links all work.
 
 **Why.** Material for MkDocs reaches end of life on **2027-05-05**: critical fixes and security
 updates stop on that date (notice printed by `mkdocs build` since 2026-12). Its maintained

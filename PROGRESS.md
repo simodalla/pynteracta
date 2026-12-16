@@ -2800,7 +2800,11 @@ pacchetto.
 ### Follow-up
 
 - Dopo il merge e il deploy di `docs.yml`, controllare il sito pubblicato: indirizzi nuovi,
-  redirect e link del README.
+  redirect e link del README. **Fatto il 2026-12-16**, sul deploy del merge (`9733659`) e di
+  nuovo dopo il rilascio (`41e0d44`): le 78 pagine rispondono tutte, i 16 redirect portano alla
+  pagina giusta e i link del README al sito non hanno rotture. Nel browser il redirect di
+  `cli/` conserva l'ancora nelle due lingue. Nessun problema trovato.
 - Rilasciare dopo il deploy e senza aspettare: dal merge i link a `docs/*.md` nella pagina PyPI
-  della 0.22.1 sono rotti, finché non esce una versione con il README nuovo.
+  della 0.22.1 sono rotti, finché non esce una versione con il README nuovo. **Fatto il
+  2026-12-16** con la 0.22.3: la pagina PyPI non ha più link a `docs/*.md`.
 - Segnalare a Zensical il pulsante del menu non raggiungibile da tastiera.
