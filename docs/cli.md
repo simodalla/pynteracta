@@ -862,6 +862,11 @@ scheduled draft keeps its scheduled publication; to publish it, pass `--json` wi
 adds it (`addAttachments`). `--occ-token N` sends `N` instead of the token just read (the read
 still happens, to keep the other fields).
 
+Custom fields the community declares read-only are not sent back, because Interacta would refuse
+the whole edit. To find them the command also reads the post definition, and if that read fails it
+stops without writing. A read-only field you give with `--custom-data` or `--json` is sent as it
+is, and Interacta decides.
+
 ```bash
 pynteracta posts edit 21269 --title "Safety procedures Q4 (rev. 2)"
 pynteracta posts edit 21269 --custom-data 1411=300 --remove-watcher-user 1042
@@ -873,6 +878,8 @@ pynteracta posts edit 21269 --occ-token 5 --visibility 2
 Changes only the custom fields: the custom data as read are sent back with the fields given by
 `--custom-data` or `--json` replaced (one of the two is required).
 
+Read-only custom fields are left out as in `posts edit`.
+
 ```bash
 pynteracta posts edit-custom-data 21269 --custom-data 1411=300
 ```
@@ -883,6 +890,10 @@ Copies a post into a new one: same flags as `posts create` except `--client-uid`
 `--occ-token`. The post is read (`post-data-for-copy`) and its title, description, custom data,
 visibility and announcement flag are copied unless overridden; `--attach PATH` adds an uploaded
 file to the copy (`addAttachments`). The table shows the **new** post.
+
+Read-only custom fields are left out as in `posts edit`. When one of them had a value the copy
+still succeeds, and a warning on standard error names the fields without their values:
+`Read-only fields not copied: 1412 (Ticket).` With `--quiet` there is no warning.
 
 ```bash
 pynteracta posts copy 21269 --title "Safety procedures Q1"

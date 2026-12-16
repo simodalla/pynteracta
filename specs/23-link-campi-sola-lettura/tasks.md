@@ -120,7 +120,7 @@ soli test, `docs:` per i soli documenti. Nei test solo indirizzi e dati finti (`
   3. aggiornare l'aiuto del comando e gli snapshot;
   4. commit `fix(cli): posts copy senza i campi di sola lettura, con avviso (23-T08)`.
 
-### [ ] T09 – Documentazione del sito
+### [x] T09 – Documentazione del sito
 
 - Criteri: nessuno nuovo
 - Dipende da: T04, T06, T08
