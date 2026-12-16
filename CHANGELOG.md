@@ -1,6 +1,44 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.22.2] - 2026-12-16
+
+### Build
+
+- Minimo di mistune a 3.3 ed esito della prova di posts copy
+
+### CI
+
+- Deploy del sito in un job separato dalla build
+
+### Chores
+
+- Caratterizzazione di link Markdown e screen del workflow (23-T01)
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.22.1
+- Skill release, hook sui messaggi saltato nel commit di versione
+- PROGRESS, verifica del sito pubblicato con Zensical (M46)
+- Spec 23, indirizzi nudi come link e campi di sola lettura
+- Piano 23, indirizzi nudi come link e campi di sola lettura
+- Task 23, indirizzi nudi come link e campi di sola lettura
+- Indirizzi nudi e campi di sola lettura nel sito (23-T09)
+- Esito delle prove sul tenant (23-T10)
+- Chiusura della spec 23, PRD (23-T11)
+- Verifica 23, indirizzi nudi come link e campi di sola lettura
+- Release v0.22.2, riga di ROADMAP a shipped
+
+### Fixes
+
+- **mcp**: Indirizzi nudi come link nei testi Markdown (23-T02)
+- **mcp**: Nessuna formattazione persa rileggendo un indirizzo nudo (23-T03)
+- **mcp**: Descrizioni degli strumenti sugli indirizzi nudi (23-T04)
+- **mcp**: Edit_post non rimanda i campi di sola lettura (23-T05)
+- **mcp**: Campi di sola lettura indicati e rifiutati prima dell'invio (23-T06)
+- **cli**: Posts edit non rimanda i campi di sola lettura (23-T07)
+- **cli**: Posts copy senza i campi di sola lettura, con avviso (23-T08)
+
 ## [0.22.1] - 2026-12-15
 
 ### Build
