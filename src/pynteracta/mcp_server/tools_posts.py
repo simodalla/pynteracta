@@ -17,7 +17,13 @@ from typing import TYPE_CHECKING, Annotated, Any
 from fastmcp import FastMCP
 from pydantic import Field
 
-from pynteracta._post_patch import DELTA_FORMAT, edit_base, screen_base
+from pynteracta._post_patch import (
+    DELTA_FORMAT,
+    drop_readonly,
+    edit_base,
+    readonly_fields,
+    screen_base,
+)
 from pynteracta.api._utils import build_write_body
 from pynteracta.exceptions import NotFoundError
 from pynteracta.mcp_server import results
@@ -471,16 +477,16 @@ def _register_edit_tools(mcp: FastMCP[Any], ctx: ServerContext) -> None:
             form = client.posts.get_for_edit(post_id)
             ctx.check_community(form.community_id if form.community_id is not None else 0, write)
             draft = bool(form.content_data is not None and form.content_data.draft)
-            specs = specs_from_definition(
-                client.communities.post_definition(form.community_id or 0)
-            )
+            definition = client.communities.post_definition(form.community_id or 0)
+            specs = specs_from_definition(definition)
             changes = validate_values(
                 specs,
                 custom_fields or {},
                 check_required=False,
                 catalog_check=catalog_check(ctx, client),
             )
-            body = edit_base(form)
+            # Interacta rifiuta un corpo con un campo ``readonly``, anche invariato (spec 23).
+            body = drop_readonly(edit_base(form), readonly_fields(definition))
             custom = {
                 **(body.get("customData") or {}),
                 **{str(key): value for key, value in changes.items()},

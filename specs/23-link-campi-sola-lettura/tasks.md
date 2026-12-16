@@ -64,7 +64,7 @@ soli test, `docs:` per i soli documenti. Nei test solo indirizzi e dati finti (`
      diventano link, e aggiornare gli snapshot;
   3. commit `fix(mcp): descrizioni degli strumenti sugli indirizzi nudi (23-T04)`.
 
-### [ ] T05 – `edit_post` senza i campi di sola lettura
+### [x] T05 – `edit_post` senza i campi di sola lettura
 
 - Criteri: 23-C07
 - Dipende da: T01
