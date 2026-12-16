@@ -50,6 +50,11 @@ _API_ROOT = "https://api.example.com/portal/api/external/v2"
 _SCREEN_WRITE = {"5": "a", "6": 1, "5233": [8341], "5237": [3872]}
 _WATCHERS_PATH = f"{_MANAGE}/edit-post-watchers/{_POST_ID}"
 _DETAIL_PATH = f"communication/posts/data/post-detail-by-id/{_POST_ID}"
+_DEFINITION_PATH = f"communication/settings/communities/{_COMMUNITY_ID}/post-definition"
+_EXIT_PERMISSION = 4
+_EXIT_SERVER = 8
+_HTTP_403 = 403
+_HTTP_500 = 500
 _POST_TITLE = "Aggiornamento procedure sicurezza Q2 2026"
 _EXIT_NOT_FOUND = 5
 _EXIT_CONFLICT = 9
@@ -73,6 +78,22 @@ def runner() -> CliRunner:
 
 def _sent_body(route: respx.Route, index: int = 0) -> dict:  # type: ignore[type-arg]
     return json.loads(route.calls[index].request.content)  # type: ignore[no-any-return]
+
+
+def _mock_definition(*readonly: int, status: int = 200) -> respx.Route:
+    """La definizione della community del post, con i campi ``readonly`` indicati."""
+    fields = [
+        {"id": field_id, "label": label, "type": 6, "readonly": field_id in readonly}
+        for field_id, label in ((1411, "Tipologia"), (1412, "Ticket"), (1413, "Urgente"))
+    ]
+    payload = {"communityId": _COMMUNITY_ID, "fieldDefinitions": fields}
+    return mock_json("GET", _DEFINITION_PATH, payload, status=status)
+
+
+def _mock_read(path: str, payload: dict, *readonly: int) -> respx.Route:  # type: ignore[type-arg]
+    """La rilettura del post e la definizione della sua community."""
+    _mock_definition(*readonly)
+    return mock_json("GET", path, payload)
 
 
 # criterio: 03-C18
@@ -399,7 +420,7 @@ class TestPostsEdit:
     # criterio: 03-C32
     @respx.mock
     def test_edit_reads_for_edit_then_puts_patched_body(self, runner: CliRunner) -> None:
-        get_route = mock_json("GET", _FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
+        get_route = _mock_read(_FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
         put_route = mock_json("PUT", _EDIT_PATH, load_payload("edit_post_response.json"))
         result = runner.invoke(app, ["posts", "edit", str(_POST_ID), "--title", "T2"], env=BASE_ENV)
         assert result.exit_code == 0, result.output
@@ -410,7 +431,7 @@ class TestPostsEdit:
     # criterio: 03-C32
     @respx.mock
     def test_edit_with_occ_token_still_reads_base(self, runner: CliRunner) -> None:
-        get_route = mock_json("GET", _FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
+        get_route = _mock_read(_FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
         put_route = mock_json(
             "PUT", f"{_MANAGE}/edit-post/{_POST_ID}/3", load_payload("edit_post_response.json")
         )
@@ -429,7 +450,7 @@ class TestPostsEdit:
         payload = load_payload("post_for_edit_response.json")
         payload["contentData"]["descriptionDelta"] = None
         payload["contentData"]["customData"] = None
-        mock_json("GET", _FOR_EDIT_PATH, payload)
+        _mock_read(_FOR_EDIT_PATH, payload)
         put_route = mock_json("PUT", _EDIT_PATH, load_payload("edit_post_response.json"))
         result = runner.invoke(app, ["posts", "edit", str(_POST_ID), "--title", "T2"], env=BASE_ENV)
         assert result.exit_code == 0, result.output
@@ -440,7 +461,7 @@ class TestPostsEdit:
     def test_edit_without_occ_token_in_response_exits_1(self, runner: CliRunner) -> None:
         payload = load_payload("post_for_edit_response.json")
         payload["occToken"] = None
-        mock_json("GET", _FOR_EDIT_PATH, payload)
+        _mock_read(_FOR_EDIT_PATH, payload)
         put_route = mock_json("PUT", _EDIT_PATH, load_payload("edit_post_response.json"))
         result = runner.invoke(app, ["posts", "edit", str(_POST_ID), "--title", "T2"], env=BASE_ENV)
         assert result.exit_code == _EXIT_GENERIC
@@ -463,7 +484,7 @@ class TestPostsEdit:
     # criterio: 03-C33
     @respx.mock
     def test_edit_description_flag_sets_plain_format(self, runner: CliRunner) -> None:
-        mock_json("GET", _FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
+        _mock_read(_FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
         put_route = mock_json("PUT", _EDIT_PATH, load_payload("edit_post_response.json"))
         result = runner.invoke(
             app, ["posts", "edit", str(_POST_ID), "--description", "X"], env=BASE_ENV
@@ -478,7 +499,7 @@ class TestPostsEdit:
     def test_edit_flags_win_over_json_over_read(
         self, runner: CliRunner, tmp_path: pathlib.Path
     ) -> None:
-        mock_json("GET", _FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
+        _mock_read(_FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
         put_route = mock_json("PUT", _EDIT_PATH, load_payload("edit_post_response.json"))
         body_file = tmp_path / "body.json"
         body_file.write_text(
@@ -508,7 +529,7 @@ class TestPostsEdit:
     def test_edit_json_description_keeps_read_format(
         self, runner: CliRunner, tmp_path: pathlib.Path
     ) -> None:
-        mock_json("GET", _FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
+        _mock_read(_FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
         put_route = mock_json("PUT", _EDIT_PATH, load_payload("edit_post_response.json"))
         body_file = tmp_path / "body.json"
         body_file.write_text(json.dumps({"description": '{"ops":[]}'}), "utf-8")
@@ -523,7 +544,7 @@ class TestPostsEdit:
     # criterio: 03-C33
     @respx.mock
     def test_edit_watcher_flags_map_to_add_and_remove(self, runner: CliRunner) -> None:
-        mock_json("GET", _FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
+        _mock_read(_FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
         put_route = mock_json("PUT", _EDIT_PATH, load_payload("edit_post_response.json"))
         result = runner.invoke(
             app,
@@ -549,7 +570,7 @@ class TestPostsEdit:
         # Senza ``draft`` nel corpo Interacta pubblica la bozza (verificato sul tenant).
         payload = load_payload("post_for_edit_response.json")
         payload["contentData"]["draft"] = True
-        mock_json("GET", _FOR_EDIT_PATH, payload)
+        _mock_read(_FOR_EDIT_PATH, payload)
         put_route = mock_json("PUT", _EDIT_PATH, load_payload("edit_post_response.json"))
         result = runner.invoke(app, ["posts", "edit", str(_POST_ID), "--title", "T2"], env=BASE_ENV)
         assert result.exit_code == 0, result.output
@@ -561,7 +582,7 @@ class TestPostsEdit:
         # ``draft: true`` su un post pubblicato è ``400 ALREADY_PUBLISHED``: non si manda.
         payload = load_payload("post_for_edit_response.json")
         assert payload["contentData"]["draft"] is False
-        mock_json("GET", _FOR_EDIT_PATH, payload)
+        _mock_read(_FOR_EDIT_PATH, payload)
         put_route = mock_json("PUT", _EDIT_PATH, load_payload("edit_post_response.json"))
         result = runner.invoke(app, ["posts", "edit", str(_POST_ID), "--title", "T2"], env=BASE_ENV)
         assert result.exit_code == 0, result.output
@@ -574,7 +595,7 @@ class TestPostsEdit:
     ) -> None:
         payload = load_payload("post_for_edit_response.json")
         payload["contentData"]["draft"] = True
-        mock_json("GET", _FOR_EDIT_PATH, payload)
+        _mock_read(_FOR_EDIT_PATH, payload)
         put_route = mock_json("PUT", _EDIT_PATH, load_payload("edit_post_response.json"))
         body_file = tmp_path / "body.json"
         body_file.write_text(json.dumps({"draft": False}), "utf-8")
@@ -596,7 +617,7 @@ class TestPostsEdit:
     # criterio: 03-C32
     @respx.mock
     def test_edit_json_output(self, runner: CliRunner) -> None:
-        mock_json("GET", _FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
+        _mock_read(_FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
         mock_json("PUT", _EDIT_PATH, load_payload("edit_post_response.json"))
         result = runner.invoke(
             app,
@@ -613,7 +634,7 @@ class TestPostsEditCustomData:
     # criterio: 03-C34
     @respx.mock
     def test_reads_then_puts_merged_custom_data(self, runner: CliRunner) -> None:
-        get_route = mock_json("GET", _FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
+        get_route = _mock_read(_FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
         put_route = mock_json("PUT", _CUSTOM_DATA_PATH, load_payload("edit_post_response.json"))
         result = runner.invoke(
             app,
@@ -627,7 +648,7 @@ class TestPostsEditCustomData:
     # criterio: 03-C34
     @respx.mock
     def test_json_and_occ_token(self, runner: CliRunner, tmp_path: pathlib.Path) -> None:
-        mock_json("GET", _FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
+        _mock_read(_FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
         put_route = mock_json(
             "PUT",
             f"{_MANAGE}/edit-post-custom-data/{_POST_ID}/3",
@@ -655,10 +676,147 @@ class TestPostsEditCustomData:
     # criterio: 03-C34
     @respx.mock
     def test_without_data_exits_2_without_requests(self, runner: CliRunner) -> None:
-        get_route = mock_json("GET", _FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
+        get_route = _mock_read(_FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
         result = runner.invoke(app, ["posts", "edit-custom-data", str(_POST_ID)], env=BASE_ENV)
         assert result.exit_code == _EXIT_CONFIG
         assert get_route.call_count == 0
+
+
+def _with_ticket(fixture: str, value: object) -> dict:  # type: ignore[type-arg]
+    payload = load_payload(fixture)
+    payload["contentData"]["customData"]["1412"] = value
+    return payload
+
+
+def _ticket_options(tmp_path: pathlib.Path) -> dict[str, list[str]]:
+    """Il campo ``1412`` dato dalla persona, con ``--custom-data`` o con ``--json``."""
+    body_file = tmp_path / "body.json"
+    body_file.write_text(json.dumps({"customData": {"1412": "dato"}}), "utf-8")
+    return {"flag": ["--custom-data", "1412=dato"], "json": ["--json", str(body_file)]}
+
+
+_TICKET_VALUE = "valore-riservato"
+_READ_CUSTOM = {"1411": 226, "1413": True, "2003": [89]}
+_EDIT_COMMANDS = [
+    (["edit", "--title", "T2"], _EDIT_PATH, {}),
+    (["edit-custom-data", "--custom-data", "2002=x"], _CUSTOM_DATA_PATH, {"2002": "x"}),
+]
+_EDIT_IDS = ["edit", "edit-custom-data"]
+
+
+class TestEditReadonlyFields:
+    # criterio: 23-C11
+    @pytest.mark.parametrize("value", [None, _TICKET_VALUE], ids=["vuoto", "pieno"])
+    @pytest.mark.parametrize(("args", "write_path", "given"), _EDIT_COMMANDS, ids=_EDIT_IDS)
+    @respx.mock
+    def test_read_back_readonly_field_is_not_sent(
+        self,
+        runner: CliRunner,
+        args: list[str],
+        write_path: str,
+        given: dict[str, object],
+        value: object,
+    ) -> None:
+        _mock_read(_FOR_EDIT_PATH, _with_ticket("post_for_edit_response.json", value), 1412)
+        route = mock_json("PUT", write_path, load_payload("edit_post_response.json"))
+        command, *rest = args
+        result = runner.invoke(app, ["posts", command, str(_POST_ID), *rest], env=BASE_ENV)
+        assert result.exit_code == 0, result.output
+        assert _sent_body(route)["customData"] == {**_READ_CUSTOM, **given}
+
+    # criterio: 23-C11
+    @pytest.mark.parametrize("source", ["flag", "json"])
+    @pytest.mark.parametrize(
+        ("command", "write_path"),
+        [("edit", _EDIT_PATH), ("edit-custom-data", _CUSTOM_DATA_PATH)],
+        ids=_EDIT_IDS,
+    )
+    @respx.mock
+    def test_given_readonly_field_is_sent(
+        self,
+        runner: CliRunner,
+        tmp_path: pathlib.Path,
+        command: str,
+        write_path: str,
+        source: str,
+    ) -> None:
+        _mock_read(_FOR_EDIT_PATH, _with_ticket("post_for_edit_response.json", "letto"), 1412)
+        route = mock_json("PUT", write_path, load_payload("edit_post_response.json"))
+        result = runner.invoke(
+            app,
+            ["posts", command, str(_POST_ID), *_ticket_options(tmp_path)[source]],
+            env=BASE_ENV,
+        )
+        assert result.exit_code == 0, result.output
+        assert _sent_body(route)["customData"] == {**_READ_CUSTOM, "1412": "dato"}
+
+    # criterio: 23-C11
+    @respx.mock
+    def test_only_readonly_fields_leave_no_custom_data(self, runner: CliRunner) -> None:
+        payload = load_payload("post_for_edit_response.json")
+        payload["contentData"]["customData"] = {"1412": _TICKET_VALUE}
+        _mock_read(_FOR_EDIT_PATH, payload, 1412)
+        route = mock_json("PUT", _EDIT_PATH, load_payload("edit_post_response.json"))
+        result = runner.invoke(app, ["posts", "edit", str(_POST_ID), "--title", "T"], env=BASE_ENV)
+        assert result.exit_code == 0, result.output
+        assert "customData" not in _sent_body(route)
+
+    # criterio: 23-C11
+    @pytest.mark.parametrize(("args", "write_path", "given"), _EDIT_COMMANDS, ids=_EDIT_IDS)
+    @pytest.mark.parametrize("missing", ["customData", "communityId"])
+    @respx.mock
+    def test_definition_is_not_read_when_it_cannot_help(
+        self,
+        runner: CliRunner,
+        args: list[str],
+        write_path: str,
+        given: dict[str, object],
+        missing: str,
+    ) -> None:
+        payload = load_payload("post_for_edit_response.json")
+        (payload if missing == "communityId" else payload["contentData"])[missing] = None
+        mock_json("GET", _FOR_EDIT_PATH, payload)
+        definition = _mock_definition(1412)
+        route = mock_json("PUT", write_path, load_payload("edit_post_response.json"))
+        command, *rest = args
+        result = runner.invoke(app, ["posts", command, str(_POST_ID), *rest], env=BASE_ENV)
+        assert result.exit_code == 0, result.output
+        assert definition.call_count == 0
+        read = _READ_CUSTOM if missing == "communityId" else {}
+        assert _sent_body(route).get("customData", {}) == {**read, **given}
+
+    # criterio: 23-C12
+    @pytest.mark.parametrize(
+        ("status", "exit_code"), [(_HTTP_403, _EXIT_PERMISSION), (_HTTP_500, _EXIT_SERVER)]
+    )
+    @pytest.mark.parametrize("command", _EDIT_IDS)
+    @respx.mock
+    def test_unreadable_definition_writes_nothing(
+        self,
+        runner: CliRunner,
+        tmp_path: pathlib.Path,
+        command: str,
+        status: int,
+        exit_code: int,
+    ) -> None:
+        storage = _mock_storage()
+        mock_json("GET", _FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
+        definition = _mock_definition(status=status)
+        writes = respx.put(url__startswith=f"{_API_ROOT}/{_MANAGE}").mock(
+            return_value=httpx.Response(200, json=load_payload("edit_post_response.json"))
+        )
+        (attachment,) = _files(tmp_path, "a.txt")
+        options = {
+            "edit": ["--title", "T", "--attach", attachment],
+            "edit-custom-data": ["--custom-data", "1411=1"],
+        }
+        result = runner.invoke(
+            app, ["posts", command, str(_POST_ID), *options[command]], env=BASE_ENV
+        )
+        assert result.exit_code == exit_code, result.output
+        assert definition.call_count == 1
+        assert writes.call_count == 0
+        assert storage.call_count == 0
 
 
 class TestPostsCopy:
@@ -718,7 +876,7 @@ class TestPostsConflicts:
         get_fixture: str,
         write_path: str,
     ) -> None:
-        mock_json("GET", get_path, load_payload(get_fixture))
+        _mock_read(get_path, load_payload(get_fixture))
         write_route = mock_json("PUT", write_path, {"message": "conflict"}, status=_HTTP_409)
         command, *rest = args
         result = runner.invoke(app, ["posts", command, str(_POST_ID), *rest], env=BASE_ENV)
@@ -1199,7 +1357,7 @@ class TestPostsAttach:
     @respx.mock
     def test_edit_add_attachments(self, runner: CliRunner, tmp_path: pathlib.Path) -> None:
         _mock_storage()
-        mock_json("GET", _FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
+        _mock_read(_FOR_EDIT_PATH, load_payload("post_for_edit_response.json"))
         route = mock_json("PUT", _EDIT_PATH, load_payload("edit_post_response.json"))
         (a,) = _files(tmp_path, "a.txt")
         result = runner.invoke(app, ["posts", "edit", str(_POST_ID), "--attach", a], env=BASE_ENV)

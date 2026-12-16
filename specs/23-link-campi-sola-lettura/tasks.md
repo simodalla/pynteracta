@@ -92,7 +92,7 @@ soli test, `docs:` per i soli documenti. Nei test solo indirizzi e dati finti (`
   4. aggiornare descrizioni degli strumenti e snapshot;
   5. commit `fix(mcp): campi di sola lettura indicati e rifiutati prima dell'invio (23-T06)`.
 
-### [ ] T07 – `posts edit` e `posts edit-custom-data`
+### [x] T07 – `posts edit` e `posts edit-custom-data`
 
 - Criteri: 23-C11, 23-C12 (per i due comandi)
 - Dipende da: T05

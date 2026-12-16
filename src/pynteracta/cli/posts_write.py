@@ -18,8 +18,10 @@ from pynteracta._post_patch import (  # noqa: F401
     DELTA_FORMAT,
     PLAIN_TEXT_FORMAT,
     copy_base,
+    drop_readonly,
     edit_base,
     merge_custom_data,
+    readonly_fields,
     screen_base,
     to_write_value,
     to_write_values,
@@ -57,6 +59,7 @@ from pynteracta.cli._write import (
     validate_body,
 )
 from pynteracta.cli.posts import app
+from pynteracta.client import InteractaClient
 from pynteracta.exceptions import InteractaError
 from pynteracta.models.facade.posts_write import (
     PostAttachmentsWriteResult,
@@ -205,6 +208,21 @@ def _patch_body(
     if custom_flags or "customData" in base or "customData" in json_part:
         merged["customData"] = merge_custom_data(base, json_part, custom_flags)
     return merged
+
+
+def _writable_base(
+    client: InteractaClient, base: dict[str, Any], community_id: int | None
+) -> dict[str, Any]:
+    """La base riletta senza i campi ``readonly`` della community (spec 23).
+
+    Interacta rifiuta una scrittura che ne contiene uno, anche invariato. La definizione si legge
+    solo se ci sono campi custom da controllare e si conosce la community; un errore nella lettura
+    risale, prima di ogni upload e scrittura. I campi dati dalla persona si aggiungono dopo e si
+    inviano comunque.
+    """
+    if community_id is None or not base.get("customData"):
+        return base
+    return drop_readonly(base, readonly_fields(client.communities.post_definition(community_id)))
 
 
 def _merge_screen_data(
@@ -672,9 +690,10 @@ def posts_edit(  # noqa: PLR0913
 
     The post is read first (post-data-for-edit) and its title, description, custom data and
     visibility are sent back unless a flag or --json overrides them (flags win over --json,
-    --json over the post as read; customData is merged field by field). A draft stays a
-    draft unless --json sends "draft": false. --description replaces the description with
-    plain text. --watcher-user adds watchers,
+    --json over the post as read; customData is merged field by field). Custom fields the
+    community declares read-only are not sent back; they are sent only if you give them.
+    A draft stays a draft unless --json sends "draft": false. --description replaces the
+    description with plain text. --watcher-user adds watchers,
     --remove-watcher-user removes them. The concurrency token is the one just read, or
     --occ-token. --attach uploads files and adds them to the post (a failed upload exits with
     code 11 and the post is not changed). If the post changed since it was read the command
@@ -694,7 +713,7 @@ def posts_edit(  # noqa: PLR0913
             form = client.posts.get_for_edit(post_id)
             token = _token_or_exit(occ_token if occ_token is not None else form.occ_token, post_id)
             merged = _patch_body(
-                _keep_draft(edit_base(form), form),
+                _keep_draft(_writable_base(client, edit_base(form), form.community_id), form),
                 json_part,
                 custom_flags,
                 description=description,
@@ -743,7 +762,9 @@ def posts_edit_custom_data(  # noqa: PLR0913
     """Edit only the custom fields of a post.
 
     The post is read first; the custom data as read is sent back with the fields given by
-    --custom-data or --json replaced (one of the two is required). A 409 exits with code 9.
+    --custom-data or --json replaced (one of the two is required). Fields the community
+    declares read-only are not sent back; they are sent only if you give them. A 409 exits
+    with code 9.
     """
     state: CliState = ctx.obj
     console = make_console(state)
@@ -758,7 +779,7 @@ def posts_edit_custom_data(  # noqa: PLR0913
         with build_client(state) as client:
             form = client.posts.get_for_edit(post_id)
             token = _token_or_exit(occ_token if occ_token is not None else form.occ_token, post_id)
-            base = {key: v for key, v in edit_base(form).items() if key == "customData"}
+            base = _writable_base(client, edit_base(form), form.community_id)
             merged = {**json_part, "customData": merge_custom_data(base, json_part, custom_flags)}
             req = validate_body(merged, EditPostCustomDataRequestDTO)
             result = client.posts.edit_custom_data_raw(post_id, token, req)
