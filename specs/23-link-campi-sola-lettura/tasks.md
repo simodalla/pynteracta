@@ -52,7 +52,7 @@ soli test, `docs:` per i soli documenti. Nei test solo indirizzi e dati finti (`
   2. in `_reads_back()` ignorare i link nati da indirizzi nudi quando l'originale non è un link;
   3. commit `fix(mcp): nessuna formattazione persa rileggendo un indirizzo nudo (23-T03)`.
 
-### [ ] T04 – Link negli strumenti di scrittura MCP
+### [x] T04 – Link negli strumenti di scrittura MCP
 
 - Criteri: 23-C06
 - Dipende da: T02

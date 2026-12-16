@@ -45,6 +45,13 @@ _COMMENT_URL = f"{_MANAGE}/create-comment/{_POST_ID}"
 _POST_LINK = f"{TENANT}/portal/post/{_POST_ID}"
 _SECRET_TEXT = "Testo-riservato-commento"
 
+_ADDRESS = "https://esempio.it/a_b"
+_ADDRESS_OPS = [
+    {"insert": "Vedi "},
+    {"insert": _ADDRESS, "attributes": {"link": _ADDRESS}},
+    {"insert": ".\n"},
+]
+
 _FAILURES = [
     httpx.ReadTimeout("timed out"),
     httpx.ReadError("connection reset"),
@@ -93,6 +100,17 @@ def _mock(route: respx.Route, failure: Any) -> respx.Route:
 
 
 class TestAddComment:
+    # criterio: 23-C06
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_bare_address_is_sent_as_a_link(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_post()
+        route = _mock_comment()
+        async with _connect(tmp_path) as client:
+            await call(client, "add_comment", {"post_id": _POST_ID, "text": f"Vedi {_ADDRESS}."})
+        assert json.loads(body_of(route)["comment"]) == {"ops": _ADDRESS_OPS}
+
     # criterio: 15-C22
     @pytest.mark.asyncio
     @respx.mock
@@ -314,6 +332,26 @@ _VALID_FIELDS = {"3006": "codice", "3015": [5]}
 
 
 class TestCreatePost:
+    # criterio: 23-C06
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_bare_address_is_sent_as_a_link(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_definition()
+        _mock_catalog([5, 6])
+        route = _mock_create()
+        arguments = {
+            "community_id": _ALLOWED,
+            "title": "t",
+            "description": f"Vedi {_ADDRESS}.",
+            "custom_fields": {**_VALID_FIELDS, "3011": f"Vedi {_ADDRESS}."},
+        }
+        async with _connect(tmp_path, groups="posts") as client:
+            await call(client, "create_post", arguments)
+        body = body_of(route)
+        assert json.loads(body["description"]) == {"ops": _ADDRESS_OPS}
+        assert json.loads(body["customData"]["3011"]) == {"ops": _ADDRESS_OPS}
+
     # criterio: 15-C23
     # criterio: 15-C18
     @pytest.mark.asyncio
@@ -675,6 +713,40 @@ class TestGetPostForEdit:
 
 
 class TestEditPost:
+    # criterio: 23-C06
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_bare_address_is_sent_as_a_link(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_for_edit()
+        _mock_definition()
+        route = _mock_edit()
+        await _edit(
+            tmp_path,
+            {
+                "description": f"Vedi {_ADDRESS}.",
+                "custom_fields": {"3011": f"Vedi {_ADDRESS}."},
+            },
+        )
+        body = body_of(route)
+        assert json.loads(body["description"]) == {"ops": _ADDRESS_OPS}
+        assert json.loads(body["customData"]["3011"]) == {"ops": _ADDRESS_OPS}
+
+    # criterio: 23-C06
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_read_description_is_sent_back_untouched(self, tmp_path: Path) -> None:
+        """Senza una descrizione nuova l'indirizzo letto come testo resta testo."""
+        mock_sa_token()
+        payload = _for_edit()
+        read = json.dumps({"ops": [{"insert": f"Vedi {_ADDRESS}.\n"}]})
+        payload["contentData"]["descriptionDelta"] = read
+        respx.get(_FOR_EDIT_URL).mock(return_value=httpx.Response(200, json=payload))
+        _mock_definition()
+        route = _mock_edit()
+        await _edit(tmp_path, {"title": "Titolo nuovo"})
+        assert body_of(route)["description"] == read
+
     # criterio: 15-C26
     @pytest.mark.asyncio
     @respx.mock
