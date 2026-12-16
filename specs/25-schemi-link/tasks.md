@@ -61,7 +61,7 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
      così già salvato;
   3. il post 24546 è eliminato (alla rilettura `404`). Nessun altro post è stato creato.
 
-### [ ] T06 – Chiusura
+### [x] T06 – Chiusura
 
 - Criteri: tutti (documentazione)
 - Dipende da: T01, T02, T03, T04, T05
