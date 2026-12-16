@@ -45,6 +45,13 @@ _COMMENT_URL = f"{_MANAGE}/create-comment/{_POST_ID}"
 _POST_LINK = f"{TENANT}/portal/post/{_POST_ID}"
 _SECRET_TEXT = "Testo-riservato-commento"
 
+_ADDRESS = "https://esempio.it/a_b"
+_ADDRESS_OPS = [
+    {"insert": "Vedi "},
+    {"insert": _ADDRESS, "attributes": {"link": _ADDRESS}},
+    {"insert": ".\n"},
+]
+
 _FAILURES = [
     httpx.ReadTimeout("timed out"),
     httpx.ReadError("connection reset"),
@@ -93,6 +100,17 @@ def _mock(route: respx.Route, failure: Any) -> respx.Route:
 
 
 class TestAddComment:
+    # criterio: 23-C06
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_bare_address_is_sent_as_a_link(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_post()
+        route = _mock_comment()
+        async with _connect(tmp_path) as client:
+            await call(client, "add_comment", {"post_id": _POST_ID, "text": f"Vedi {_ADDRESS}."})
+        assert json.loads(body_of(route)["comment"]) == {"ops": _ADDRESS_OPS}
+
     # criterio: 15-C22
     @pytest.mark.asyncio
     @respx.mock
@@ -314,6 +332,26 @@ _VALID_FIELDS = {"3006": "codice", "3015": [5]}
 
 
 class TestCreatePost:
+    # criterio: 23-C06
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_bare_address_is_sent_as_a_link(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_definition()
+        _mock_catalog([5, 6])
+        route = _mock_create()
+        arguments = {
+            "community_id": _ALLOWED,
+            "title": "t",
+            "description": f"Vedi {_ADDRESS}.",
+            "custom_fields": {**_VALID_FIELDS, "3011": f"Vedi {_ADDRESS}."},
+        }
+        async with _connect(tmp_path, groups="posts") as client:
+            await call(client, "create_post", arguments)
+        body = body_of(route)
+        assert json.loads(body["description"]) == {"ops": _ADDRESS_OPS}
+        assert json.loads(body["customData"]["3011"]) == {"ops": _ADDRESS_OPS}
+
     # criterio: 15-C23
     # criterio: 15-C18
     @pytest.mark.asyncio
@@ -641,6 +679,7 @@ class TestGetPostForEdit:
             "label": "Codice",
             "type": "STRING",
             "required": True,
+            "readonly": False,
             "catalog_id": None,
             "notifies": False,
             "value": "codice letto",
@@ -675,6 +714,40 @@ class TestGetPostForEdit:
 
 
 class TestEditPost:
+    # criterio: 23-C06
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_bare_address_is_sent_as_a_link(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_for_edit()
+        _mock_definition()
+        route = _mock_edit()
+        await _edit(
+            tmp_path,
+            {
+                "description": f"Vedi {_ADDRESS}.",
+                "custom_fields": {"3011": f"Vedi {_ADDRESS}."},
+            },
+        )
+        body = body_of(route)
+        assert json.loads(body["description"]) == {"ops": _ADDRESS_OPS}
+        assert json.loads(body["customData"]["3011"]) == {"ops": _ADDRESS_OPS}
+
+    # criterio: 23-C06
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_read_description_is_sent_back_untouched(self, tmp_path: Path) -> None:
+        """Senza una descrizione nuova l'indirizzo letto come testo resta testo."""
+        mock_sa_token()
+        payload = _for_edit()
+        read = json.dumps({"ops": [{"insert": f"Vedi {_ADDRESS}.\n"}]})
+        payload["contentData"]["descriptionDelta"] = read
+        respx.get(_FOR_EDIT_URL).mock(return_value=httpx.Response(200, json=payload))
+        _mock_definition()
+        route = _mock_edit()
+        await _edit(tmp_path, {"title": "Titolo nuovo"})
+        assert body_of(route)["description"] == read
+
     # criterio: 15-C26
     @pytest.mark.asyncio
     @respx.mock
@@ -863,6 +936,155 @@ class TestEditPost:
         assert text.startswith("[unknown_outcome] ")
         assert "get_post_for_edit" in text
         assert route.call_count == 1
+
+
+_TICKET = {"url": "https://esempio.it/ticket-riservato", "label": "Riservato"}
+
+
+def _mock_activity(
+    ticket: Any, custom: dict[str, Any] | None = None, **ticket_definition: Any
+) -> None:
+    """Un post della definizione "attività", dove il campo ``1412`` (Ticket) è ``readonly``."""
+    fields = load_payload("post_definition_attivita.json")
+    next(field for field in fields if field["id"] == 1412).update(ticket_definition)  # noqa: PLR2004
+    respx.get(_DEFINITION_URL).mock(
+        return_value=httpx.Response(200, json={"communityId": _ALLOWED, "fieldDefinitions": fields})
+    )
+    payload = _for_edit()
+    if custom is None:
+        custom = {
+            "1415": [{"id": 1042, "caption": "Maria Rossi"}],
+            "1411": {"id": 28, "label": "Generica"},
+            "1416": "2026-12-31",
+            "9999": "fuori definizione",
+        }
+    payload["contentData"]["customData"] = {**custom, "1412": ticket}
+    respx.get(_FOR_EDIT_URL).mock(return_value=httpx.Response(200, json=payload))
+
+
+class TestEditPostReadonlyFields:
+    # criterio: 23-C07
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("ticket", [None, _TICKET], ids=["vuoto", "pieno"])
+    @respx.mock
+    async def test_read_back_readonly_field_is_not_sent(self, tmp_path: Path, ticket: Any) -> None:
+        mock_sa_token()
+        _mock_activity(ticket)
+        route = _mock_edit()
+        result = await _edit(tmp_path, {"title": "Titolo nuovo"})
+        assert result.is_error is False, text_of(result)
+        assert route.call_count == 1
+        expected = {
+            "1415": [1042],
+            "1411": 28,
+            "1416": "2026-12-31",
+            "9999": "fuori definizione",  # un campo ignoto alla definizione si rimanda
+        }
+        sent = body_of(route)
+        assert sent["customData"] == expected
+        dry = data_of(await _edit(tmp_path, {"title": "Titolo nuovo"}, dry_run_writes=True))
+        assert dry["body"] == sent
+        assert route.call_count == 1
+
+    # criterio: 23-C07
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_only_readonly_fields_leave_no_custom_data(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        fields = [{"id": 1412, "label": "Ticket", "type": 14, "readonly": True}]
+        _mock_activity(_TICKET, custom={})
+        respx.get(_DEFINITION_URL).mock(
+            return_value=httpx.Response(
+                200, json={"communityId": _ALLOWED, "fieldDefinitions": fields}
+            )
+        )
+        route = _mock_edit()
+        await _edit(tmp_path, {"title": "Titolo nuovo"})
+        assert "customData" not in body_of(route)
+
+    # criterio: 23-C08
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("value", [_TICKET["url"], None], ids=["valore", "null"])
+    @respx.mock
+    async def test_given_readonly_value_is_refused(self, tmp_path: Path, value: Any) -> None:
+        mock_sa_token()
+        mock_identity()
+        _mock_activity(_TICKET)
+        edit = _mock_edit()
+        create = _mock_create()
+        async with _connect(tmp_path, groups="posts", max_writes=3) as client:
+            edited = await call(
+                client,
+                "edit_post",
+                {
+                    "post_id": _POST_ID,
+                    "occ_token": _MODEL_OCC,
+                    "title": "x",
+                    "custom_fields": {"1412": value},
+                },
+            )
+            created = await call(
+                client,
+                "create_post",
+                {
+                    "community_id": _ALLOWED,
+                    "title": "x",
+                    "custom_fields": {"1415": [1042], "1411": 28, "1412": value},
+                },
+            )
+            identity = data_of(await call(client, "get_current_identity"))
+        for result in (edited, created):
+            text = text_of(result)
+            assert text.startswith("[validation] ")
+            assert "field 1412 (Ticket): the field is read-only" in text
+            assert "riservato" not in text.lower()
+        assert edit.call_count == 0
+        assert create.call_count == 0
+        assert identity["writes_remaining"] == 3  # noqa: PLR2004
+
+    # criterio: 23-C10
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_empty_required_readonly_field_does_not_block(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_activity(None, required=True)
+        edit = _mock_edit()
+        create = _mock_create()
+        edited = await _edit(tmp_path, {"title": "x"})
+        fields = {"1415": [1042], "1411": 28}
+        async with _connect(tmp_path, groups="posts") as client:
+            created = await call(
+                client,
+                "create_post",
+                {"community_id": _ALLOWED, "title": "x", "custom_fields": fields},
+            )
+            missing = await call(
+                client,
+                "create_post",
+                {"community_id": _ALLOWED, "title": "x", "custom_fields": {"1411": 28}},
+            )
+        assert edited.is_error is False, text_of(edited)
+        assert created.is_error is False, text_of(created)
+        assert edit.call_count == 1
+        assert body_of(create)["customData"] == fields
+        assert "field 1415 (Assegnatari): the field is required" in text_of(missing)
+        assert create.call_count == 1
+
+    # criterio: 23-C09
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_readonly_is_shown_by_the_two_reads(self, tmp_path: Path) -> None:
+        mock_sa_token()
+        _mock_activity(_TICKET)
+        async with _connect(tmp_path, groups="posts") as client:
+            form = data_of(await call(client, "get_post_for_edit", {"post_id": _POST_ID}))
+            definition = data_of(
+                await call(client, "get_post_definition", {"community_id": _ALLOWED})
+            )
+        for fields in (form["custom_fields"], definition["fields"]):
+            assert {field["id"] for field in fields if field["readonly"] is True} == {1412}
+            assert _field(fields, 1411)["readonly"] is False
+        assert _field(form["custom_fields"], 1412)["value"] == _TICKET  # si legge comunque
 
 
 # --- workflow ---------------------------------------------------------------------------------
@@ -1274,6 +1496,37 @@ class TestExecuteWorkflowOperation:
 
 
 class TestEditWorkflowScreen:
+    # criterio: 15-C33
+    # criterio: 15-C30
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_readonly_screen_field_is_read_and_written_as_before(
+        self, tmp_path: Path
+    ) -> None:
+        """Gli screen sono fuori dalla spec 23: un campo ``readonly`` si scrive com'era."""
+        mock_sa_token()
+        _mock_post()
+        _mock_caps()
+        payload = load_payload("screen_with_fields_response.json")
+        for field in payload["screen"]["fieldMetadatas"]:
+            field["readonly"] = True
+        _mock_screen(payload)
+        route = _mock_edit_screen()
+        read = data_of(await _workflow(tmp_path, "get_workflow_screen", {}))
+        assert all("readonly" not in field for field in read["fields"])
+        await _workflow(
+            tmp_path,
+            "edit_workflow_screen",
+            {
+                "screen_occ_token": _MODEL_SCREEN_OCC,
+                "screen_fields": {"6105": "https://example.com/nuovo"},
+            },
+        )
+        data = body_of(route)["screenData"]
+        assert data["6105"] == {"url": "https://example.com/nuovo"}
+        assert data["6101"] == [7]
+        assert data["6102"] == [801]
+
     # criterio: 15-C33
     @pytest.mark.asyncio
     @respx.mock

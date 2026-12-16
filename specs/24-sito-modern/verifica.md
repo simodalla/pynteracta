@@ -99,7 +99,12 @@ La spec non tocca `src/` né `scripts/`.
 
 ## Linea di partenza
 
-Aggiornata: unit test 3527 → 3561. Copertura invariata.
+Aggiornata: 33 unit test nuovi. Copertura invariata.
+
+**Dopo l'unione con `main` (`35b17ab`, spec 23).** Tutti i controlli rilanciati e verdi sul
+risultato: 3710 unit test, 238 contract, copertura 97,12 % (10875/11198), build del sito ok. I
+conflitti erano solo in `PROGRESS.md`, `ROADMAP.md`, `specs/prd.md` e `partenza.md`, e sono
+rimaste le voci delle due spec.
 
 Debiti aperti della linea di partenza: nessuno.
 

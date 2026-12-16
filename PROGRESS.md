@@ -2720,12 +2720,51 @@ senza cambiamenti per chi usa il pacchetto.
 
 - Dopo il merge e il deploy di `docs.yml`, controllare il sito pubblicato: stessi URL in
   inglese e sotto `/it/`, selettore in tutte e due le direzioni (verifica manuale della
-  spec).
+  spec). **Fatto il 2026-12-15**, sul primo deploy con Zensical (`1ad61cc`): i 63 URL fissati
+  in T01 rispondono tutti, le pagine dichiarano `zensical-0.1.6`, e selettore e `hreflang`
+  portano alla pagina gemella nelle due direzioni su tutte le pagine (esclusa la 404, che non
+  ha una gemella). Nessun problema trovato.
 - Variante `modern`: un ADR che precisi la decisione 3 dell'ADR 0009 e una spec che risolva
   la riga delle tab, raggruppando voci o togliendo `navigation.tabs`. C'è già una sessione
   pronta a partire dopo il merge.
 - Quando Zensical gestirà i siti multilingue in modo nativo, `scripts/docs_site.py` potrà
   sparire (ADR 0009).
+
+## M47 — Indirizzi nudi come link e campi di sola lettura — completata 2026-12-16
+
+Ventitreesima spec del metodo: [`specs/23-link-campi-sola-lettura/`](specs/23-link-campi-sola-lettura/)
+(`spec.md`, `plan.md`, `tasks.md`, `verifica.md`), branch `m47_link_campi_sola_lettura`. Corregge
+due difetti trovati su un post scritto via MCP. RF-021b, RF-027b, RF-031b, RF-031c e RF-031d
+precisati, nessun requisito nuovo. Patch **0.22.2**.
+
+### Fatto
+
+- Nei testi Markdown scritti via MCP gli indirizzi nudi `http://`, `https://` e `www.` diventano
+  link, senza la punteggiatura finale; codice, immagini, email e link già scritti non cambiano
+  (23-T02, 23-T04).
+- Un indirizzo rimasto testo si rilegge senza `formatting_lost` e, riscritto, diventa un link
+  esatto (23-T03).
+- `edit_post` non rimanda i campi custom `readonly` riletti, che Interacta rifiuta con
+  `READONLY_FIELD` (23-T05). Un valore dato per uno di questi campi è rifiutato prima dell'invio, e
+  `get_post_for_edit` e `get_post_definition` dicono quali sono (23-T06).
+- Lo stesso per `posts edit`, `posts edit-custom-data` (23-T07) e `posts copy`, che avvisa dei
+  campi `readonly` compilati non copiati (23-T08).
+- Guida del server MCP e pagina della CLI in inglese e in italiano (23-T09).
+- 150 unit test nuovi (3527 → 3677); copertura totale 97,09 % → 97,12 %.
+
+### Decisioni oltre la spec
+
+- Il link si crea in due tempi: una regola di `mistune` protegge l'indirizzo e il link nasce poi
+  sulle operazioni del delta. Una regola unica rompeva `**https://…**` e `[https://…](https://…)`.
+- Il maintainer ha disattivato il campo "Ticket" (`1412`) della community 17, rimasto attivo per
+  errore: era la causa dei rifiuti osservati. La correzione resta valida per ogni campo `readonly`.
+- Minimo di `mistune` da `3.1` a `3.3`: con le versioni dalla 3.1.4 alla 3.2.1 falliscono quattro
+  test del convertitore, tre dei quali già prima di questa spec. Bloccata resta la 3.4.0.
+
+### Follow-up
+
+- Non verificato sul tenant: se un campo `readonly` **compilato** conserva il valore quando la
+  modifica lo omette. Oggi nessuna delle 49 community visibili ne ha uno; da provare se comparirà.
 
 ## M48 — Sito con la variante `modern` e pagine in sezioni — completata 2026-12-16
 
@@ -2747,7 +2786,8 @@ pacchetto.
   nuova ci entra, e una pagina spostata o tolta senza redirect fa fallire i test (24-T01).
 - I 15 link del README alla documentazione portano al sito pubblicato; un test controlla pagine
   e ancore (24-T04).
-- Unit test 3528 → 3561; copertura totale invariata, 97,09 %.
+- 33 unit test nuovi (3677 → 3710, misurati con la spec 23 unita); copertura totale invariata,
+  97,12 %.
 
 ### Decisioni oltre la spec
 
@@ -2763,6 +2803,4 @@ pacchetto.
   redirect e link del README.
 - Rilasciare dopo il deploy e senza aspettare: dal merge i link a `docs/*.md` nella pagina PyPI
   della 0.22.1 sono rotti, finché non esce una versione con il README nuovo.
-- `m47_link_campi_sola_lettura` modifica la documentazione: se si unisce dopo, le sue modifiche
-  vanno sulle pagine spostate (`docs/usage/cli.md`).
 - Segnalare a Zensical il pulsante del menu non raggiungibile da tastiera.

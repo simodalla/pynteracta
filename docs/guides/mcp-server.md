@@ -214,6 +214,12 @@ a time zone offset, `DATE` as `YYYY-MM-DD`, `LINK` as an `http(s)` URL or `{"url
 entries, posts and people as lists of ids; `null` clears a field. `FEEDBACK` fields cannot be
 written.
 
+Some communities declare custom fields that only Interacta fills in. `get_post_for_edit` and
+`get_post_definition` mark them with `readonly: true`: their value can be read, but
+`create_post` and `edit_post` refuse any value for them, `null` included, before sending
+anything. `edit_post` leaves them out of the request on its own, and a required field that is
+also read-only never blocks a write.
+
 ### Markdown and lost formatting
 
 Post descriptions, comments and `DELTA_AREA` field values are written in Markdown and sent to
@@ -223,6 +229,12 @@ Interacta in its own rich text format. The server converts paragraphs and line b
 editor of the Interacta web interface has no headings and drops them at the first edit, while
 it keeps bold text, also inside a list item or a quote. A blank line right after a heading adds
 no empty line, as after a list, except before indented code.
+
+A bare address becomes a link: `https://…` and `http://…` as they are, `www.…` with `https://`
+in front. Final punctuation and an unmatched closing parenthesis stay out of the link, and an
+address inside code stays text. An address with a pair of `*` or backticks in it is read as
+formatting: write it as `<https://…>` to keep it whole.
+
 Everything else (code blocks, tables, images, strikethrough, HTML) stays as literal text. The
 web interface of Interacta shows a quote as a normal paragraph. Task descriptions stay plain
 text.
@@ -230,7 +242,8 @@ text.
 Text read back for editing comes as Markdown. When it had formatting Markdown cannot express
 (underline, colours, mentions, images…) the tools answer `formatting_lost: true`: writing that
 text back loses that formatting. `edit_post` without a description keeps the description as it
-is.
+is. An address that was plain text does not count as lost formatting; it becomes a link if you
+write that text back.
 
 ### Who is notified
 

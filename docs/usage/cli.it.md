@@ -884,6 +884,11 @@ programmata conserva la sua pubblicazione programmata; per pubblicarla passa `--
 `--occ-token N` invia `N` al posto del token appena letto (la lettura avviene comunque, per
 conservare gli altri campi).
 
+I campi personalizzati che la community dichiara di sola lettura non vengono rimandati, perché
+Interacta rifiuterebbe l'intera modifica. Per trovarli il comando legge anche la definizione dei
+post, e se quella lettura fallisce si ferma senza scrivere. Un campo di sola lettura che passi con
+`--custom-data` o `--json` viene inviato così com'è, e decide Interacta.
+
 ```bash
 pynteracta posts edit 21269 --title "Safety procedures Q4 (rev. 2)"
 pynteracta posts edit 21269 --custom-data 1411=300 --remove-watcher-user 1042
@@ -894,6 +899,8 @@ pynteracta posts edit 21269 --occ-token 5 --visibility 2
 
 Cambia solo i campi personalizzati: i dati personalizzati letti vengono rimandati con i campi dati
 da `--custom-data` o da `--json` sostituiti (serve uno dei due).
+
+I campi personalizzati di sola lettura restano fuori come in `posts edit`.
 
 ```bash
 pynteracta posts edit-custom-data 21269 --custom-data 1411=300
@@ -906,6 +913,10 @@ Copia un post in uno nuovo: stesse opzioni di `posts create` tranne `--client-ui
 personalizzati, visibilità e flag announcement vengono copiati, salvo che tu li sostituisca;
 `--attach PATH` aggiunge alla copia un file caricato (`addAttachments`). La tabella mostra il post
 **nuovo**.
+
+I campi personalizzati di sola lettura restano fuori come in `posts edit`. Quando uno di loro aveva
+un valore la copia riesce comunque, e un avviso sullo standard error nomina i campi senza il loro
+valore: `Read-only fields not copied: 1412 (Ticket).` Con `--quiet` l'avviso non c'è.
 
 ```bash
 pynteracta posts copy 21269 --title "Safety procedures Q1"

@@ -216,6 +216,12 @@ I valori dei campi usano un'unica forma di input, la stessa che restituiscono
 come `YYYY-MM-DD`, `LINK` come URL `http(s)` o `{"url", "label"}`, voci, post e persone come
 elenchi di id; `null` svuota un campo. I campi `FEEDBACK` non si possono scrivere.
 
+Alcune community dichiarano campi personalizzati che solo Interacta compila. `get_post_for_edit` e
+`get_post_definition` li segnano con `readonly: true`: il valore si può leggere, ma `create_post`
+e `edit_post` rifiutano qualsiasi valore per questi campi, `null` compreso, prima di inviare
+qualcosa. `edit_post` li esclude da sé dalla richiesta, e un campo obbligatorio che è anche di
+sola lettura non blocca mai una scrittura.
+
 ### Markdown e formattazione persa { #markdown-and-lost-formatting }
 
 Le descrizioni dei post, i commenti e i valori dei campi `DELTA_AREA` si scrivono in Markdown e
@@ -226,6 +232,13 @@ in grassetto: l'editor dell'interfaccia web di Interacta non ha titoli e li elim
 modifica, mentre mantiene il grassetto, anche dentro una voce di elenco o una citazione. Una riga
 vuota subito dopo un titolo non aggiunge una riga vuota, come dopo un elenco, tranne prima di
 codice indentato.
+
+Un indirizzo nudo diventa un link: `https://…` e `http://…` così come sono, `www.…` con
+`https://` davanti. La punteggiatura finale e una parentesi chiusa senza la sua aperta restano
+fuori dal link, e un indirizzo dentro il codice resta testo. Un indirizzo che contiene una coppia
+di `*` o di apici inversi viene letto come formattazione: scrivilo come `<https://…>` per
+mantenerlo intero.
+
 Tutto il resto (blocchi di codice, tabelle, immagini, barrato, HTML) resta come testo letterale.
 L'interfaccia web di Interacta mostra una citazione come un paragrafo normale. Le descrizioni dei
 task restano testo semplice.
@@ -233,7 +246,8 @@ task restano testo semplice.
 Il testo riletto per la modifica arriva come Markdown. Quando aveva una formattazione che il
 Markdown non sa esprimere (sottolineato, colori, menzioni, immagini…) gli strumenti rispondono
 `formatting_lost: true`: riscrivere quel testo fa perdere quella formattazione. `edit_post` senza
-descrizione mantiene la descrizione così com'è.
+descrizione mantiene la descrizione così com'è. Un indirizzo che era testo semplice non conta come
+formattazione persa; diventa un link se riscrivi quel testo.
 
 ### Chi riceve una notifica { #who-is-notified }
 
