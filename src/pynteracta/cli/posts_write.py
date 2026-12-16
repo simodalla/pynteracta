@@ -241,6 +241,23 @@ def _copy_readonly(
     return readonly_fields(client.communities.post_definition(community_id))
 
 
+def _is_blank(value: Any) -> bool:
+    """Un valore letto che a chi guarda il post appare vuoto.
+
+    Comprende un flag spento e un delta senza testo né oggetti, come dato o come stringa JSON.
+    """
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except ValueError:
+            return not value.strip()
+        value = parsed if isinstance(parsed, dict) else value
+    if isinstance(value, dict) and isinstance(value.get("ops"), list):
+        inserts = [op.get("insert") for op in value["ops"] if isinstance(op, dict)]
+        return all(isinstance(text, str) and not text.strip() for text in inserts)
+    return value is None or value is False or value in ("", [])
+
+
 def _warn_not_copied(
     base: dict[str, Any], sent: dict[str, Any], readonly: dict[int, str | None]
 ) -> None:
@@ -253,7 +270,7 @@ def _warn_not_copied(
     names = [
         f"{field_id} ({label})" if label else str(field_id)
         for field_id, label in readonly.items()
-        if read.get(str(field_id)) not in (None, "", []) and str(field_id) not in given
+        if not _is_blank(read.get(str(field_id))) and str(field_id) not in given
     ]
     if names:
         typer.echo(f"Read-only fields not copied: {', '.join(names)}.", err=True)

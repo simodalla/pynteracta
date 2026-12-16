@@ -37,19 +37,22 @@ from typing import Any
 Attributes = dict[str, Any]
 Op = dict[str, Any]
 
-# Protezione di un indirizzo nudo nel Markdown: si ferma a ciò che può essere formattazione e lascia
-# fuori i ``_`` finali, che possono chiudere un corsivo.
-_BARE_ADDRESS = (
-    r"(?:[hH][tT][tT][pP][sS]?://|[wW][wW][wW]\.)"
-    r"(?:\\[^\w\s]|[^\s<\\*`\[\]()!])*(?<!_)"
-)
+_PREFIX = r"(?:[hH][tT][tT][pP][sS]?://|[wW][wW][wW]\.)"
+# Una virgola o un punto e virgola attaccati a un altro indirizzo separano due link.
+_NOT_SEPARATOR = rf"(?![,;]{_PREFIX})"
+# Protezione di un indirizzo nudo nel Markdown: si ferma a ciò che può essere formattazione. I
+# ``_`` finali, che possono chiudere un'enfasi, li lascia fuori ``_parse_bare_address``.
+_BARE_ADDRESS = rf"{_PREFIX}(?:\\[^\w\s]|{_NOT_SEPARATOR}[^\s<|\\*`\[\]()!])*"
 _ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
 # Un indirizzo intero nel testo già convertito, coda compresa.
 _ADDRESS = re.compile(
-    r"(?<![\w@/.\-])(?:https?://(?=[^\W_])|www\.(?=[\w\-]+\.\w))[^\s<]+", re.IGNORECASE
+    r"(?<![\w@/.\-])(?:https?://(?=[^\W_])|www\.(?=[\w\-]+\.\w))"
+    rf"(?:{_NOT_SEPARATOR}[^\s<|])+",
+    re.IGNORECASE,
 )
 _GLUED = re.compile(r"[\w@/.\-]")  # prima di un indirizzo: fa parte di una parola o di un'email
-_TRAILING = ".,;:!?\"'"
+# Comprende le virgolette tipografiche che chiudono, anche alla tedesca, e i puntini di sospensione.
+_TRAILING = ".,;:!?\"'\u201d\u2019\u201c\u00bb\u203a\u2026"
 _CLOSING = {")": "(", "]": "["}
 
 _MAX_HEADER = 6  # in lettura, ``header`` oltre il sesto livello: formattazione persa
@@ -113,13 +116,20 @@ class _DeltaBuilder:
 
 def _trim_address(address: str) -> str:
     """L'indirizzo senza la punteggiatura finale né le parentesi chiuse senza la loro aperta."""
-    while address:
-        last = address[-1]
-        unbalanced = last in _CLOSING and address.count(last) > address.count(_CLOSING[last])
-        if last not in _TRAILING and not unbalanced:
+    # Le parentesi si contano una volta sola: una coda lunga non deve costare tempo quadratico.
+    unmatched = {
+        closing: address.count(closing) - address.count(opening)
+        for closing, opening in _CLOSING.items()
+    }
+    end = len(address)
+    while end:
+        last = address[end - 1]
+        if unmatched.get(last, 0) > 0:
+            unmatched[last] -= 1
+        elif last not in _TRAILING:
             break
-        address = address[:-1]
-    return address
+        end -= 1
+    return address[:end]
 
 
 def _insert_with_links(
@@ -294,9 +304,18 @@ def _blank_after_heading(blocks: list[dict[str, Any]], index: int) -> bool:
 
 
 def _parse_bare_address(_inline: Any, match: re.Match[str], state: Any) -> int:
-    """Regola di ``mistune``: un indirizzo nudo è testo, con gli escape risolti."""
-    state.append_token({"type": "bare_address", "raw": _ESCAPE.sub(r"\1", match.group())})
-    return match.end()
+    """Regola di ``mistune``: un indirizzo nudo è testo, con gli escape risolti.
+
+    I ``_`` finali restano a ``mistune``, anche se li segue la punteggiatura (``_https://a.it_.``):
+    se non chiudono un'enfasi tornano testo, e il link li comprende.
+    """
+    address = match.group()
+    body = len(address.rstrip(f"_{_TRAILING}"))
+    underscore = address.find("_", body)
+    if underscore >= 0:
+        address = address[:underscore]
+    state.append_token({"type": "bare_address", "raw": _ESCAPE.sub(r"\1", address)})
+    return match.start() + len(address)
 
 
 @functools.cache

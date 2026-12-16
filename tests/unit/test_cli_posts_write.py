@@ -896,6 +896,47 @@ class TestCopyReadonlyFields:
         assert result.stderr == ""
 
     # criterio: 23-C13
+    @pytest.mark.parametrize(
+        "value",
+        [
+            False,
+            " ",
+            {"ops": [{"insert": "\n"}]},
+            '{"ops": [{"insert": "\\n"}]}',
+            {"ops": []},
+        ],
+    )
+    @respx.mock
+    def test_blank_readonly_value_gives_no_warning(self, runner: CliRunner, value: object) -> None:
+        _mock_read(_FOR_COPY_PATH, _with_ticket("post_for_copy_response.json", value), 1412)
+        mock_json("PUT", _COPY_PATH, load_payload("copy_post_response.json"))
+        result = runner.invoke(app, [*self._COPY], env=BASE_ENV)
+        assert result.exit_code == 0, result.output
+        assert result.stderr == ""
+
+    # criterio: 23-C13
+    @pytest.mark.parametrize(
+        "value",
+        [
+            0,
+            True,
+            "{",
+            '{"ops": 1}',
+            {"ops": [{"insert": "testo\n"}]},
+            {"ops": [{"insert": {"image": "x"}}]},
+        ],
+    )
+    @respx.mock
+    def test_any_other_readonly_value_gives_the_warning(
+        self, runner: CliRunner, value: object
+    ) -> None:
+        _mock_read(_FOR_COPY_PATH, _with_ticket("post_for_copy_response.json", value), 1412)
+        mock_json("PUT", _COPY_PATH, load_payload("copy_post_response.json"))
+        result = runner.invoke(app, [*self._COPY], env=BASE_ENV)
+        assert result.exit_code == 0, result.output
+        assert result.stderr == f"{self._WARNING}\n"
+
+    # criterio: 23-C13
     @respx.mock
     def test_quiet_hides_the_warning(self, runner: CliRunner) -> None:
         _mock_read(_FOR_COPY_PATH, _with_ticket("post_for_copy_response.json", "x"), 1412)

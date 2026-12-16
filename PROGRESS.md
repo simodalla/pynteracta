@@ -2808,3 +2808,28 @@ pacchetto.
   della 0.22.1 sono rotti, finché non esce una versione con il README nuovo. **Fatto il
   2026-12-16** con la 0.22.3: la pagina PyPI non ha più link a `docs/*.md`.
 - Segnalare a Zensical il pulsante del menu non raggiungibile da tastiera.
+
+## Bugfix — Revisione della M47: fine degli indirizzi e avviso di copia — completata 2026-12-16
+
+Branch `bugfix_indirizzi_link`. Nessuna spec: corregge i difetti trovati rivedendo il codice della
+[spec 23](specs/23-link-campi-sola-lettura/spec.md), già usciti con la 0.22.2. RF-031d precisato.
+Patch al prossimo rilascio.
+
+### Fatto
+
+- `mcp_server/delta.py`:
+  - l'enfasi con `_` o `__` che finisce con un indirizzo seguito da punteggiatura
+    (`_vedi https://esempio.it/a_.`) si converte di nuovo; era una regressione della 0.22.2;
+  - le virgolette tipografiche di chiusura e i puntini restano fuori dal link;
+  - `|` chiude l'indirizzo, e `,` o `;` attaccati a un altro indirizzo separano due link;
+  - una lunga coda di parentesi chiuse si toglie in tempo lineare, non più quadratico.
+- `posts copy` non avvisa più per un campo `readonly` che vale `false` o per un testo vuoto, delta
+  compreso.
+- Unit test nuovi, visti fallire sul codice della 0.22.2. Confronto con il convertitore precedente
+  alla spec 23 su 60.000 testi casuali: le differenze esaminate riguardano solo asterischi o
+  trattini bassi spaiati.
+
+### Follow-up
+
+- Resta aperto quello della M47: se Interacta conserva un campo `readonly` compilato quando la
+  modifica lo omette. Si può verificare solo con una community che ne dichiari uno.

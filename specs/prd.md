@@ -664,7 +664,10 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     spec 17, 2026-12-05.)* Un indirizzo nudo `http://`, `https://` o `www.` (con `https://`
     davanti) diventa un link, senza la punteggiatura finale; restano testo quelli in codice,
     immagini ed email. Un indirizzo letto come testo non dà `formatting_lost`. *(Precisato dalla
-    spec 23, 2026-12-16.)*
+    spec 23, 2026-12-16.)* La punteggiatura finale comprende le virgolette tipografiche di chiusura
+    e i puntini; `|` chiude l'indirizzo, e `,` o `;` attaccati a un altro indirizzo separano due
+    link; un `_` seguito da punteggiatura può chiudere l'enfasi. *(Precisato dalla revisione della
+    spec 23, 2026-12-16, branch `bugfix_indirizzi_link`.)*
   - RF-031e. Errori delle scritture a gruppi: `write_not_allowed`, `write_limit_reached`, mai
     esito sconosciuto; suggerimenti di `conflict` e `unknown_outcome` propri di ogni
     strumento, con il `client_uid` dove c'è. *(Spec 15, 2026-12-02.)*
@@ -1070,3 +1073,5 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   ADR 0009): RNF-006 precisato. Da realizzare con una spec. Nessun requisito nuovo.
 - 2026-12-16: [spec 24](24-sito-modern/spec.md) (sito con la variante `modern` e pagine in
   sezioni): RNF-006 realizzato nella parte di ADR 0010. Nessun requisito nuovo.
+- 2026-12-16: revisione della spec 23 (branch `bugfix_indirizzi_link`): RF-031d precisato sulla
+  fine degli indirizzi nudi. Nessun requisito nuovo.

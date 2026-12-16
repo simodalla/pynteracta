@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import time
 from typing import Any
 
 import pytest
@@ -853,6 +854,65 @@ def test_address_in_parentheses_leaves_them_out() -> None:
         _link(_URL),
         {"insert": ")\n"},
     ]
+
+
+# criterio: 23-C03
+@pytest.mark.parametrize(
+    "tail", ["\u201d", "\u2019", "»", "\u203a", "“", "…", "”.", "»).", "\u2019,"]
+)
+def test_typographic_punctuation_stays_out_of_the_link(tail: str) -> None:
+    assert _ops(f"{_URL}{tail} qui") == [_link(_URL), {"insert": f"{tail} qui\n"}]
+
+
+# criterio: 23-C01
+@pytest.mark.parametrize("tail", [".", ", poi", ";", ":", "!", "?", "...", "”", ")."])
+@pytest.mark.parametrize(("marker", "name"), [("_", "italic"), ("__", "bold")])
+def test_underscore_emphasis_closes_before_punctuation(marker: str, name: str, tail: str) -> None:
+    """Un ``_`` finale seguito da punteggiatura chiude l'enfasi, non fa parte dell'indirizzo."""
+    assert _ops(f"{marker}vedi {_URL}{marker}{tail}") == [
+        {"insert": "vedi ", "attributes": {name: True}},
+        _link(_URL, **{name: True}),
+        {"insert": f"{tail}\n"},
+    ]
+
+
+# criterio: 23-C01
+@pytest.mark.parametrize("address", [f"{_URL}_", f"{_URL}_.html", f"{_URL}_,b", f"{_URL}__"])
+def test_underscore_without_emphasis_stays_in_the_link(address: str) -> None:
+    assert _ops(f"{address}. Poi") == [_link(address), {"insert": ". Poi\n"}]
+
+
+# criterio: 23-C01
+@pytest.mark.parametrize("second", ["http://b.example.com", "HTTPS://b.example.com", "www.b.it"])
+@pytest.mark.parametrize("separator", [",", ";", "|"])
+def test_adjacent_addresses_are_two_links(separator: str, second: str) -> None:
+    target = second if "://" in second else f"https://{second}"
+    assert _ops(f"{_URL}{separator}{second}") == [
+        _link(_URL),
+        {"insert": separator},
+        {"insert": second, "attributes": {"link": target}},
+        _NL,
+    ]
+
+
+# criterio: 23-C03
+def test_table_bar_ends_the_link() -> None:
+    assert _ops(f"|{_URL}|nome|") == [{"insert": "|"}, _link(_URL), {"insert": "|nome|\n"}]
+
+
+# criterio: 23-C03
+@pytest.mark.parametrize("address", [f"{_URL},b;c", f"{_URL}?u=https://b.it"])
+def test_separators_inside_one_address_stay_in_the_link(address: str) -> None:
+    assert _ops(address) == [_link(address), _NL]
+
+
+# criterio: 23-C03
+@pytest.mark.parametrize("mark", [")", "]", ".", "_"])
+def test_long_tail_is_trimmed_in_linear_time(mark: str) -> None:
+    """Con un tempo quadratico 300.000 parentesi richiedono una quindicina di secondi."""
+    start = time.perf_counter()
+    _ops(f"{_URL}{mark * 300_000}")
+    assert time.perf_counter() - start < 5  # noqa: PLR2004
 
 
 # criterio: 23-C05

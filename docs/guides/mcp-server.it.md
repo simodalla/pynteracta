@@ -233,10 +233,11 @@ modifica, mentre mantiene il grassetto, anche dentro una voce di elenco o una ci
 vuota subito dopo un titolo non aggiunge una riga vuota, come dopo un elenco, tranne prima di
 codice indentato.
 
-Un indirizzo nudo diventa un link: `https://…` e `http://…` così come sono, `www.…` con
-`https://` davanti. La punteggiatura finale e una parentesi chiusa senza la sua aperta restano
-fuori dal link, e un indirizzo dentro il codice resta testo. Un indirizzo che contiene una coppia
-di `*` o di apici inversi viene letto come formattazione: scrivilo come `<https://…>` per
+Un indirizzo nudo diventa un link: `https://…` e `http://…` così come sono, `www.…` con `https://`
+davanti. La punteggiatura finale, comprese le virgolette di chiusura, e una parentesi chiusa senza
+la sua aperta restano fuori dal link, e un indirizzo dentro il codice resta testo. Gli indirizzi
+separati da `,`, `;` o `|` senza spazi diventano link distinti. Un indirizzo che contiene una
+coppia di `*` o di apici inversi viene letto come formattazione: scrivilo come `<https://…>` per
 mantenerlo intero.
 
 Tutto il resto (blocchi di codice, tabelle, immagini, barrato, HTML) resta come testo letterale.
