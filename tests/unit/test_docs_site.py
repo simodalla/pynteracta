@@ -745,7 +745,7 @@ def _workflow_steps(name: str, job: str) -> list[dict[str, Any]]:
 
 
 # criterio: 22-C15
-@pytest.mark.parametrize(("workflow", "job"), [("ci.yml", "docs"), ("docs.yml", "deploy")])
+@pytest.mark.parametrize(("workflow", "job"), [("ci.yml", "docs"), ("docs.yml", "build")])
 def test_workflows_build_the_site_with_the_single_command(workflow: str, job: str) -> None:
     steps = _workflow_steps(workflow, job)
     runs = [str(step.get("run", "")) for step in steps]
@@ -758,6 +758,22 @@ def test_workflows_build_the_site_with_the_single_command(workflow: str, job: st
         or "upload-artifact" in str(step.get("uses", ""))
     ]
     assert [step["with"]["path"] for step in uploads if "site" in str(step["with"])] == ["site/"]
+
+
+def test_site_is_deployed_by_a_separate_job() -> None:
+    # GitHub può elencare l'artifact con qualche secondo di ritardo: con il deploy in un job a
+    # parte lo si rilancia da solo, senza caricare un secondo artifact `github-pages`.
+    workflow = yaml.safe_load(
+        (_ROOT / ".github" / "workflows" / "docs.yml").read_text(encoding="utf-8")
+    )
+    deploy = workflow["jobs"]["deploy"]
+    assert deploy["needs"] == "build"
+    assert deploy["environment"]["name"] == "github-pages"
+    assert [str(step.get("uses", "")).split("@")[0] for step in deploy["steps"]] == [
+        "actions/deploy-pages"
+    ]
+    build_uses = [str(step.get("uses", "")) for step in workflow["jobs"]["build"]["steps"]]
+    assert not [uses for uses in build_uses if "deploy-pages" in uses]
 
 
 # criterio: 22-C13
