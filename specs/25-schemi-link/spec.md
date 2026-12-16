@@ -1,6 +1,6 @@
 # 25 – Schemi ammessi nei link Markdown
 
-Stato: approvata
+Stato: chiusa
 Branch: `m49_schemi_link`
 Requisiti del PRD: RF-031d
 Dipende da: 15, 17, 23
