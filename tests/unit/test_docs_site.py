@@ -28,7 +28,7 @@ import yaml
 _ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = _ROOT / "scripts" / "docs_site.py"
 # Pagine con la traduzione italiana nel repository alla spec 22.
-_TRANSLATED_PAGES = 17
+_TRANSLATED_PAGES = 30
 
 # Estensioni Markdown dei mini-siti: le stesse famiglie di `mkdocs.yml` che toccano titoli,
 # blocchi di codice e link.
@@ -438,7 +438,9 @@ def nav_titles_of(page: Path) -> list[str]:
 def open_sections(page: Path) -> list[str]:
     """Titoli delle sezioni del menu aperte quando la pagina si carica."""
     html = page.read_text(encoding="utf-8")
-    toggles = re.findall(r'<input class="(md-nav__toggle[^"]*)"[^>]*id="(__nav_\d+)"([^>]*)>', html)
+    toggles = re.findall(
+        r'<input class="(md-nav__toggle[^"]*)"[^>]*id="(__nav_[\d_]+)"([^>]*)>', html
+    )
     assert toggles, page
     titles = []
     for classes, toggle, state in toggles:
@@ -634,7 +636,7 @@ def test_menu_has_the_sections_in_order(
     ("page", "section", "italian_section"),
     [
         ("getting-started/quickstart/", "Getting started", "Per iniziare"),
-        ("usage/cli/", "Usage", "Uso"),
+        ("usage/urls/", "Usage", "Uso"),
         ("guides/mcp-server/", "Guides", "Guide"),
         ("examples/list-users/", "Examples", "Esempi"),
         ("api/users/", "API Reference", "Riferimento API"),
@@ -650,6 +652,29 @@ def test_only_the_current_section_is_open(
     italian = [italian_section] if italian_section else []
     assert open_sections(site / page / "index.html") == expected
     assert open_sections(site / "it" / page / "index.html") == italian
+
+
+@pytest.mark.parametrize("page", ["usage/cli/", "usage/cli/posts/"])
+def test_cli_pages_open_their_subsection(built_repo_site: BuiltSite, page: str) -> None:
+    site = built_repo_site.site
+    assert open_sections(site / page / "index.html") == ["Usage", "CLI"]
+    assert open_sections(site / "it" / page / "index.html") == ["Uso", "CLI"]
+
+
+@pytest.mark.parametrize("prefix", ["", "it/"])
+def test_anchors_of_the_single_cli_page_still_exist(
+    built_repo_site: BuiltSite, prefix: str
+) -> None:
+    """La pagina unica della CLI è divisa, ma un link a una sua ancora trova ancora il comando.
+
+    L'indice dei comandi, rimasto a `usage/cli/`, porta le ancore di allora (ADR 0010).
+    """
+    anchors = (_FIXTURES / "cli_page_anchors.txt").read_text(encoding="utf-8").split()
+    html = (built_repo_site.site / prefix / "usage" / "cli" / "index.html").read_text(
+        encoding="utf-8"
+    )
+    ids = re.findall(r'\bid="([^"]+)"', html)
+    assert [anchor for anchor in anchors if ids.count(anchor) != 1] == []
 
 
 # criterio: 22-C02

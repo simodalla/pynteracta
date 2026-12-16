@@ -69,5 +69,6 @@ with InteractaClient(
 
 - [Configuration](configuration.md) — profiles, env vars, precedence.
 - [Authentication](authentication.md) — SA key fields, token cache, POSIX security.
-- [CLI Reference](../usage/cli.md) — all commands.
+- [CLI Reference](../usage/cli/index.md) — all commands, with examples.
+- [CLI recipes](../examples/cli-recipes.md) — complete jobs from the terminal.
 - [Examples](../examples/list-users.md) — complete worked examples.

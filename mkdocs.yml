@@ -38,7 +38,7 @@ plugins:
         quickstart.md: getting-started/quickstart.md
         configuration.md: getting-started/configuration.md
         authentication.md: getting-started/authentication.md
-        cli.md: usage/cli.md
+        cli.md: usage/cli/index.md
         urls.md: usage/urls.md
         logging.md: usage/logging.md
         development-workflow.md: development/development-workflow.md
@@ -80,7 +80,20 @@ extra:
         Configuration: Configurazione
         Authentication: Autenticazione
         Usage: Uso
+        CLI: CLI
         CLI Reference: Riferimento della CLI
+        Global options and output: Opzioni globali e output
+        Sign-in and profiles: Accesso e profili
+        Reading posts: Leggere i post
+        Writing posts: Scrivere i post
+        Event posts: Post evento
+        Communities, catalogs and hashtags: Community, cataloghi e hashtag
+        Files and attachments: File e allegati
+        Working with tasks: Lavorare con i task
+        Users and credentials: Utenti e credenziali
+        Groups and members: Gruppi e membri
+        Admin forms and workspaces: Moduli di amministrazione e workspace
+        MCP commands: Comandi MCP
         URL Construction: Costruzione degli URL
         Audit Logging: Audit log
         Guides: Guide
@@ -93,6 +106,7 @@ extra:
         List Users: Elencare gli utenti
         Fetch a Post: Leggere un post
         Paginated Iteration: Iterazione paginata
+        CLI recipes: Ricette per la CLI
         API Reference: Riferimento API
         Client: Client
         Auth: Auth
@@ -119,7 +133,20 @@ nav:
       - Configuration: getting-started/configuration.md
       - Authentication: getting-started/authentication.md
   - Usage:
-      - CLI Reference: usage/cli.md
+      - CLI:
+          - CLI Reference: usage/cli/index.md
+          - Global options and output: usage/cli/output.md
+          - Sign-in and profiles: usage/cli/access.md
+          - Reading posts: usage/cli/posts.md
+          - Writing posts: usage/cli/posts-write.md
+          - Event posts: usage/cli/events.md
+          - Communities, catalogs and hashtags: usage/cli/communities.md
+          - Files and attachments: usage/cli/attachments.md
+          - Working with tasks: usage/cli/tasks.md
+          - Users and credentials: usage/cli/users.md
+          - Groups and members: usage/cli/groups.md
+          - Admin forms and workspaces: usage/cli/admin-manage.md
+          - MCP commands: usage/cli/mcp.md
       - URL Construction: usage/urls.md
       - Audit Logging: usage/logging.md
   - Guides:
@@ -132,6 +159,7 @@ nav:
       - List Users: examples/list-users.md
       - Fetch a Post: examples/fetch-post.md
       - Paginated Iteration: examples/paginated.md
+      - CLI recipes: examples/cli-recipes.md
   - API Reference:
       - Client: api/client.md
       - Auth: api/auth.md

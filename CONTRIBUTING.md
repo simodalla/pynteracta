@@ -60,10 +60,12 @@ Integration tests require a service-account key and env vars — see
    endpoint makes sense for interactive use. Add snapshot tests via
    `typer.testing.CliRunner` + `syrupy`.
 
-6. **Update docs** — add or update `docs/api/` and `docs/usage/cli.md`, and the Italian page
-   (`page.it.md`) when the page has one: headings and anchors, code blocks and links must match
-   the English page. Run `uv run python scripts/docs_site.py build` to confirm the site builds
-   in both languages (the `docs-languages` pre-commit hook checks the translations alone).
+6. **Update docs** — add or update `docs/api/` and the page of the command in `docs/usage/cli/`
+   with its row in the index, and the Italian page (`page.it.md`) when the page has one: headings
+   and anchors, code blocks and links must match the English page. Run `uv run python scripts/docs_site.py build` to confirm the site builds
+   in both languages (the `docs-languages` pre-commit hook checks the translations alone). The
+   output shown in the CLI examples is tested: rewrite it with
+   `UPDATE_DOCS_CLI=1 uv run pytest tests/unit/test_docs_cli.py`.
 
 ## Dependency updates
 

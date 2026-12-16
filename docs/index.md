@@ -72,7 +72,8 @@ that grows one resource group at a time; the current version and its contents ar
 ## Quick links
 
 - [Quickstart](getting-started/quickstart.md) — up and running in 5 minutes.
-- [CLI Reference](usage/cli.md) — all commands, flags and exit codes.
+- [CLI Reference](usage/cli/index.md) — all commands, flags and exit codes, with examples.
+- [CLI recipes](examples/cli-recipes.md) — complete jobs from the terminal.
 - Guides — [Filtering and sorting posts](guides/filtering-posts.md),
   [Filtering and sorting users](guides/filtering-users.md),
   [Local MCP server](guides/mcp-server.md), [Network MCP server](guides/mcp-network-server.md),
