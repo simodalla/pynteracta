@@ -24,7 +24,7 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
 
 ## Elenco
 
-### [ ] T01 – Apertura ed elenco degli indirizzi pubblicati
+### [x] T01 – Apertura ed elenco degli indirizzi pubblicati
 
 - Criteri: 24-C03, 24-C05
 - Dipende da: nessuno

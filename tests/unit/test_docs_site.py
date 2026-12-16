@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Test dello script del sito della documentazione: confronto delle lingue e build (spec 22)."""
+"""Test dello script del sito della documentazione: lingue e build (spec 22 e 24)."""
 
 from __future__ import annotations
 
@@ -442,6 +442,16 @@ def html_pages(site: Path) -> list[str]:
     return sorted(path.relative_to(site).as_posix() for path in site.rglob("*.html"))
 
 
+def published_urls() -> list[str]:
+    """Pagine pubblicate da sempre, relative a `site/`: l'elenco cresce e non perde mai righe."""
+    return (_FIXTURES / "published_urls.txt").read_text(encoding="utf-8").split()
+
+
+def missing_urls(site: Path, urls: list[str]) -> list[str]:
+    """Indirizzi pubblicati che il sito costruito non ha più, né come pagina né come redirect."""
+    return [url for url in urls if not (site / url).is_file()]
+
+
 @dataclass
 class BuiltSite:
     root: Path
@@ -476,8 +486,20 @@ def test_repository_site_builds(built_repo_site: BuiltSite) -> None:
 
 # criterio: 22-C01
 def test_site_has_the_same_pages_as_mkdocs(built_repo_site: BuiltSite) -> None:
-    expected = (_FIXTURES / "mkdocs_urls.txt").read_text(encoding="utf-8").split()
-    assert html_pages(built_repo_site.site) == sorted([*expected, "it/404.html"])
+    assert html_pages(built_repo_site.site) == sorted([*published_urls(), "it/404.html"])
+
+
+# criterio: 24-C03
+def test_published_urls_still_exist(built_repo_site: BuiltSite) -> None:
+    missing = missing_urls(built_repo_site.site, published_urls())
+    assert missing == [], "published pages without a redirect"
+
+
+# criterio: 24-C03
+def test_missing_published_url_is_named(tmp_path: Path) -> None:
+    (tmp_path / "cli").mkdir()
+    (tmp_path / "cli" / "index.html").write_text("<html></html>", encoding="utf-8")
+    assert missing_urls(tmp_path, ["cli/index.html", "it/cli/index.html"]) == ["it/cli/index.html"]
 
 
 # criterio: 22-C01
@@ -508,7 +530,7 @@ def test_italian_pages_are_italian(built_repo_site: BuiltSite) -> None:
 
 # criterio: 22-C02
 def test_italian_menu_matches_mkdocs(built_repo_site: BuiltSite) -> None:
-    expected = (_FIXTURES / "mkdocs_nav_it.txt").read_text(encoding="utf-8").splitlines()
+    expected = (_FIXTURES / "nav_it.txt").read_text(encoding="utf-8").splitlines()
     assert nav_titles_of(built_repo_site.site / "it" / "index.html") == expected
 
 
@@ -592,6 +614,28 @@ def test_build_fails_on_broken_english_link(
     err = capsys.readouterr().err
     assert "guide.md:3" in err
     assert "English build failed" in err
+
+
+# criterio: 24-C05
+@pytest.mark.parametrize(("target", "exit_code"), [("other.md", 0), ("nowhere.md", 1)])
+def test_build_fails_on_redirect_to_missing_page(
+    script: ModuleType,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    target: str,
+    exit_code: int,
+) -> None:
+    root = make_build_site(tmp_path, {"guide.md": "# Guide\n\nText.\n", "other.md": _OTHER_PAGE})
+    config = root / "mkdocs.yml"
+    config.write_text(
+        config.read_text(encoding="utf-8")
+        + f"plugins:\n  - redirects:\n      redirect_maps:\n        old.md: {target}\n",
+        encoding="utf-8",
+    )
+    assert script.main(["build", "--root", str(root)]) == exit_code
+    err = capsys.readouterr().err
+    assert ("English build failed" in err) is bool(exit_code)
+    assert (root / "site" / "old" / "index.html").is_file() is not bool(exit_code)
 
 
 # criterio: 22-C07
