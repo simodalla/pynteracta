@@ -2876,7 +2876,7 @@ Branch `feature_docs_cli`. Nessuna spec: sola documentazione, senza cambiamenti 
   comandi e 12 pagine per gruppo di comandi, in inglese e in italiano. Ogni pagina si apre con
   esempi commentati e il loro output.
 - Pagina nuova `docs/examples/cli-recipes.md`, con la traduzione: lavori completi con più comandi.
-- L'indice resta a `/usage/cli/` e porta le 112 ancore della pagina unica: un vecchio link a un
+- L'indice resta a `/usage/cli/` e porta le 106 ancore della pagina unica: un vecchio link a un
   comando trova la sua riga, che rimanda alla pagina nuova (ADR 0010).
 - `tests/unit/test_docs_cli.py`: i comandi citati nella documentazione esistono, l'output degli
   esempi è quello vero (tenant finto in `docs_cli_tenant.py`) e l'indice elenca tutti i comandi.
