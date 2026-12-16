@@ -2720,7 +2720,10 @@ senza cambiamenti per chi usa il pacchetto.
 
 - Dopo il merge e il deploy di `docs.yml`, controllare il sito pubblicato: stessi URL in
   inglese e sotto `/it/`, selettore in tutte e due le direzioni (verifica manuale della
-  spec).
+  spec). **Fatto il 2026-12-15**, sul primo deploy con Zensical (`1ad61cc`): i 63 URL fissati
+  in T01 rispondono tutti, le pagine dichiarano `zensical-0.1.6`, e selettore e `hreflang`
+  portano alla pagina gemella nelle due direzioni su tutte le pagine (esclusa la 404, che non
+  ha una gemella). Nessun problema trovato.
 - Variante `modern`: un ADR che precisi la decisione 3 dell'ADR 0009 e una spec che risolva
   la riga delle tab, raggruppando voci o togliendo `navigation.tabs`. C'è già una sessione
   pronta a partire dopo il merge.
