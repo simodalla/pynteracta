@@ -2755,12 +2755,10 @@ precisati, nessun requisito nuovo. Patch **0.22.2**.
   sulle operazioni del delta. Una regola unica rompeva `**https://…**` e `[https://…](https://…)`.
 - Il maintainer ha disattivato il campo "Ticket" (`1412`) della community 17, rimasto attivo per
   errore: era la causa dei rifiuti osservati. La correzione resta valida per ogni campo `readonly`.
+- Minimo di `mistune` da `3.1` a `3.3`: con le versioni dalla 3.1.4 alla 3.2.1 falliscono quattro
+  test del convertitore, tre dei quali già prima di questa spec. Bloccata resta la 3.4.0.
 
 ### Follow-up
 
 - Non verificato sul tenant: se un campo `readonly` **compilato** conserva il valore quando la
   modifica lo omette. Oggi nessuna delle 49 community visibili ne ha uno; da provare se comparirà.
-- `mistune`: il progetto ammette `>=3.1,<4`, ma con la 3.1.0 e la 3.2.0 falliscono tre casi di
-  `test_emphasis_that_markdown_cannot_hold_is_lost_not_written` (con la 3.1.0 già prima di questa
-  spec) e un caso nuovo, un indirizzo in corsivo con asterischi. Con la 3.4.0 bloccata passano
-  tutti: valutare di alzare il minimo.

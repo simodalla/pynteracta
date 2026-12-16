@@ -57,7 +57,13 @@ sul convertitore di T01, dove falliscono i tre sui link.
    disattivato "Ticket", rimasto attivo per errore, e nessuna delle 49 community visibili ha altri
    campi `readonly`. Oggi nessun valore è a rischio; la prova resta nei follow-up di M47.
 
-Il post 24531 è stato eliminato. `posts copy` non è stato provato sul tenant con il codice nuovo.
+Il post 24531 è stato eliminato.
+
+Dopo la verifica, su richiesta del maintainer, `posts copy` è stato provato sul tenant con il codice
+nuovo: la copia del 10501 (post 24543) riesce con codice 0, senza avvisi; il post è poi stato
+eliminato. La community non ha più campi `readonly`, quindi la prova copre la lettura in più della
+definizione e la copia normale; l'esclusione di un campo `readonly` e l'avviso restano coperti dai
+soli test automatici.
 
 ## Controlli automatici
 
@@ -125,3 +131,9 @@ Debiti aperti della linea di partenza: nessuno. Nessun controllo a cricchetto; `
 ## Problemi trovati
 
 Nessuno.
+
+## Dopo la verifica
+
+Il minimo di `mistune` passa da `3.1` a `3.3` in `pyproject.toml`: dalla 3.1.4 alla 3.2.1 falliscono
+quattro test del convertitore, dalla 3.3.0 passano tutti. La versione bloccata resta la 3.4.0. Lint,
+formato, tipi, 3677 unit test e 238 contract test sono di nuovo verdi.
