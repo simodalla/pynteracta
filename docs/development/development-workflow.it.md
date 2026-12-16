@@ -84,5 +84,5 @@ facade (`extra="ignore"`, con `.raw` come escape hatch documentata) → aggiungi
 risorsa (argomenti espliciti, più una variante `*_raw` per chi ha già un DTO costruito) → aggiungi
 test unitari e di contratto più una fixture JSON → esponilo nella CLI attraverso `render_output`,
 così `--output`, `--full`, `--fields`, `--web-url` e `--export` si combinano da soli → aggiorna
-`docs/cli.md` e le pagine `docs/api/*.md` interessate. La ricetta completa è in
+`docs/usage/cli.md` e le pagine `docs/api/*.md` interessate. La ricetta completa è in
 `CONTRIBUTING.md`.

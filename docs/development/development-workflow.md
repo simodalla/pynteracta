@@ -77,5 +77,5 @@ Regenerate the models (only if the swagger snapshot changed) → write or extend
 (`extra="ignore"`, with `.raw` as the documented escape hatch) → add the resource method (explicit
 kwargs, plus a `*_raw` variant for callers holding a pre-built DTO) → add unit and contract tests
 plus a JSON fixture → expose it in the CLI through `render_output` so `--output`, `--full`,
-`--fields`, `--web-url` and `--export` compose automatically → update `docs/cli.md` and the relevant
+`--fields`, `--web-url` and `--export` compose automatically → update `docs/usage/cli.md` and the relevant
 `docs/api/*.md`. The full recipe is in `CONTRIBUTING.md`.

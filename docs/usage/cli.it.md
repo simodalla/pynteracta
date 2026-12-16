@@ -232,7 +232,7 @@ portachiavi di sistema, nessun client secret in un'esecuzione non interattiva, u
 illeggibile o non valido), `3` quando l'accesso fallisce (consenso negato, tempo scaduto, account
 Google non collegato a un utente Interacta), `7` per gli errori di rete.
 
-Vedi [Autenticazione → OAuth2 di Google](authentication.md#google-oauth2) per i requisiti, per
+Vedi [Autenticazione → OAuth2 di Google](../getting-started/authentication.md#google-oauth2) per i requisiti, per
 come creare il client OAuth e per come si rinnova la sessione.
 
 ### `auth whoami` { #auth-whoami }
@@ -365,7 +365,7 @@ pynteracta users list --page-size 50 --page-token eyJwYWdlIjoyfQ
 delle opzioni di paginazione): il token della pagina successiva va su stderr, `--count` stampa
 solo il totale, e nessuno dei due si combina con `--all`.
 
-Vedi [Filtrare e ordinare gli utenti](guides/filtering-users.md) per la controparte nell'API
+Vedi [Filtrare e ordinare gli utenti](../guides/filtering-users.md) per la controparte nell'API
 Python di ogni opzione, per i campi del passaggio generico e per gli schemi di paginazione.
 
 **Opzioni di filtro e ordinamento:**
@@ -726,7 +726,7 @@ chiave viene convertita da `snake_case` a `camelCase`. I valori vengono tipizzat
 (maiuscole o minuscole) diventano booleani, i letterali interi diventano interi, tutto il resto
 resta una stringa. Ripetibile.
 
-Vedi [Filtrare e ordinare i post](guides/filtering-posts.md) per una guida completa con esempi,
+Vedi [Filtrare e ordinare i post](../guides/filtering-posts.md) per una guida completa con esempi,
 che copre l'API Python, la scoperta dei campi personalizzati, l'API del costruttore e la convalida
 facoltativa.
 
@@ -1735,9 +1735,9 @@ pynteracta tasks delete 7001 -y --output json   # {"task_id": 7001, "post_id": 2
 ## Comandi `mcp` { #mcp-commands }
 
 Il server MCP, in locale su stdio o come server di rete, e il ponte verso il server di rete. Vedi
-le guide: [Server MCP locale](guides/mcp-server.md) (strumenti, configurazione del client,
-scritture dei task), [Server MCP di rete](guides/mcp-network-server.md) (gestione del servizio) e
-[Collegarsi al server MCP di rete](guides/mcp-bridge.md) (Claude Code e Claude Desktop).
+le guide: [Server MCP locale](../guides/mcp-server.md) (strumenti, configurazione del client,
+scritture dei task), [Server MCP di rete](../guides/mcp-network-server.md) (gestione del servizio) e
+[Collegarsi al server MCP di rete](../guides/mcp-bridge.md) (Claude Code e Claude Desktop).
 
 ### `mcp serve` { #mcp-serve }
 
@@ -1766,7 +1766,7 @@ Su stdio le opzioni di scrittura sono l'unico modo per accendere le scritture: n
 variabile d'ambiente né un'impostazione del profilo per farlo. Un gruppo sconosciuto, un id di
 community o un tetto che non sia un numero intero di almeno 1, oppure `comments`, `posts` o
 `workflow` senza `--write-communities`, terminano con codice `2` e indicano l'opzione. Vedi
-[Scritture](guides/mcp-server.md#writes) nella guida.
+[Scritture](../guides/mcp-server.md#writes) nella guida.
 
 - Serve l'extra `mcp`: senza, il comando termina con codice `2` e indica `pynteracta[mcp]`.
 - Un profilo sconosciuto o una configurazione non valida terminano con codice `2` prima che parta
@@ -1818,7 +1818,7 @@ variabile > file > predefinito); i segreti si danno solo come file.
   mancanti, vuoti o leggibili da altri, una chiave del server più corta di 32 byte, una cartella
   dello stato leggibile da altri, una coppia TLS incompleta, una chiave sconosciuta in
   `[mcp_server]`.
-- Vedi la guida [Server MCP di rete](guides/mcp-network-server.md).
+- Vedi la guida [Server MCP di rete](../guides/mcp-network-server.md).
 
 ### `mcp bridge` { #mcp-bridge }
 
@@ -1843,7 +1843,7 @@ solo processi locali (Claude Desktop). Lo avvia il client MCP.
   prima di parlare il protocollo; non scrive mai token su un file.
 - Lo standard output porta solo il protocollo; i log vanno sullo standard error.
 - Serve l'extra `mcp`: senza, il comando termina con codice `2` e indica `pynteracta[mcp]`.
-- Vedi [Collegarsi al server MCP di rete](guides/mcp-bridge.md).
+- Vedi [Collegarsi al server MCP di rete](../guides/mcp-bridge.md).
 
 ---
 

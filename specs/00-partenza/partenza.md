@@ -14,7 +14,7 @@ numeri; `/sddpa:verifica` li aggiorna quando migliorano. Non si modifica a mano.
 | `uv run ruff check .` | verde ("All checks passed!") |
 | `uv run ruff format --check .` | verde (211 file già formattati; 104 all'adozione) |
 | `uv run ty check` | verde (nessuna segnalazione su `src/`, generati esclusi, anche con `--python-version` 3.12, 3.13, 3.14 e 3.15; dalla spec 16 al posto di `uv run mypy src`, verde su 90 file) |
-| `uv run pytest -m "not integration and not contract"` | verde (3677 test, 122 snapshot; 717 all'adozione) |
+| `uv run pytest -m "not integration and not contract"` | verde (3710 test, 122 snapshot; 717 all'adozione) |
 | `uv run pytest -m contract` | verde (238 test; 87 all'adozione) |
 
 Esclusi dai controlli del metodo: `uv run pytest -m integration` (20 test opt-in contro un tenant
@@ -124,3 +124,4 @@ Indice delle funzioni esistenti, con il modulo e il requisito del PRD ([prd.md](
 | 2026-12-14 | 21 | Copertura totale 97,08 % → 97,09 %, `models/facade` 96,65 % → 96,70 %, `mcp_server` 97,38 % → 97,39 %; nuovo `models/facade/_deprecation.py` (100 %); unit test 3453 → 3485, snapshot 120 → 122; file formattati 207 → 209 |
 | 2026-12-15 | 22 | Copertura totale invariata (97,09 %, `src/` non toccato); unit test 3485 → 3527 (i test del sito, `tests/unit/test_docs_site.py`); file formattati 209 → 211 |
 | 2026-12-16 | 23 | Copertura totale 97,09 % → 97,12 %, `cli` 96,04 % → 96,06 %, `models/facade` 96,70 % → 96,74 %, `mcp_server` 97,39 % → 97,43 %; unit test 3527 → 3677 |
+| 2026-12-16 | 24 | Copertura totale invariata (97,12 %, `src/` non toccato); unit test 3677 → 3710 (i test del sito), misurati dopo l'unione con la spec 23 |

@@ -97,7 +97,7 @@ each network operation of the upload, not to its total duration: raise it for la
 **Secrets.** The storage request never carries the Interacta token. It goes through hooks and
 the audit log with its URL and status only: neither the file content nor the policy fields are
 ever logged, even with `audit_log_bodies`. The `policy` and `signature` fields and the
-`Signature` of signed URLs are redacted everywhere (see [Audit Logging](../logging.md)).
+`Signature` of signed URLs are redacted everywhere (see [Audit Logging](../usage/logging.md)).
 
 ## Temporary content links
 

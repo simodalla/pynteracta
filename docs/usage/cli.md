@@ -226,7 +226,7 @@ configuration (no `google_client_id`, no `pynteracta[google]`, no system keychai
 secret in a non-interactive run, an unreadable or invalid client file), `3` when the sign-in fails (consent denied, timeout, Google
 account not linked to an Interacta user), `7` for network errors.
 
-See [Authentication → Google OAuth2](authentication.md#google-oauth2) for the requirements,
+See [Authentication → Google OAuth2](../getting-started/authentication.md#google-oauth2) for the requirements,
 how to create the OAuth client and how the session is renewed.
 
 ### `auth whoami`
@@ -359,7 +359,7 @@ pynteracta users list --page-size 50 --page-token eyJwYWdlIjoyfQ
 there): the follow-up token goes to stderr, `--count` prints only the total, and neither can be
 combined with `--all`.
 
-See [Filtering and sorting users](guides/filtering-users.md) for the Python API counterpart of
+See [Filtering and sorting users](../guides/filtering-users.md) for the Python API counterpart of
 every flag, the passthrough fields, and pagination patterns.
 
 **Filter and ordering flags:**
@@ -710,7 +710,7 @@ For `communityPostFilters` fields not exposed as explicit flags, pass `KEY=VALUE
 converted from `snake_case` to `camelCase`. Values are typed: `true`/`false` (any case) become
 booleans, integer literals become integers, everything else stays a string. Repeatable.
 
-See [Filtering and sorting posts](guides/filtering-posts.md) for a complete example-driven guide
+See [Filtering and sorting posts](../guides/filtering-posts.md) for a complete example-driven guide
 including the Python API, custom-field discovery, builder API, and opt-in validation.
 
 ### `posts get-by-client-uid`
@@ -1693,9 +1693,9 @@ pynteracta tasks delete 7001 -y --output json   # {"task_id": 7001, "post_id": 2
 ## `mcp` commands
 
 The MCP server, locally on stdio or as a network server, and the bridge to the network server.
-See the guides: [Local MCP server](guides/mcp-server.md) (tools, client configuration, task
-writes), [Network MCP server](guides/mcp-network-server.md) (running the service) and
-[Connecting to the network MCP server](guides/mcp-bridge.md) (Claude Code and Claude Desktop).
+See the guides: [Local MCP server](../guides/mcp-server.md) (tools, client configuration, task
+writes), [Network MCP server](../guides/mcp-network-server.md) (running the service) and
+[Connecting to the network MCP server](../guides/mcp-bridge.md) (Claude Code and Claude Desktop).
 
 ### `mcp serve`
 
@@ -1723,7 +1723,7 @@ protocol on standard input and stays up until the client closes it.
 On stdio the write options are the only way to enable writes: there is no environment variable
 or profile setting for them. An unknown group, a community id or a limit that is not a whole
 number of at least 1, or `comments`, `posts` or `workflow` without `--write-communities`, exit
-with code `2` and name the option. See [Writes](guides/mcp-server.md#writes) in the guide.
+with code `2` and name the option. See [Writes](../guides/mcp-server.md#writes) in the guide.
 
 - Needs the `mcp` extra: without it the command exits with code `2` and names
   `pynteracta[mcp]`.
@@ -1772,7 +1772,7 @@ option > variable > file > default); secrets are given only as files.
   public URL outside `localhost`/`127.0.0.1`, missing settings, secret files missing, empty or
   readable by others, a server key shorter than 32 bytes, a state directory readable by others,
   an incomplete TLS pair, an unknown key in `[mcp_server]`.
-- See the [Network MCP server](guides/mcp-network-server.md) guide.
+- See the [Network MCP server](../guides/mcp-network-server.md) guide.
 
 ### `mcp bridge`
 
@@ -1798,7 +1798,7 @@ only local processes (Claude Desktop). It is launched by the MCP client.
 - Standard output carries the protocol only; logs go to standard error.
 - Needs the `mcp` extra: without it the command exits with code `2` and names
   `pynteracta[mcp]`.
-- See [Connecting to the network MCP server](guides/mcp-bridge.md).
+- See [Connecting to the network MCP server](../guides/mcp-bridge.md).
 
 ---
 

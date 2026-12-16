@@ -3,6 +3,10 @@
 Data: 2026-12-14
 Stato: accettato
 
+> Nota del 2026-12-16: la decisione 2 (stessi URL) e la decisione 3 (variante `classic`) sono
+> precisate da [ADR 0010](0010-variante-modern-e-sezioni-del-sito.md): variante `modern`, pagine
+> in sezioni, redirect dagli URL di oggi.
+
 ## Contesto
 
 RNF-006 chiede che la CI costruisca il sito, senza dire con quale strumento. Il `CLAUDE.md` mette

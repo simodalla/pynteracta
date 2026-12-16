@@ -74,6 +74,7 @@ reads, extended to the writes by ADR 0001 on 2026-10-08).
 | **0.22.0** | Workflow facades in post capabilities and workflow results: `workflow_transitions`, `new_transitions`, `new_state` and `workflow_state` return the typed `WorkflowTransition` / `WorkflowState` facades; the old properties returning generated DTOs keep working and emit a `DeprecationWarning` (removal in a later minor) | M45 | ✅ Shipped 2026-12-14 | [specs/21-facciate-workflow-capabilities/spec.md](specs/21-facciate-workflow-capabilities/spec.md) |
 | **0.22.1** | Docs site built by Zensical instead of Material for MkDocs (end of life 2027-05-05): same bilingual site at the same URLs, two builds (English at the root, Italian under `/it/`) from one script, broken links and anchors and Italian pages diverging from the English ones block the build (ADR 0009). No user-visible change in the package | M46 | ✅ Shipped 2026-12-15 | [specs/22-sito-zensical/spec.md](specs/22-sito-zensical/spec.md) |
 | **0.22.2** | Write fixes: bare `http://`, `https://` and `www.` addresses in Markdown sent through the MCP server become links; read-only custom fields are no longer sent back by `edit_post`, `posts edit`, `posts edit-custom-data` and `posts copy`, which Interacta rejected (patch) | M47 | ✅ Shipped 2026-12-16 | [specs/23-link-campi-sola-lettura/spec.md](specs/23-link-campi-sola-lettura/spec.md) |
+| **0.22.3** | Docs site with the `modern` variant of Zensical: one collapsible side menu, loose pages grouped into sections (Getting started, Usage, Development) with new URLs, redirects from every old address in both languages, README links to the published site (ADR 0010). No user-visible change in the package | M48 | ⏳ In progress | [specs/24-sito-modern/spec.md](specs/24-sito-modern/spec.md) |
 
 > Milestone numbers continue the `PROGRESS.md` sequence (last used: M47). The gap M11–M13 is
 > unused legacy numbering and is intentionally skipped.
@@ -143,6 +144,12 @@ None: since 0.15.0 the library exposes all 76 endpoints of the pinned swagger (t
 > builds with `--strict`); `check` alone also runs as the `docs-languages` pre-commit hook, and
 > `serve` previews both languages. The published site is checked online after the next deploy
 > of `docs.yml`. The text below is the evaluation that led to ADR 0009.
+>
+> **Look and navigation (2026-12-16):** [spec 24](specs/24-sito-modern/spec.md) (0.22.3, M48),
+> decided by [ADR 0010](specs/adr/0010-variante-modern-e-sezioni-del-sito.md), moves the site to
+> the `modern` variant with one side menu and the loose pages grouped into sections; the old
+> addresses redirect to the new ones. Still to check online after the deploy of `docs.yml`: new
+> addresses, redirects and README links.
 
 **Why.** Material for MkDocs reaches end of life on **2027-05-05**: critical fixes and security
 updates stop on that date (notice printed by `mkdocs build` since 2026-12). Its maintained

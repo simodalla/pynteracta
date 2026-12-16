@@ -2765,3 +2765,42 @@ precisati, nessun requisito nuovo. Patch **0.22.2**.
 
 - Non verificato sul tenant: se un campo `readonly` **compilato** conserva il valore quando la
   modifica lo omette. Oggi nessuna delle 49 community visibili ne ha uno; da provare se comparirà.
+
+## M48 — Sito con la variante `modern` e pagine in sezioni — completata 2026-12-16
+
+Ventiquattresima spec del metodo: [`specs/24-sito-modern/`](specs/24-sito-modern/) (`spec.md`,
+`plan.md`, `tasks.md`, `verifica.md`), branch `m48_sito_modern`. Realizza
+l'[ADR 0010](specs/adr/0010-variante-modern-e-sezioni-del-sito.md). RNF-006 realizzato anche in
+questa parte, nessun requisito nuovo. Patch **0.22.3**, senza cambiamenti per chi usa il
+pacchetto.
+
+### Fatto
+
+- Variante `modern` di Zensical: un solo menu laterale con le sezioni richiudibili, senza la riga
+  delle tab (24-T03).
+- 8 pagine, con le loro traduzioni, raggruppate in tre sezioni nuove: `getting-started/`,
+  `usage/` e `development/` (24-T02).
+- 16 redirect dai vecchi indirizzi, nelle due lingue e con l'ancora, dalla voce `redirects` di
+  `mkdocs.yml` che Zensical gestisce da solo (24-T02).
+- `tests/fixtures/docs_site/published_urls.txt`: tutti gli indirizzi mai pubblicati. Una pagina
+  nuova ci entra, e una pagina spostata o tolta senza redirect fa fallire i test (24-T01).
+- I 15 link del README alla documentazione portano al sito pubblicato; un test controlla pagine
+  e ancore (24-T04).
+- 33 unit test nuovi (3677 → 3710, misurati con la spec 23 unita); copertura totale invariata,
+  97,12 %.
+
+### Decisioni oltre la spec
+
+- La spec era nata come 23, con M47 e 0.22.2. `m47_link_campi_sola_lettura` usava già gli stessi
+  numeri, con l'implementazione avviata: rinumerata prima di T01 (`7df35f2`). I primi commit
+  citano ancora il 23.
+- Su schermo stretto il pulsante che apre il menu non si raggiunge da tastiera. È un limite del
+  tema, presente anche con `classic`; il maintainer lo ha accettato.
+
+### Follow-up
+
+- Dopo il merge e il deploy di `docs.yml`, controllare il sito pubblicato: indirizzi nuovi,
+  redirect e link del README.
+- Rilasciare dopo il deploy e senza aspettare: dal merge i link a `docs/*.md` nella pagina PyPI
+  della 0.22.1 sono rotti, finché non esce una versione con il README nuovo.
+- Segnalare a Zensical il pulsante del menu non raggiungibile da tastiera.

@@ -44,7 +44,7 @@ pynteracta auth status
 ```
 
 La sessione resta nel portachiavi di sistema e il server la rinnova senza il browser; vedi
-[Autenticazione → Google OAuth2](../authentication.md#google-oauth2). Se la sessione manca o è
+[Autenticazione → Google OAuth2](../getting-started/authentication.md#google-oauth2). Se la sessione manca o è
 stata revocata, ogni strumento risponde con un errore `authentication` che ti chiede di eseguire
 di nuovo `pynteracta auth login --google`; il server resta attivo e funziona appena hai
 effettuato l'accesso.
@@ -404,7 +404,7 @@ tutto viene scritto con un'identità tecnica, e un secondo avviso nomina i grupp
 
 ### Tenere traccia: l'audit log { #keep-a-trace-the-audit-log }
 
-L'[audit log](../logging.md) registra le chiamate fatte per conto del modello. Attivalo sul
+L'[audit log](../usage/logging.md) registra le chiamate fatte per conto del modello. Attivalo sul
 profilo, o con `--audit-log-file` prima di `mcp serve`, per tenere traccia di ciò che il modello
 ha fatto. I body delle richieste e delle risposte sono registrati solo con `audit_log_bodies`, e
 in quel caso contengono i contenuti di post e task.

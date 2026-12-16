@@ -107,7 +107,7 @@ chiamata; importare la libreria continua a non configurare nulla.
 
 L'audit log è la traccia consigliata di ciò che un modello ha fatto attraverso il server:
 attivalo sul profilo o con `--audit-log-file` prima di `mcp serve`. Vedi la guida al
-[server MCP locale](guides/mcp-server.md).
+[server MCP locale](../guides/mcp-server.md).
 
 Indipendentemente dall'audit log, il server scrive una riga di log applicativo, `mcp.write`, a
 livello `INFO` per ogni scrittura di uno strumento: inviata (`ok`, `conflict`, `unknown_outcome`,
@@ -115,7 +115,7 @@ livello `INFO` per ogni scrittura di uno strumento: inviata (`ok`, `conflict`, `
 di prova (`dry_run`). Riporta lo strumento, il suo gruppo di scrittura, l'esito e gli id di
 Interacta coinvolti (`community_id`, `post_id`, `task_id`, `comment_id`), mai contenuti, nomi o
 token; sul server di rete riporta anche `person`, l'id opaco del log di accesso. Vedi
-[la traccia delle scritture](guides/mcp-server.md#keep-a-trace-the-write-trace).
+[la traccia delle scritture](../guides/mcp-server.md#keep-a-trace-the-write-trace).
 
 ---
 

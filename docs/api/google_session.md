@@ -3,7 +3,7 @@
 The Google sign-in of `pynteracta`, for another package that authenticates a person of the
 organisation with a Google service other than Interacta. Requires the `google` extra
 (`pip install "pynteracta[google]"`); see
-[Authentication → Using the Google login from another package](../authentication.md#using-the-google-login-from-another-package).
+[Authentication → Using the Google login from another package](../getting-started/authentication.md#using-the-google-login-from-another-package).
 
 The names on this page are the public interface: a test compares them with a saved picture, and
 an incompatible change goes through a spec and a breaking-change note in the changelog.
@@ -18,7 +18,7 @@ Log lines are a separate matter: they go through `structlog` and follow the conf
 the calling program, which `pynteracta` never sets on import. With `structlog` left
 unconfigured they are printed to standard output. Configure logging before the first call,
 with your own `structlog` setup or with `pynteracta.logging.setup_default_logging()`, which
-writes to standard error (see [Logging](../logging.md)).
+writes to standard error (see [Logging](../usage/logging.md)).
 
 ## Sign-in and saved session
 

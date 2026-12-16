@@ -106,7 +106,7 @@ pynteracta --version
   exchange a Google access token you already hold.
 - **Reusable Google login** — other packages can reuse the Google sign-in for their own
   Google services, with their own scopes and their own entries in the system keychain,
-  through a [public, stable interface](https://github.com/simodalla/pynteracta/blob/main/docs/authentication.md#using-the-google-login-from-another-package).
+  through a [public, stable interface](https://simodalla.github.io/pynteracta/getting-started/authentication/#using-the-google-login-from-another-package).
 - **Read resources** — `auth`, `users`, `posts`, `communities`, `catalogs`, `attachments`,
   `tasks`, `groups`, `hashtags`, `admin_manage` (manage/edit forms). One facade per response with
   a `.raw` escape hatch to the generated DTO.
@@ -125,13 +125,13 @@ pynteracta --version
   catalogs to an MCP client (Claude Desktop, Claude Code) with your own identity, over stdio on
   your machine; writes are switched on by group (`--enable-writes tasks,comments,posts,workflow`),
   only in the communities of `--write-communities`, with a write limit and a dry-run mode. See the
-  [guide](https://github.com/simodalla/pynteracta/blob/main/docs/guides/mcp-server.md).
+  [guide](https://simodalla.github.io/pynteracta/guides/mcp-server/).
 - **Network MCP server** — `pynteracta mcp serve --transport http` runs the same tools over
   HTTP in your organisation's network, with the write groups its operator enables and a write
   limit per person: each person signs in with their own Google account through
   the server; Claude Code connects directly, Claude Desktop through `pynteracta mcp bridge`. See
-  the [operator guide](https://github.com/simodalla/pynteracta/blob/main/docs/guides/mcp-network-server.md)
-  and the [guide for colleagues](https://github.com/simodalla/pynteracta/blob/main/docs/guides/mcp-bridge.md).
+  the [operator guide](https://simodalla.github.io/pynteracta/guides/mcp-network-server/)
+  and the [guide for colleagues](https://simodalla.github.io/pynteracta/guides/mcp-bridge/).
 - **Filtering & sorting** — curated kwargs/flags for posts and users, custom-field and workflow
   screen-field filters with opt-in validation against the community post-definition, generic
   `--filter KEY=VALUE` passthrough.
@@ -158,21 +158,21 @@ service_account_key = "~/.config/pynteracta/sa.json"
 ```
 
 Environment variables: `PYNTERACTA_BASE_URL`, `PYNTERACTA_SERVICE_ACCOUNT_KEY`,
-`PYNTERACTA_LOG_LEVEL`, etc. See [docs/configuration.md](https://github.com/simodalla/pynteracta/blob/main/docs/configuration.md) for the full
+`PYNTERACTA_LOG_LEVEL`, etc. See [Configuration](https://simodalla.github.io/pynteracta/getting-started/configuration/) for the full
 reference.
 
 ## Documentation
 
 Full documentation: **<https://simodalla.github.io/pynteracta/>**
 
-- [CLI reference](https://github.com/simodalla/pynteracta/blob/main/docs/cli.md) — every command, flag and exit code.
-- Guides: [filtering and sorting posts](https://github.com/simodalla/pynteracta/blob/main/docs/guides/filtering-posts.md),
-  [filtering and sorting users](https://github.com/simodalla/pynteracta/blob/main/docs/guides/filtering-users.md),
-  [local MCP server](https://github.com/simodalla/pynteracta/blob/main/docs/guides/mcp-server.md),
-  [network MCP server](https://github.com/simodalla/pynteracta/blob/main/docs/guides/mcp-network-server.md),
-  [connecting to the network MCP server](https://github.com/simodalla/pynteracta/blob/main/docs/guides/mcp-bridge.md).
-- [Authentication](https://github.com/simodalla/pynteracta/blob/main/docs/authentication.md), [configuration](https://github.com/simodalla/pynteracta/blob/main/docs/configuration.md),
-  [audit logging](https://github.com/simodalla/pynteracta/blob/main/docs/logging.md), [testing](https://github.com/simodalla/pynteracta/blob/main/docs/testing.md).
+- [CLI reference](https://simodalla.github.io/pynteracta/usage/cli/) — every command, flag and exit code.
+- Guides: [filtering and sorting posts](https://simodalla.github.io/pynteracta/guides/filtering-posts/),
+  [filtering and sorting users](https://simodalla.github.io/pynteracta/guides/filtering-users/),
+  [local MCP server](https://simodalla.github.io/pynteracta/guides/mcp-server/),
+  [network MCP server](https://simodalla.github.io/pynteracta/guides/mcp-network-server/),
+  [connecting to the network MCP server](https://simodalla.github.io/pynteracta/guides/mcp-bridge/).
+- [Authentication](https://simodalla.github.io/pynteracta/getting-started/authentication/), [configuration](https://simodalla.github.io/pynteracta/getting-started/configuration/),
+  [audit logging](https://simodalla.github.io/pynteracta/usage/logging/), [testing](https://simodalla.github.io/pynteracta/development/testing/).
 - Planning: [`ROADMAP.md`](https://github.com/simodalla/pynteracta/blob/main/ROADMAP.md) (what ships when), [`specs/`](https://github.com/simodalla/pynteracta/blob/main/specs/) (one spec per
   version), [`WORKFLOW.md`](https://github.com/simodalla/pynteracta/blob/main/WORKFLOW.md) (how we work), [`CHANGELOG.md`](https://github.com/simodalla/pynteracta/blob/main/CHANGELOG.md).
 

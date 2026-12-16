@@ -172,5 +172,5 @@ pynteracta users list --status 1 --all                   # every page
 pynteracta users list --status 1 --count                 # prints only the total
 ```
 
-See the [CLI reference](../cli.md#users-list) for the complete flag list, output modes and
+See the [CLI reference](../usage/cli.md#users-list) for the complete flag list, output modes and
 export options.
