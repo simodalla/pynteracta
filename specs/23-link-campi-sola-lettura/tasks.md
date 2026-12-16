@@ -131,7 +131,7 @@ soli test, `docs:` per i soli documenti. Nei test solo indirizzi e dati finti (`
   2. `docs/cli.md` e `.it.md`: i tre comandi e l'avviso della copia;
   3. commit `docs: indirizzi nudi e campi di sola lettura nel sito (23-T09)`.
 
-### [ ] T10 – Prove sul tenant (manuale)
+### [x] T10 – Prove sul tenant (manuale)
 
 - Criteri: nessuno; è la "Verifica manuale" della spec
 - Dipende da: T08
@@ -143,7 +143,19 @@ soli test, `docs:` per i soli documenti. Nei test solo indirizzi e dati finti (`
   3. se il maintainer riapre un post con "Ticket" compilato, modificarlo e controllare che il valore
      resti; altrimenti registrare che non è verificato;
   4. eliminare il post 24531.
-- Esito: da compilare
+- Esito (2026-12-16):
+  1. riuscito: via MCP, con il codice del branch, la descrizione del 24531 ha un indirizzo
+     `https://` con `__init__.py` e uno `www.` tra parentesi; nel web sono due link, con testo e
+     destinazione esatti. Il corpo non contiene "Ticket" e gli altri campi sono rimasti uguali;
+  2. riuscito: `posts edit` (titolo) e `posts edit-custom-data` ("Deadline") escono con codice 0;
+     prima della spec uscivano con codice 6, `READONLY_FIELD`. Alla rilettura cambia solo ciò che
+     è stato chiesto;
+  3. non verificato: il maintainer ha disattivato "Ticket" (`1412`), rimasto attivo per errore, e
+     ora nessuna delle 49 community visibili al maintainer ha campi `readonly`. Interacta
+     non restituisce più il `1412` né nella definizione né nei dati dei post riletti (24531 e
+     10501). Resta ignoto se un campo `readonly` compilato conserva il valore quando la modifica
+     lo omette: da provare se una community ne dichiara uno;
+  4. fatto: il 24531 è eliminato (alla rilettura `404`).
 
 ### [ ] T11 – Chiusura: PRD
 
