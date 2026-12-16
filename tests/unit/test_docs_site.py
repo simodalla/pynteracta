@@ -528,6 +528,7 @@ def built_repo_site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[BuiltS
 
 
 # criterio: 22-C17
+# criterio: 24-C11
 def test_repository_site_builds(built_repo_site: BuiltSite) -> None:
     assert built_repo_site.exit_code == 0, built_repo_site.output
 

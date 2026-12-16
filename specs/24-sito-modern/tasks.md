@@ -129,7 +129,7 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
   3. **Redirect: ok.** `/cli/#exit-codes` arriva a "Exit codes" in `/usage/cli/`, e
      `/it/cli/#exit-codes` a "Codici di uscita" in `/it/usage/cli/`.
 
-### [ ] T06 – Chiusura: documenti e PRD
+### [x] T06 – Chiusura: documenti e PRD
 
 - Criteri: 24-C11 (la spec non introduce requisiti nuovi)
 - Dipende da: T01–T05
