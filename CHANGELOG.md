@@ -1,10 +1,19 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.22.3] - 2026-12-16
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.22.2
+- Release v0.22.3, riga di ROADMAP a shipped
+
 ## [0.22.2] - 2026-12-16
 
 ### Build
 
+- **docs**: Pagine del sito in sezioni, con redirect dai vecchi indirizzi (24-T02)
+- **docs**: Variante modern e menu laterale richiudibile (24-T03)
 - Minimo di mistune a 3.3 ed esito della prova di posts copy
 
 ### CI
@@ -13,12 +22,22 @@ All notable changes to this project will be documented in this file.
 
 ### Chores
 
+- Elenco degli indirizzi pubblicati del sito e riga 0.22.3 in ROADMAP (24-T01)
 - Caratterizzazione di link Markdown e screen del workflow (23-T01)
 
 ### Documentation
 
 - Aggiornamento del CHANGELOG per v0.22.1
 - Skill release, hook sui messaggi saltato nel commit di versione
+- ADR 0010, sito con la variante modern e pagine in sezioni
+- Spec 23, sito con la variante modern e pagine in sezioni
+- Piano 23, sito con la variante modern e pagine in sezioni
+- Task 23, sito con la variante modern e pagine in sezioni
+- Spec del sito rinumerata, 24 con M48 e 0.22.3
+- Link del README al sito pubblicato (24-T04)
+- Esito del controllo nel browser del sito modern (24-T05)
+- Chiusura della spec 24, documenti e PRD sul sito modern (24-T06)
+- Verifica della spec 24, sito con la variante modern (M48)
 - PROGRESS, verifica del sito pubblicato con Zensical (M46)
 - Spec 23, indirizzi nudi come link e campi di sola lettura
 - Piano 23, indirizzi nudi come link e campi di sola lettura
