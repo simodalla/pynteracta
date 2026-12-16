@@ -112,15 +112,24 @@ aggiungi `--patch`, qui e al passo 2, e controlla che stampi la versione chiesta
 ### 2. Bump + tag (semantic-release)
 
 ```bash
-uv run semantic-release version --no-changelog --no-push --no-vcs-release --skip-build
+SKIP=conventional-pre-commit uv run semantic-release version --no-changelog --no-push --no-vcs-release --skip-build
 ```
 
+- `SKIP=conventional-pre-commit` → il messaggio del commit di versione è il solo numero (`X.Y.Z`),
+  che l'hook `commit-msg` rifiuta se gli hook di pre-commit sono installati nel clone. Si salta
+  solo quell'hook e solo per questo comando: gli altri girano, e i commit dei passi 1 e 3 passano
+  da tutti. Mai `--no-verify`.
 - `--no-changelog` → `CHANGELOG.md` è di git-cliff (passo 3), non di semantic-release.
 - `--no-push --no-vcs-release` → **niente esce dalla macchina**; il push è un passo separato.
 - `--skip-build` → la wheel la costruisce la CI.
 
 Bumpa `__version__`, crea il proprio commit di versione (messaggio `X.Y.Z`) e il tag annotato
 `vX.Y.Z`. Verifica con `git show --stat HEAD` e `git tag --points-at HEAD`.
+
+Se il comando fallisce con "Failed to commit changes", un hook ha bloccato il commit: il tag non
+c'è, ma `__version__` resta modificato e in stage. Ripristinalo con
+`git restore --staged --worktree src/pynteracta/__init__.py`, leggi quale hook è fallito e
+fermati se non è quello dei messaggi.
 
 ### 3. CHANGELOG (git-cliff)
 
