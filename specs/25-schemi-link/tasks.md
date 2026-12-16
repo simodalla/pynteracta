@@ -42,13 +42,24 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
 - Passi:
   1. Aggiornare "Markdown and lost formatting" in inglese e in italiano.
 
-### [ ] T05 – Prova sul tenant (manuale)
+### [x] T05 – Prova sul tenant (manuale)
 
 - Criteri: nessuno (verifica manuale della spec)
 - Dipende da: T01, T02
 - Chi: maintainer, o la sessione con la sua conferma prima di ogni scrittura
 - Cosa fare: i due punti di "Verifica manuale" della spec, poi eliminare i post di prova
-- Esito:
+- Esito (2026-12-16), con il codice del branch:
+  1. riuscito in parte: sul post di prova 24546 (community 126) `edit_post` ha scritto
+     `<https://example.com>`, `[posta](mailto:…)` e `[w](www.example.com)`; nel web i tre link sono
+     cliccabili e portano alla destinazione attesa (controllo del maintainer). Il testo letterale di
+     un link `javascript:` non è osservato: ogni scrittura con `javascript:alert('prova')` è
+     rifiutata con `403` (due `create_post` in bozza, community 126 e 17, e un `edit_post` sul
+     24546). La stessa modifica senza quella riga riesce, quindi è probabile un filtro davanti a
+     Interacta che blocca la stringa, non un problema di permessi. La causa non è confermata;
+  2. non eseguito: il link `javascript:` salvato avrebbe la stessa stringa bloccata, e non si sono
+     cercate varianti che superino il filtro. Resta ignoto come l'interfaccia web tratti un link
+     così già salvato;
+  3. il post 24546 è eliminato (alla rilettura `404`). Nessun altro post è stato creato.
 
 ### [ ] T06 – Chiusura
 
