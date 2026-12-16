@@ -26,7 +26,7 @@ soli test, `docs:` per i soli documenti. Nei test solo indirizzi e dati finti (`
   1. scrivere i test: verdi senza modifiche a `src/`;
   2. commit `test: caratterizzazione di link Markdown e screen del workflow (23-T01)`.
 
-### [ ] T02 – Indirizzi nudi come link
+### [x] T02 – Indirizzi nudi come link
 
 - Criteri: 23-C01, 23-C02, 23-C03; 23-C04 resta verde
 - Dipende da: T01

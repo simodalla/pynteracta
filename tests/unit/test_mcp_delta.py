@@ -717,3 +717,139 @@ def test_address_that_is_not_bare_keeps_its_delta(
     markdown: str, expected: list[dict[str, Any]]
 ) -> None:
     assert _ops(markdown) == expected
+
+
+def _link(text: str, url: str | None = None, **attributes: bool) -> dict[str, Any]:
+    return {"insert": text, "attributes": {**attributes, "link": url or text}}
+
+
+# criterio: 23-C01
+@pytest.mark.parametrize(
+    ("markdown", "expected"),
+    [
+        (_URL, [_link(_URL), _NL]),
+        ("http://esempio.it", [_link("http://esempio.it"), _NL]),
+        (f"Vedi {_URL} qui", [{"insert": "Vedi "}, _link(_URL), {"insert": " qui\n"}]),
+        (
+            f"{_URL} e http://b.example.com",
+            [_link(_URL), {"insert": " e "}, _link("http://b.example.com"), _NL],
+        ),
+        (f"uno\n{_URL}\ndue", [{"insert": "uno\n"}, _link(_URL), {"insert": "\ndue\n"}]),
+        (f"**{_URL}**", [_link(_URL, bold=True), _NL]),
+        (
+            f"**vedi {_URL} qui**",
+            [
+                {"insert": "vedi ", "attributes": _BOLD},
+                _link(_URL, bold=True),
+                {"insert": " qui", "attributes": _BOLD},
+                _NL,
+            ],
+        ),
+        (f"*{_URL}*", [_link(_URL, italic=True), _NL]),
+        (f"_{_URL}_", [_link(_URL, italic=True), _NL]),
+        (f"## {_URL}", [_link(_URL, bold=True), _NL]),
+        (f"- {_URL}", [_link(_URL), _line({"list": "bullet"})]),
+        (f"> {_URL}", [_link(_URL), _line({"blockquote": True})]),
+        ("HTTPS://Esempio.it", [_link("HTTPS://Esempio.it"), _NL]),
+        ("https://esempio.it/__init__.py", [_link("https://esempio.it/__init__.py"), _NL]),
+        ("https://esempio.it/_a_/b_c_d", [_link("https://esempio.it/_a_/b_c_d"), _NL]),
+        ("https://esempio.it/?a=1&b=2#c", [_link("https://esempio.it/?a=1&b=2#c"), _NL]),
+        ("https://esempio.it/a\\_b\\*c", [_link("https://esempio.it/a_b*c"), _NL]),
+        (
+            "https://esempio.it/a*b*c",
+            [
+                _link("https://esempio.it/a"),
+                {"insert": "b", "attributes": {"italic": True}},
+                {"insert": "c\n"},
+            ],
+        ),
+    ],
+    ids=[
+        "solo",
+        "http",
+        "in-mezzo",
+        "due-nella-riga",
+        "riga-a-se",
+        "grassetto",
+        "in-un-tratto-grassetto",
+        "corsivo-asterisco",
+        "corsivo-trattino-basso",
+        "titolo",
+        "elenco",
+        "citazione",
+        "maiuscole",
+        "doppio-trattino-basso",
+        "trattini-bassi",
+        "query",
+        "escape",
+        "coppia-di-asterischi",
+    ],
+)
+def test_bare_address_becomes_a_link(markdown: str, expected: list[dict[str, Any]]) -> None:
+    assert _ops(markdown) == expected
+
+
+# criterio: 23-C02
+def test_www_address_links_to_https() -> None:
+    assert _ops("Vedi www.esempio.it/a qui") == [
+        {"insert": "Vedi "},
+        _link("www.esempio.it/a", "https://www.esempio.it/a"),
+        {"insert": " qui\n"},
+    ]
+
+
+# criterio: 23-C02
+# criterio: 23-C04
+@pytest.mark.parametrize(
+    "text",
+    [
+        "www.esempio",
+        "www.esempio.",
+        "www.",
+        "https://",
+        "http://.",
+        "ftp://esempio.it",
+        "xhttps://esempio.it",
+        "a@https://esempio.it",
+    ],
+)
+def test_incomplete_address_stays_text(text: str) -> None:
+    assert _ops(text) == [{"insert": f"{text}\n"}]
+
+
+# criterio: 23-C04
+def test_address_glued_to_a_word_stays_text_across_formatting() -> None:
+    assert _ops("**nome**www.esempio.it") == [
+        {"insert": "nome", "attributes": _BOLD},
+        {"insert": "www.esempio.it\n"},
+    ]
+
+
+# criterio: 23-C03
+@pytest.mark.parametrize(
+    ("markdown", "address", "tail"),
+    [
+        *[(f"{_URL}{mark}", _URL, mark) for mark in ".,;:!?\"'"],
+        (f"{_URL}...", _URL, "..."),
+        (f"{_URL})", _URL, ")"),
+        (f"{_URL}).", _URL, ")."),
+        (f"{_URL}]", _URL, "]"),
+        (f"{_URL}_(b)", f"{_URL}_(b)", ""),
+        (f"{_URL}_(b).", f"{_URL}_(b)", "."),
+        (f"{_URL}_(b))", f"{_URL}_(b)", ")"),
+        (f"{_URL}?x=[1]", f"{_URL}?x=[1]", ""),
+        (f"{_URL}.html", f"{_URL}.html", ""),
+        ("https://esempio.it.", "https://esempio.it", "."),
+    ],
+)
+def test_trailing_punctuation_stays_out_of_the_link(markdown: str, address: str, tail: str) -> None:
+    assert _ops(markdown) == [_link(address), {"insert": f"{tail}\n"}]
+
+
+# criterio: 23-C03
+def test_address_in_parentheses_leaves_them_out() -> None:
+    assert _ops(f"(vedi {_URL})") == [
+        {"insert": "(vedi "},
+        _link(_URL),
+        {"insert": ")\n"},
+    ]

@@ -6,6 +6,11 @@ come delta. Il sottoinsieme convertito è quello della spec 15: paragrafi e a ca
 corsivo, link, elenchi puntati e numerati annidati, titoli, citazione, codice in linea. Tutto il
 resto resta testo letterale, senza errori.
 
+Un indirizzo nudo (``http://``, ``https://``, ``www.``) diventa un link (spec 23), in due tempi:
+una regola di ``mistune`` lo protegge, così i ``_`` al suo interno non sono corsivo, e il link si
+crea poi sulle operazioni del delta, dove gli escape sono risolti e si sa che cosa è codice, link
+o testo letterale.
+
 I titoli, di ogni livello, diventano righe in grassetto e non l'attributo ``header``, che
 l'editor web di Interacta perde alla prima modifica (ADR 0007); una riga vuota subito dopo un
 titolo non diventa una riga vuota del delta, come quella dopo un elenco, che il Markdown non
@@ -32,6 +37,21 @@ from typing import Any
 Attributes = dict[str, Any]
 Op = dict[str, Any]
 
+# Protezione di un indirizzo nudo nel Markdown: si ferma a ciò che può essere formattazione e lascia
+# fuori i ``_`` finali, che possono chiudere un corsivo.
+_BARE_ADDRESS = (
+    r"(?:[hH][tT][tT][pP][sS]?://|[wW][wW][wW]\.)"
+    r"(?:\\[^\w\s]|[^\s<\\*`\[\]()!])*(?<!_)"
+)
+_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
+# Un indirizzo intero nel testo già convertito, coda compresa.
+_ADDRESS = re.compile(
+    r"(?<![\w@/.\-])(?:https?://(?=[^\W_])|www\.(?=[\w\-]+\.\w))[^\s<]+", re.IGNORECASE
+)
+_GLUED = re.compile(r"[\w@/.\-]")  # prima di un indirizzo: fa parte di una parola o di un'email
+_TRAILING = ".,;:!?\"'"
+_CLOSING = {")": "(", "]": "["}
+
 _MAX_HEADER = 6  # in lettura, ``header`` oltre il sesto livello: formattazione persa
 
 
@@ -41,29 +61,85 @@ def _valid_header(header: object) -> bool:
 
 
 class _DeltaBuilder:
-    """Accumula le operazioni del delta, unendo gli inserimenti con gli stessi attributi."""
+    """Accumula le operazioni del delta, unendo gli inserimenti con gli stessi attributi.
+
+    Il testo letterale (codice, immagini, HTML) resta in operazioni separate, perché lì un
+    indirizzo non diventa un link.
+    """
 
     def __init__(self) -> None:
         self.ops: list[Op] = []
+        self._literal: list[bool] = []
 
-    def insert(self, text: str, attributes: Attributes | None = None) -> None:
+    def insert(
+        self, text: str, attributes: Attributes | None = None, *, literal: bool = False
+    ) -> None:
         if not text:
             return
         attrs = {key: value for key, value in (attributes or {}).items() if value}
-        last = self.ops[-1] if self.ops else None
-        if last is not None and last.get("attributes", {}) == attrs:
-            last["insert"] += text
+        if (
+            self.ops
+            and self._literal[-1] == literal
+            and self.ops[-1].get("attributes", {}) == attrs
+        ):
+            self.ops[-1]["insert"] += text
             return
         op: Op = {"insert": text}
         if attrs:
             op["attributes"] = attrs
         self.ops.append(op)
+        self._literal.append(literal)
+
+    def linked(self) -> list[Op]:
+        """Le operazioni con gli indirizzi nudi come link, unite dove gli attributi coincidono."""
+        out = _DeltaBuilder()
+        previous = ""
+        for op, literal in zip(self.ops, self._literal, strict=True):
+            text: str = op["insert"]
+            attributes: Attributes = op.get("attributes", {})
+            if literal or "link" in attributes or "code" in attributes:
+                out.insert(text, attributes)
+            else:
+                _insert_with_links(out, text, attributes, previous)
+            previous = text[-1]
+        return out.ops
 
     def newline(self, line_attributes: Attributes | None = None) -> None:
         self.insert("\n", line_attributes)
 
     def ends_with_newline(self) -> bool:
         return bool(self.ops) and str(self.ops[-1]["insert"]).endswith("\n")
+
+
+def _trim_address(address: str) -> str:
+    """L'indirizzo senza la punteggiatura finale né le parentesi chiuse senza la loro aperta."""
+    while address:
+        last = address[-1]
+        unbalanced = last in _CLOSING and address.count(last) > address.count(_CLOSING[last])
+        if last not in _TRAILING and not unbalanced:
+            break
+        address = address[:-1]
+    return address
+
+
+def _insert_with_links(
+    out: _DeltaBuilder, text: str, attributes: Attributes, previous: str
+) -> None:
+    """Inserisce ``text`` con un link per ogni indirizzo nudo.
+
+    ``previous`` è il carattere che precede ``text`` nel delta: un indirizzo attaccato a una
+    parola o a un'email non è un link, neanche se la parola ha un'altra formattazione.
+    """
+    position = 0
+    for match in _ADDRESS.finditer(text):
+        address = _trim_address(match.group())
+        if not _ADDRESS.fullmatch(address) or (match.start() == 0 and _GLUED.match(previous)):
+            continue
+        out.insert(text[position : match.start()], attributes)
+        url = address if "://" in address[:8] else f"https://{address}"
+        out.insert(address, {**attributes, "link": url})
+        position = match.start() + len(address)
+    out.insert(text[position:], attributes)
 
 
 def _plain_text(nodes: list[dict[str, Any]]) -> str:
@@ -88,7 +164,7 @@ def _inline(
     for node in nodes:
         kind = node.get("type")
         children = node.get("children", [])
-        if kind == "text":
+        if kind in {"text", "bare_address"}:
             builder.insert(str(node["raw"]), attributes)
         elif kind == "strong":
             _inline(builder, children, {**attributes, "bold": True}, line_attributes)
@@ -104,9 +180,9 @@ def _inline(
         elif kind == "image":
             alt = _plain_text(children)
             url = node.get("attrs", {}).get("url", "")
-            builder.insert(f"![{alt}]({url})", attributes)
+            builder.insert(f"![{alt}]({url})", attributes, literal=True)
         elif "raw" in node:  # HTML in linea e ogni altro nodo con il testo originale
-            builder.insert(str(node["raw"]), attributes)
+            builder.insert(str(node["raw"]), attributes, literal=True)
         else:
             _inline(builder, children, attributes, line_attributes)
 
@@ -146,7 +222,7 @@ def _list(builder: _DeltaBuilder, node: dict[str, Any], depth: int) -> None:
 
 
 def _literal_lines(builder: _DeltaBuilder, text: str) -> None:
-    builder.insert(text if text.endswith("\n") else text + "\n")
+    builder.insert(text if text.endswith("\n") else text + "\n", literal=True)
 
 
 def _block(builder: _DeltaBuilder, node: dict[str, Any]) -> None:  # noqa: PLR0912
@@ -217,11 +293,19 @@ def _blank_after_heading(blocks: list[dict[str, Any]], index: int) -> bool:
     return not (following.get("type") == "block_code" and following.get("style") == "indent")
 
 
+def _parse_bare_address(_inline: Any, match: re.Match[str], state: Any) -> int:
+    """Regola di ``mistune``: un indirizzo nudo è testo, con gli escape risolti."""
+    state.append_token({"type": "bare_address", "raw": _ESCAPE.sub(r"\1", match.group())})
+    return match.end()
+
+
 @functools.cache
 def _parser() -> Callable[[str], Any]:
     import mistune  # noqa: PLC0415 - extra ``mcp``, importato solo quando serve
 
-    parse: Callable[[str], Any] = mistune.create_markdown(renderer=None)
+    markdown = mistune.create_markdown(renderer=None)
+    markdown.inline.register("bare_address", _BARE_ADDRESS, _parse_bare_address, before="emphasis")
+    parse: Callable[[str], Any] = markdown
     return parse
 
 
@@ -239,7 +323,7 @@ def markdown_to_delta(text: str) -> str:
             _block(builder, node)
     if not builder.ends_with_newline():
         builder.newline()
-    return json.dumps({"ops": builder.ops}, ensure_ascii=False)
+    return json.dumps({"ops": builder.linked()}, ensure_ascii=False)
 
 
 # --- delta → Markdown ------------------------------------------------------------------------
