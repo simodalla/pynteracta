@@ -972,3 +972,166 @@ def test_link_with_its_address_as_text_survives_the_round_trip(address: str) -> 
     text, lost = delta_to_markdown(json.dumps({"ops": ops}))
     assert lost is False
     assert _ops(text) == ops
+
+
+# --- schemi dei link (spec 25) -----------------------------------------------------------------
+
+
+def _linked_text(ops: list[dict[str, Any]]) -> list[str]:
+    return [op["insert"] for op in ops if "link" in op.get("attributes", {})]
+
+
+def _text(ops: list[dict[str, Any]]) -> str:
+    return "".join(op["insert"] for op in ops)
+
+
+# criterio: 25-C01
+@pytest.mark.parametrize(
+    ("markdown", "text", "url"),
+    [
+        ("[x](http://esempio.it/a)", "x", "http://esempio.it/a"),
+        ("[x](HTTPS://Esempio.it)", "x", "HTTPS://Esempio.it"),
+        ("[x](mailto:nome@esempio.it)", "x", "mailto:nome@esempio.it"),
+        ("[x](MailTo:nome@esempio.it)", "x", "MailTo:nome@esempio.it"),
+        ("[x](https://esempio.it/a:b?c=d:e)", "x", "https://esempio.it/a:b?c=d:e"),
+        ("<http://esempio.it>", "http://esempio.it", "http://esempio.it"),
+        ("<nome@esempio.it>", "nome@esempio.it", "mailto:nome@esempio.it"),
+        ("<mailto:nome@esempio.it>", "mailto:nome@esempio.it", "mailto:nome@esempio.it"),
+        ("[x][r]\n\n[r]: https://esempio.it/a", "x", "https://esempio.it/a"),
+    ],
+)
+def test_allowed_scheme_becomes_a_link(markdown: str, text: str, url: str) -> None:
+    assert _ops(markdown) == [_link(text, url), _NL]
+
+
+_FORBIDDEN = [
+    "javascript:alert(1)",
+    "data:text/html,hi",
+    "vbscript:a",
+    "file:///etc/hosts",
+    "ftp://esempio.it/a",
+    "tel:+39051000000",
+]
+
+
+# criterio: 25-C02
+@pytest.mark.parametrize("url", _FORBIDDEN)
+def test_other_schemes_stay_literal_text(url: str) -> None:
+    assert _ops(f"[testo]({url})") == [{"insert": f"[testo]({url})\n"}]
+    assert _ops(f"<{url}>") == [{"insert": f"<{url}>\n"}]
+    assert _ops(f"[testo][r]\n\n[r]: {url}") == [{"insert": f"[testo]({url})\n"}]
+
+
+# criterio: 25-C03
+@pytest.mark.parametrize(
+    "url",
+    [
+        "JaVaScRiPt:a",
+        "javascript&colon;a",
+        "&#106;avascript:a",
+        "&amp;#106;avascript:a",
+        "javascript&amp;colon;a",
+        "%6Aavascript:a",
+        "javascript%3Aa",
+        "java&#9;script:a",
+        "java&#10;script:a",
+        "&#1;javascript:a",
+        "<java script:a>",
+        "<java\tscript:a>",
+        "<\x01javascript:a>",
+        "\u00a0javascript:a",
+        "\u200bjavascript:a",
+        "\\javascript:a",
+        "http\u017f:a",
+        "xhttps:a",
+    ],
+)
+def test_disguised_scheme_is_not_a_link(url: str) -> None:
+    ops = _ops(f"[testo]({url})")
+    assert _linked_text(ops) == []
+    assert _text(ops).startswith("[testo](")
+
+
+_JS = "javascript:a"
+
+
+# criterio: 25-C04
+@pytest.mark.parametrize(
+    ("markdown", "expected"),
+    [
+        (
+            f"[uno **due** *tre* `q`]({_JS})",
+            [
+                {"insert": "[uno "},
+                {"insert": "due", "attributes": _BOLD},
+                {"insert": " "},
+                {"insert": "tre", "attributes": {"italic": True}},
+                {"insert": " "},
+                {"insert": "q", "attributes": {"code": True}},
+                {"insert": f"]({_JS})\n"},
+            ],
+        ),
+        (
+            f"**[x]({_JS})**",
+            [{"insert": f"[x]({_JS})", "attributes": _BOLD}, _NL],
+        ),
+        (f'[x]({_JS} "titolo")', [{"insert": f'[x]({_JS} "titolo")\n'}]),
+        (f"[https://a.it]({_JS})", [{"insert": f"[https://a.it]({_JS})\n"}]),
+        (f"[**www.a.it**]({_JS})", None),
+        (
+            "[x](javascript:b('https://a.it'))",
+            [{"insert": "[x](javascript:b(%27https://a.it%27))\n"}],
+        ),
+        (f"[![foto](b.png)]({_JS})", [{"insert": f"[![foto](b.png)]({_JS})\n"}]),
+        (f"[uno\ndue]({_JS})", [{"insert": f"[uno\ndue]({_JS})\n"}]),
+        (
+            f"[x]({_JS}) [y]({_URL}) {_URL}",
+            [
+                {"insert": f"[x]({_JS}) "},
+                _link("y", _URL),
+                {"insert": " "},
+                _link(_URL),
+                _NL,
+            ],
+        ),
+        (f"# [x]({_JS})", [{"insert": f"[x]({_JS})", "attributes": _BOLD}, _NL]),
+        (f"- [x]({_JS})", [{"insert": f"[x]({_JS})"}, _line({"list": "bullet"})]),
+        (f"> [x]({_JS})", [{"insert": f"[x]({_JS})"}, _line({"blockquote": True})]),
+    ],
+)
+def test_literal_link_keeps_its_formatting_and_links_nothing(
+    markdown: str, expected: list[dict[str, Any]] | None
+) -> None:
+    ops = _ops(markdown)
+    if expected is None:
+        assert _linked_text(ops) == []
+    else:
+        assert ops == expected
+
+
+# criterio: 25-C05
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("/post/1", "/post/1"),
+        ("//esempio.it/a", "//esempio.it/a"),
+        ("#sezione", "#sezione"),
+        ("?q=a:b", "?q=a:b"),
+        ("esempio.it/a:b", "esempio.it/a:b"),
+        ("www.esempio", "www.esempio"),
+        ("www.esempio.it/a", "https://www.esempio.it/a"),
+        ("WWW.esempio.it", "https://WWW.esempio.it"),
+    ],
+)
+def test_address_without_a_scheme_stays_a_link(url: str, expected: str) -> None:
+    assert _ops(f"[x]({url})") == [_link("x", expected), _NL]
+
+
+# criterio: 25-C05
+def test_port_without_a_scheme_is_not_a_link() -> None:
+    assert _ops("[x](esempio.it:8080/a)") == [{"insert": "[x](esempio.it:8080/a)\n"}]
+
+
+# criterio: 25-C05
+def test_empty_address_is_plain_text() -> None:
+    assert _ops("[x]()") == [{"insert": "x\n"}]

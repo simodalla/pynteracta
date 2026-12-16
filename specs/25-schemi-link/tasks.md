@@ -5,7 +5,7 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
 
 ## Elenco
 
-### [ ] T01 – Schemi ammessi in scrittura
+### [x] T01 – Schemi ammessi in scrittura
 
 - Criteri: 25-C01, 25-C02, 25-C03, 25-C04, 25-C05
 - Dipende da: nessuno
