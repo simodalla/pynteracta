@@ -2864,3 +2864,27 @@ nata da una revisione di sicurezza: i link espliciti accettavano ogni schema, da
   confermare con chi lo gestisce. Il server MCP traduce il `403` in `permission_denied`, "manca il
   permesso", che in questo caso porta fuori strada.
 - Non osservato: come l'interfaccia web tratti un link `javascript:` già salvato nel delta.
+
+## Documentazione — Pagina della CLI divisa in sezioni, con esempi — 2026-12-16
+
+Branch `feature_docs_cli`. Nessuna spec: sola documentazione, senza cambiamenti nel pacchetto
+(decisione del maintainer).
+
+### Fatto
+
+- `docs/usage/cli.md` (1.820 righe) diventa la cartella `docs/usage/cli/`: un indice di tutti i
+  comandi e 12 pagine per gruppo di comandi, in inglese e in italiano. Ogni pagina si apre con
+  esempi commentati e il loro output.
+- Pagina nuova `docs/examples/cli-recipes.md`, con la traduzione: lavori completi con più comandi.
+- L'indice resta a `/usage/cli/` e porta le 112 ancore della pagina unica: un vecchio link a un
+  comando trova la sua riga, che rimanda alla pagina nuova (ADR 0010).
+- `tests/unit/test_docs_cli.py`: i comandi citati nella documentazione esistono, l'output degli
+  esempi è quello vero (tenant finto in `docs_cli_tenant.py`) e l'indice elenca tutti i comandi.
+- Correzioni al testo, trovate provando i comandi: con `--fields` l'URL di `--web-url` va chiesto
+  come `web_url`; `--output json` da solo non mostra i campi fuori dalla tabella (`occToken`, link
+  temporanei degli allegati, dati dei sondaggi), servono `--full` o `--fields`.
+
+### Follow-up
+
+- `config set` senza `--profile` scrive nel profilo `default`, mentre `config get` legge quello
+  corrente. Documentato com'è; da decidere se è un difetto.

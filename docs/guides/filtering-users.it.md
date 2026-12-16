@@ -176,5 +176,5 @@ pynteracta users list --status 1 --all                   # tutte le pagine
 pynteracta users list --status 1 --count                 # stampa solo il totale
 ```
 
-Vedi il [riferimento della CLI](../usage/cli.md#users-list) per l'elenco completo delle opzioni, le
+Vedi il [riferimento della CLI](../usage/cli/users.md#users-list) per l'elenco completo delle opzioni, le
 modalità di output e le opzioni di esportazione.

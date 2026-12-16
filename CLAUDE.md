@@ -281,7 +281,7 @@ Plugin: `sddpa` 0.4.2. Regole del metodo in `riferimenti/metodo.md` del plugin.
 - Voci aggiuntive della checklist:
   - endpoint e DTO del swagger pinnato toccati; serve rigenerare i modelli con `scripts/generate_models.py` (solo se il swagger cambia)?
   - esposizione in CLI tramite `render_output` (così `--output`, `--full`, `--fields`, `--web-url`, `--export` compongono) e snapshot `syrupy`?
-  - pagine di `docs/` da aggiornare (`usage/cli.md`, `api/*.md`, guide), con la loro traduzione `.it.md` se c'è (stessi titoli e ancore, blocchi di codice e link)? Il sito è pubblico e `uv run python scripts/docs_site.py build` lo verifica
+  - pagine di `docs/` da aggiornare (`usage/cli/*.md` con la riga nell'indice, `api/*.md`, guide), con la loro traduzione `.it.md` se c'è (stessi titoli e ancore, blocchi di codice e link)? Il sito è pubblico e `uv run python scripts/docs_site.py build` lo verifica
   - la spec aggiunge, sposta o toglie una pagina di `docs/`? L'indirizzo nuovo va in `tests/fixtures/docs_site/published_urls.txt`, da cui non si toglie mai niente, e quello vecchio prende un redirect in `mkdocs.yml` (ADR 0010)
   - la spec cambia la superficie o lo scope (nuovo gruppo di endpoint, scritture, auth, async)? Allora vanno aggiornati anche `docs/index.md` (home del sito) e `README.md`, che descrivono cosa c'è e cosa manca; non devono citare numeri di versione, che invecchiano a ogni release
   - riga ⏳ in `ROADMAP.md` all'apertura e sezione `M<n>` in `PROGRESS.md` (Done / Decisions / Follow-ups) alla verifica

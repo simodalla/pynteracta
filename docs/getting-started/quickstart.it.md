@@ -70,5 +70,6 @@ with InteractaClient(
 - [Configurazione](configuration.md): profili, variabili d'ambiente, precedenza.
 - [Autenticazione](authentication.md): campi della chiave del service account, cache del token,
   sicurezza POSIX.
-- [Riferimento della CLI](../usage/cli.md): tutti i comandi.
+- [Riferimento della CLI](../usage/cli/index.md): tutti i comandi, con esempi.
+- [Ricette per la CLI](../examples/cli-recipes.md): lavori completi dal terminale.
 - [Esempi](../examples/list-users.md): esempi completi.

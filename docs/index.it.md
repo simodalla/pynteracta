@@ -76,7 +76,9 @@ suoi contenuti sono elencati nel
 ## Collegamenti rapidi { #quick-links }
 
 - [Primi passi](getting-started/quickstart.md): operativi in 5 minuti.
-- [Riferimento della CLI](usage/cli.md): tutti i comandi, le opzioni e i codici di uscita.
+- [Riferimento della CLI](usage/cli/index.md): tutti i comandi, le opzioni e i codici di uscita, con
+  esempi.
+- [Ricette per la CLI](examples/cli-recipes.md): lavori completi dal terminale.
 - Guide: [Filtrare e ordinare i post](guides/filtering-posts.md),
   [Filtrare e ordinare gli utenti](guides/filtering-users.md),
   [Server MCP locale](guides/mcp-server.md), [Server MCP di rete](guides/mcp-network-server.md),

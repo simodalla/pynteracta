@@ -165,7 +165,8 @@ reference.
 
 Full documentation: **<https://simodalla.github.io/pynteracta/>**
 
-- [CLI reference](https://simodalla.github.io/pynteracta/usage/cli/) — every command, flag and exit code.
+- [CLI reference](https://simodalla.github.io/pynteracta/usage/cli/) — every command, flag and exit code, with examples.
+- [CLI recipes](https://simodalla.github.io/pynteracta/examples/cli-recipes/) — complete jobs from the terminal.
 - Guides: [filtering and sorting posts](https://simodalla.github.io/pynteracta/guides/filtering-posts/),
   [filtering and sorting users](https://simodalla.github.io/pynteracta/guides/filtering-users/),
   [local MCP server](https://simodalla.github.io/pynteracta/guides/mcp-server/),

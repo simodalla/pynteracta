@@ -4,7 +4,20 @@ Quickstart
 Configuration
 Authentication
 Usage
+CLI
 CLI Reference
+Global options and output
+Sign-in and profiles
+Reading posts
+Writing posts
+Event posts
+Communities, catalogs and hashtags
+Files and attachments
+Working with tasks
+Users and credentials
+Groups and members
+Admin forms and workspaces
+MCP commands
 URL Construction
 Audit Logging
 Guides
@@ -17,6 +30,7 @@ Examples
 List Users
 Fetch a Post
 Paginated Iteration
+CLI recipes
 API Reference
 Client
 Auth

@@ -39,6 +39,13 @@ class Snippet:
         return f"{self.path.relative_to(_ROOT)}#{self.index}"
 
 
+def _cli_docs() -> str:
+    """Le pagine inglesi della CLI, una di seguito all'altra."""
+    pages = sorted((_ROOT / "docs" / "usage" / "cli").glob("*.md"))
+    texts = [page.read_text(encoding="utf-8") for page in pages if ".it." not in page.name]
+    return "\n".join(texts)
+
+
 def _collect() -> list[Snippet]:
     files = [_ROOT / "README.md", *sorted((_ROOT / "docs").rglob("*.md"))]
     out: list[Snippet] = []
@@ -133,9 +140,9 @@ def test_logging_page_states_redaction_guarantees() -> None:
 # criterio: 02-C15
 def test_tasks_pages_document_write_commands() -> None:
     """Le pagine CLI e API documentano le scritture dei task e l'exit code 9."""
-    cli = (_ROOT / "docs" / "usage" / "cli.md").read_text(encoding="utf-8")
+    cli = _cli_docs()
     for needle in ("tasks create", "tasks edit", "tasks delete", "--json", "--occ-token", "--yes"):
-        assert needle in cli, f"'{needle}' missing from docs/usage/cli.md"
+        assert needle in cli, f"'{needle}' missing from docs/usage/cli/"
     assert "| 9 |" in cli, "exit code 9 missing from the exit-code table in docs/usage/cli.md"
     api = (_ROOT / "docs" / "api" / "tasks.md").read_text(encoding="utf-8")
     for needle in ("create(", "edit(", "delete(", "TaskWriteResult", "occ_token", "expiration"):
@@ -163,9 +170,9 @@ _POST_WRITE_COMMANDS = (
 # criterio: 03-C30
 def test_posts_pages_document_write_commands() -> None:
     """Le pagine CLI, API, home e README documentano le scritture dei post."""
-    cli = (_ROOT / "docs" / "usage" / "cli.md").read_text(encoding="utf-8")
+    cli = _cli_docs()
     for needle in (*_POST_WRITE_COMMANDS, "--custom-data", "--screen-data", "--screen-occ-token"):
-        assert needle in cli, f"'{needle}' missing from docs/usage/cli.md"
+        assert needle in cli, f"'{needle}' missing from docs/usage/cli/"
     api = (_ROOT / "docs" / "api" / "posts.md").read_text(encoding="utf-8")
     for needle in (
         "create(",
@@ -194,9 +201,9 @@ def test_posts_pages_document_references_and_replacement() -> None:
     api = (_ROOT / "docs" / "api" / "posts.md").read_text(encoding="utf-8")
     for needle in ("replacement", "as ids", "REQUIRED_FIELD"):
         assert needle in api, f"'{needle}' missing from docs/api/posts.md"
-    cli = (_ROOT / "docs" / "usage" / "cli.md").read_text(encoding="utf-8")
+    cli = _cli_docs()
     for needle in ("as ids", "Quill delta", "deltaAreaFormat"):
-        assert needle in cli, f"'{needle}' missing from docs/usage/cli.md"
+        assert needle in cli, f"'{needle}' missing from docs/usage/cli/"
 
 
 # criterio: 04-C17
@@ -216,9 +223,9 @@ def test_attachments_pages_document_upload() -> None:
     for name in ("posts.md", "tasks.md"):
         text = (_ROOT / "docs" / "api" / name).read_text(encoding="utf-8")
         assert "UploadedAttachment" in text, f"'UploadedAttachment' missing from docs/api/{name}"
-    cli = (_ROOT / "docs" / "usage" / "cli.md").read_text(encoding="utf-8")
+    cli = _cli_docs()
     for needle in ("attachments upload", "--attach", "posts edit-attachments", "--update"):
-        assert needle in cli, f"'{needle}' missing from docs/usage/cli.md"
+        assert needle in cli, f"'{needle}' missing from docs/usage/cli/"
     assert "| 11 |" in cli, "exit code 11 missing from the exit-code table in docs/usage/cli.md"
     assert "not yet from the CLI" not in cli
     logging_page = (_ROOT / "docs" / "usage" / "logging.md").read_text(encoding="utf-8")
@@ -250,7 +257,7 @@ _USERS_GROUPS_WRITE_COMMANDS = (
 # criterio: 05-C23
 def test_users_groups_pages_document_write_commands() -> None:
     """Le pagine CLI, API, home e README documentano le scritture admin di utenti e gruppi."""
-    cli = (_ROOT / "docs" / "usage" / "cli.md").read_text(encoding="utf-8")
+    cli = _cli_docs()
     for needle in (
         *_USERS_GROUPS_WRITE_COMMANDS,
         "--password-stdin",
@@ -259,7 +266,7 @@ def test_users_groups_pages_document_write_commands() -> None:
         "--add",
         "--remove",
     ):
-        assert needle in cli, f"'{needle}' missing from docs/usage/cli.md"
+        assert needle in cli, f"'{needle}' missing from docs/usage/cli/"
     assert "| 9 |" in cli
     assert "propaedeutic edit token for future write use" not in cli
     assert "no write commands exist yet" not in cli
@@ -324,7 +331,7 @@ _CATALOGS_WORKSPACE_WRITE_COMMANDS = (
 # criterio: 06-C20
 def test_catalogs_workspace_pages_document_write_commands() -> None:
     """Le pagine CLI, API, home e README documentano le scritture di cataloghi e workspace."""
-    cli = (_ROOT / "docs" / "usage" / "cli.md").read_text(encoding="utf-8")
+    cli = _cli_docs()
     for needle in (
         *_CATALOGS_WORKSPACE_WRITE_COMMANDS,
         "LANG=TEXT",
@@ -334,7 +341,7 @@ def test_catalogs_workspace_pages_document_write_commands() -> None:
         "| 9 |",
         "| 11 |",
     ):
-        assert needle in cli, f"'{needle}' missing from docs/usage/cli.md"
+        assert needle in cli, f"'{needle}' missing from docs/usage/cli/"
     assert "workspace and catalog writes arrive with their own spec" not in cli
     assert ".raw.occToken" not in cli
     catalogs = (_ROOT / "docs" / "api" / "catalogs.md").read_text(encoding="utf-8")
@@ -384,9 +391,9 @@ _EVENT_POST_COMMANDS = (
 # criterio: 08-C23
 def test_event_posts_pages_document_write_commands() -> None:
     """Le pagine CLI, API, home, README e testing documentano le scritture dei post evento."""
-    cli = (_ROOT / "docs" / "usage" / "cli.md").read_text(encoding="utf-8")
+    cli = _cli_docs()
     for needle in (*_EVENT_POST_COMMANDS, "--cover", "--invite-user", "--start"):
-        assert needle in cli, f"'{needle}' missing from docs/usage/cli.md"
+        assert needle in cli, f"'{needle}' missing from docs/usage/cli/"
     api = (_ROOT / "docs" / "api" / "posts.md").read_text(encoding="utf-8")
     for needle in (
         "## Event posts",
@@ -419,9 +426,9 @@ def test_event_posts_pages_document_write_commands() -> None:
 # criterio: 09-C14
 def test_swagger_alignment_pages() -> None:
     """Le pagine documentano view-post, i campi nuovi del post e downloadable (spec 09)."""
-    cli = (_ROOT / "docs" / "usage" / "cli.md").read_text(encoding="utf-8")
+    cli = _cli_docs()
     for needle in ("communities list-by-view-post", "--level", "publication_ts"):
-        assert needle in cli, f"'{needle}' missing from docs/usage/cli.md"
+        assert needle in cli, f"'{needle}' missing from docs/usage/cli/"
     communities = (_ROOT / "docs" / "api" / "communities.md").read_text(encoding="utf-8")
     for needle in (
         "list_by_view_post_capability",
@@ -450,7 +457,7 @@ def test_google_login_pages() -> None:
         "--google-client-file",
     ):
         assert needle in auth, f"'{needle}' missing from docs/getting-started/authentication.md"
-    cli = (_ROOT / "docs" / "usage" / "cli.md").read_text(encoding="utf-8")
+    cli = _cli_docs()
     for needle in (
         "--google-client-id",
         "--google-client-file",
@@ -462,7 +469,7 @@ def test_google_login_pages() -> None:
         "--forget-client-secret",
         "--revoke",
     ):
-        assert needle in cli, f"'{needle}' missing from docs/usage/cli.md"
+        assert needle in cli, f"'{needle}' missing from docs/usage/cli/"
     configuration = (_ROOT / "docs" / "getting-started" / "configuration.md").read_text(
         encoding="utf-8"
     )
@@ -507,14 +514,14 @@ def test_mcp_server_pages() -> None:
     assert tools, "no tool names found in the snapshot"
     for tool in tools:
         assert f"`{tool}`" in guide, f"tool '{tool}' missing from docs/guides/mcp-server.md"
-    cli = (_ROOT / "docs" / "usage" / "cli.md").read_text(encoding="utf-8")
+    cli = _cli_docs()
     for needle in (
         "mcp serve",
         "--enable-task-writes",
         "--to-manage-standard-tasks",
         "--to-manage-processes",
     ):
-        assert needle in cli, f"'{needle}' missing from docs/usage/cli.md"
+        assert needle in cli, f"'{needle}' missing from docs/usage/cli/"
     api = (_ROOT / "docs" / "api" / "mcp_server.md").read_text(encoding="utf-8")
     assert "pynteracta.mcp_server" in api
     posts = (_ROOT / "docs" / "api" / "posts.md").read_text(encoding="utf-8")
@@ -570,9 +577,9 @@ def test_mcp_write_groups_pages() -> None:
         "session_idle_timeout",
     ):
         assert needle in network, f"'{needle}' missing from docs/guides/mcp-network-server.md"
-    cli = (_ROOT / "docs" / "usage" / "cli.md").read_text(encoding="utf-8")
+    cli = _cli_docs()
     for needle in ("--enable-writes", "--write-communities", "--max-writes", "--dry-run-writes"):
-        assert needle in cli, f"'{needle}' missing from docs/usage/cli.md"
+        assert needle in cli, f"'{needle}' missing from docs/usage/cli/"
     for page in (_ROOT / "docs" / "index.md", _ROOT / "README.md"):
         text = page.read_text(encoding="utf-8")
         assert "write groups" in text, f"'write groups' missing from {page.name}"

@@ -4,7 +4,20 @@ Primi passi
 Configurazione
 Autenticazione
 Uso
+CLI
 Riferimento della CLI
+Opzioni globali e output
+Accesso e profili
+Leggere i post
+Scrivere i post
+Post evento
+Community, cataloghi e hashtag
+File e allegati
+Lavorare con i task
+Utenti e credenziali
+Gruppi e membri
+Moduli di amministrazione e workspace
+Comandi MCP
 Costruzione degli URL
 Audit log
 Guide
@@ -17,6 +30,7 @@ Esempi
 Elencare gli utenti
 Leggere un post
 Iterazione paginata
+Ricette per la CLI
 Riferimento API
 Client
 Auth
