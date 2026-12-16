@@ -22,7 +22,7 @@ from pynteracta.mcp_server.fields import (
     to_input_value,
     validate_values,
 )
-from pynteracta.models.facade.communities import PostDefinition
+from pynteracta.models.facade.communities import FieldType, PostDefinition
 
 _SECRET = "Valore-riservato-uno"
 
@@ -289,6 +289,53 @@ class TestValidate:
 
 
 # --- forma d'ingresso -------------------------------------------------------------------------
+
+
+class TestReadonlyScreenField:
+    """Gli screen del workflow sono fuori dalla spec 23: ``readonly`` non vi cambia nulla."""
+
+    # criterio: 15-C33
+    # criterio: 15-C48
+    def test_readonly_is_not_shown_and_accepts_a_value(self) -> None:
+        screen = _screen()
+        screen["fieldMetadatas"][2]["readonly"] = True
+        specs = specs_from_screen(screen)
+        assert specs == specs_from_screen(_screen())
+        assert "readonly" not in specs[5238].describe()
+        values = validate_values(specs, {"5238": "nota"}, check_required=False)
+        assert json.loads(values[5238]) == {"ops": [{"insert": "nota\n"}]}
+
+
+class TestReadonlyDefinitionField:
+    @staticmethod
+    def _specs(**extra: Any) -> dict[int, FieldSpec]:
+        field = {"id": 1412, "label": "Ticket", "type": 14, "readonly": True, **extra}
+        other = {"id": 1413, "label": "Nota", "type": FieldType.STRING, "required": True}
+        return specs_from_definition(
+            PostDefinition.from_dict({"communityId": 17, "fieldDefinitions": [field, other]})
+        )
+
+    # criterio: 23-C09
+    def test_flag_comes_from_the_definition(self) -> None:
+        specs = self._specs()
+        assert specs[1412].readonly is True
+        assert specs[1413].readonly is False  # attributo assente
+        assert self._specs(readonly=None)[1412].readonly is False
+
+    # criterio: 23-C08
+    @pytest.mark.parametrize("value", [f"https://esempio.it/{_SECRET}", None, 5])
+    def test_any_value_is_refused_without_repeating_it(self, value: Any) -> None:
+        with pytest.raises(ArgumentError) as caught:
+            validate_values(self._specs(), {"1412": value}, check_required=False)
+        assert str(caught.value) == "field 1412 (Ticket): the field is read-only"
+
+    # criterio: 23-C10
+    def test_empty_required_field_is_accepted_only_if_readonly(self) -> None:
+        specs = self._specs(required=True)
+        require_fields(specs, {1413: "x"})
+        assert validate_values(specs, {"1413": "x"}, check_required=True) == {1413: "x"}
+        with pytest.raises(ArgumentError, match="field 1413"):
+            require_fields(specs, {})
 
 
 class TestInputValue:

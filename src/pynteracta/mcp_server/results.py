@@ -162,6 +162,7 @@ def post_definition(definition: PostDefinition) -> dict[str, Any]:
                 "label": field.label,
                 "type": _field_type(field),
                 "required": field.required,
+                "readonly": bool(field.readonly),
                 "catalog_id": _catalog_id(field),
             }
             for field in definition.field_definitions

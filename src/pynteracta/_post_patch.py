@@ -8,8 +8,10 @@ indicati si rimandano come letti, con i riferimenti tradotti in id (RF-021b, RF-
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Any
 
+from pynteracta.models.facade.communities import PostDefinition
 from pynteracta.models.facade.posts_write import PostForCopy, PostForEdit, WorkflowScreen
 
 DELTA_FORMAT = 1
@@ -81,6 +83,29 @@ def copy_base(form: PostForCopy) -> dict[str, Any]:
     if content is not None and content.announcement is not None:
         base["announcement"] = content.announcement
     return base
+
+
+def readonly_fields(definition: PostDefinition) -> dict[int, str | None]:
+    """Id ed etichetta dei campi che la community dichiara ``readonly``.
+
+    Interacta rifiuta la scrittura che ne contiene uno, anche se vuoto o invariato
+    (``400 READONLY_FIELD``).
+    """
+    return {
+        field.id: field.label
+        for field in definition.field_definitions
+        if field.readonly and field.id is not None
+    }
+
+
+def drop_readonly(base: dict[str, Any], readonly: Collection[int]) -> dict[str, Any]:
+    """La base riletta senza i campi ``readonly``, e senza ``customData`` se resta vuoto."""
+    dropped = {str(field_id) for field_id in readonly}
+    custom = {
+        key: value for key, value in (base.get("customData") or {}).items() if key not in dropped
+    }
+    rest = {key: value for key, value in base.items() if key != "customData"}
+    return {**rest, "customData": custom} if custom else rest
 
 
 def screen_base(screen: WorkflowScreen) -> dict[str, Any]:

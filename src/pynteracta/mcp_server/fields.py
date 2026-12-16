@@ -13,6 +13,9 @@ forma di scrittura (tabella "Validazione dei campi" della spec 15):
 In lettura :func:`to_input_value` fa il cammino inverso, così un valore letto si rimanda tale e
 quale. Ogni problema è un :class:`ArgumentError` che nomina il campo (id ed etichetta) e il
 motivo, mai il valore. Questo modulo non fa richieste di rete.
+
+Un campo che la definizione dei post dichiara ``readonly`` si legge ma non si scrive: Interacta
+rifiuterebbe l'intera richiesta (spec 23). Gli screen del workflow non lo considerano.
 """
 
 from __future__ import annotations
@@ -22,11 +25,12 @@ import re
 import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
+from pynteracta._post_patch import readonly_fields
 from pynteracta.mcp_server.delta import delta_to_markdown, markdown_to_delta
 from pynteracta.mcp_server.errors import ArgumentError
 from pynteracta.models.facade.communities import FieldType, PostDefinition
@@ -91,6 +95,7 @@ class FieldSpec:
     catalog_id: int | None = None
     notifies: bool = False
     creates_comment: bool = False
+    readonly: bool = False  # solo dalla definizione dei post, mai dagli screen
 
     @property
     def type(self) -> FieldType | None:
@@ -158,10 +163,14 @@ def specs_from_items(items: Iterable[Any]) -> dict[int, FieldSpec]:
 
 
 def specs_from_definition(definition: PostDefinition) -> dict[int, FieldSpec]:
-    """I campi custom della definizione dei post di una community."""
-    return specs_from_items(
+    """I campi custom della definizione dei post di una community, con il loro ``readonly``."""
+    readonly = readonly_fields(definition)
+    specs = specs_from_items(
         field.raw.model_dump(mode="json") for field in definition.field_definitions
     )
+    return {
+        field_id: replace(spec, readonly=field_id in readonly) for field_id, spec in specs.items()
+    }
 
 
 def specs_from_screen(screen: Mapping[str, Any] | None) -> dict[int, FieldSpec]:
@@ -306,9 +315,12 @@ def _empty(value: Any) -> bool:
 
 
 def require_fields(specs: Mapping[int, FieldSpec], values: Mapping[int, Any]) -> None:
-    """Rifiuta un campo obbligatorio vuoto o assente nei valori che verrebbero inviati."""
+    """Rifiuta un campo obbligatorio vuoto o assente nei valori che verrebbero inviati.
+
+    Un obbligatorio ``readonly`` non blocca: chi scrive non potrebbe riempirlo.
+    """
     for spec in specs.values():
-        if spec.required and _empty(values.get(spec.id)):
+        if spec.required and not spec.readonly and _empty(values.get(spec.id)):
             raise _fail(spec, "the field is required")
 
 
@@ -325,8 +337,9 @@ def validate_values(
     per una modifica il chiamante li controlla con :func:`require_fields` sul risultato unito.
 
     Raises:
-        ArgumentError: campo sconosciuto, tipo sbagliato o non scrivibile, voce inesistente,
-            obbligatorio mancante. Il messaggio nomina il campo e il motivo, mai il valore.
+        ArgumentError: campo sconosciuto o di sola lettura, tipo sbagliato o non scrivibile,
+            voce inesistente, obbligatorio mancante. Il messaggio nomina il campo e il
+            motivo, mai il valore.
     """
     converted: dict[int, Any] = {}
     for key, value in values.items():
@@ -335,6 +348,8 @@ def validate_values(
         if spec is None:
             msg = f"field {key}: unknown field"
             raise ArgumentError(msg)
+        if spec.readonly:
+            raise _fail(spec, "the field is read-only")
         converted[spec.id] = _convert(spec, value, catalog_check)
     if check_required:
         require_fields(specs, converted)

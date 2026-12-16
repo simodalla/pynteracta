@@ -7,6 +7,7 @@ from api_helpers import load_payload
 
 from pynteracta import _post_patch
 from pynteracta.cli import posts_write as cli_posts_write
+from pynteracta.models.facade.communities import PostDefinition
 from pynteracta.models.facade.posts_write import PostForCopy, PostForEdit, WorkflowScreen
 
 _FOR_EDIT = load_payload("post_for_edit_response.json")
@@ -69,3 +70,38 @@ def test_cli_uses_the_shared_functions() -> None:
     assert cli_posts_write.screen_base is _post_patch.screen_base
     assert cli_posts_write.to_write_values is _post_patch.to_write_values
     assert cli_posts_write.merge_custom_data is _post_patch.merge_custom_data
+
+
+def _activity_definition() -> PostDefinition:
+    return PostDefinition.from_dict(
+        {"communityId": 17, "fieldDefinitions": load_payload("post_definition_attivita.json")}
+    )
+
+
+# criterio: 23-C07
+# criterio: 23-C11
+def test_readonly_fields_of_a_definition() -> None:
+    assert _post_patch.readonly_fields(_activity_definition()) == {1412: "Ticket"}
+    without_flag = PostDefinition.from_dict(
+        {"communityId": 17, "fieldDefinitions": [{"id": 1, "label": "Nota", "type": 11}]}
+    )
+    assert _post_patch.readonly_fields(without_flag) == {}
+
+
+# criterio: 23-C07
+# criterio: 23-C11
+def test_drop_readonly_leaves_the_other_fields() -> None:
+    base = {"title": "t", "customData": {"1411": 28, "1412": None, "9999": "x"}}
+    assert _post_patch.drop_readonly(base, {1412: "Ticket"}) == {
+        "title": "t",
+        "customData": {"1411": 28, "9999": "x"},
+    }
+    assert base["customData"] == {"1411": 28, "1412": None, "9999": "x"}
+
+
+# criterio: 23-C07
+# criterio: 23-C11
+def test_drop_readonly_leaves_no_empty_custom_data() -> None:
+    base = {"title": "t", "customData": {"1412": "x"}}
+    assert _post_patch.drop_readonly(base, {1412: "Ticket"}) == {"title": "t"}
+    assert _post_patch.drop_readonly({"title": "t"}, {1412: "Ticket"}) == {"title": "t"}

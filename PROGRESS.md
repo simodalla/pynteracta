@@ -2729,3 +2729,39 @@ senza cambiamenti per chi usa il pacchetto.
   pronta a partire dopo il merge.
 - Quando Zensical gestirà i siti multilingue in modo nativo, `scripts/docs_site.py` potrà
   sparire (ADR 0009).
+
+## M47 — Indirizzi nudi come link e campi di sola lettura — completata 2026-12-16
+
+Ventitreesima spec del metodo: [`specs/23-link-campi-sola-lettura/`](specs/23-link-campi-sola-lettura/)
+(`spec.md`, `plan.md`, `tasks.md`, `verifica.md`), branch `m47_link_campi_sola_lettura`. Corregge
+due difetti trovati su un post scritto via MCP. RF-021b, RF-027b, RF-031b, RF-031c e RF-031d
+precisati, nessun requisito nuovo. Patch **0.22.2**.
+
+### Fatto
+
+- Nei testi Markdown scritti via MCP gli indirizzi nudi `http://`, `https://` e `www.` diventano
+  link, senza la punteggiatura finale; codice, immagini, email e link già scritti non cambiano
+  (23-T02, 23-T04).
+- Un indirizzo rimasto testo si rilegge senza `formatting_lost` e, riscritto, diventa un link
+  esatto (23-T03).
+- `edit_post` non rimanda i campi custom `readonly` riletti, che Interacta rifiuta con
+  `READONLY_FIELD` (23-T05). Un valore dato per uno di questi campi è rifiutato prima dell'invio, e
+  `get_post_for_edit` e `get_post_definition` dicono quali sono (23-T06).
+- Lo stesso per `posts edit`, `posts edit-custom-data` (23-T07) e `posts copy`, che avvisa dei
+  campi `readonly` compilati non copiati (23-T08).
+- Guida del server MCP e pagina della CLI in inglese e in italiano (23-T09).
+- 150 unit test nuovi (3527 → 3677); copertura totale 97,09 % → 97,12 %.
+
+### Decisioni oltre la spec
+
+- Il link si crea in due tempi: una regola di `mistune` protegge l'indirizzo e il link nasce poi
+  sulle operazioni del delta. Una regola unica rompeva `**https://…**` e `[https://…](https://…)`.
+- Il maintainer ha disattivato il campo "Ticket" (`1412`) della community 17, rimasto attivo per
+  errore: era la causa dei rifiuti osservati. La correzione resta valida per ogni campo `readonly`.
+- Minimo di `mistune` da `3.1` a `3.3`: con le versioni dalla 3.1.4 alla 3.2.1 falliscono quattro
+  test del convertitore, tre dei quali già prima di questa spec. Bloccata resta la 3.4.0.
+
+### Follow-up
+
+- Non verificato sul tenant: se un campo `readonly` **compilato** conserva il valore quando la
+  modifica lo omette. Oggi nessuna delle 49 community visibili ne ha uno; da provare se comparirà.
