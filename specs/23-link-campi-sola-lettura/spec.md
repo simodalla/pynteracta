@@ -110,6 +110,9 @@ sono quelli di una copia riuscita. Nessun avviso per i campi vuoti o passati dal
 - `(vedi https://esempio.it/a)` → la parentesi resta fuori; `https://esempio.it/a_(b)` → resta
   dentro (23-C03).
 - `HTTPS://Esempio.it` → link con la grafia scritta (23-C01).
+- Indirizzo con `_` o `__` (`https://esempio.it/__init__.py`) → un solo link intero (23-C01). Con
+  una coppia di `*` o di apici inversi, come `https://esempio.it/a*b*c`, vale il Markdown: la coppia
+  è formattazione e il link finisce lì. `<https://…>` evita il problema.
 - `nome@www.esempio.it` → testo (23-C04).
 - `[https://a.it](https://b.it)` → un solo link verso `https://b.it` (23-C04).
 - Tutti i campi riletti sono `readonly` → il corpo non ha `customData` (23-C07, 23-C11).
