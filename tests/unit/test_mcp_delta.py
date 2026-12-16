@@ -1135,3 +1135,52 @@ def test_port_without_a_scheme_is_not_a_link() -> None:
 # criterio: 25-C05
 def test_empty_address_is_plain_text() -> None:
     assert _ops("[x]()") == [{"insert": "x\n"}]
+
+
+# criterio: 25-C06
+@pytest.mark.parametrize("attributes", [{}, _BOLD, {"italic": True}], ids=["", "b", "i"])
+@pytest.mark.parametrize("url", [*_FORBIDDEN, "JavaScript:a", "esempio.it:8080/a"])
+def test_saved_link_with_another_scheme_is_read_as_lost(
+    url: str, attributes: dict[str, Any]
+) -> None:
+    ops = [{"insert": "Vedi "}, _link("testo", url, **attributes), {"insert": " qui\n"}]
+    text, lost = delta_to_markdown(json.dumps({"ops": ops}))
+    assert lost is True
+    assert url in text
+    rewritten = _ops(text)
+    assert _linked_text(rewritten) == []
+    assert _text(rewritten) == f"Vedi [testo]({url}) qui\n"
+    # Il testo letterale, riletto, è stabile e non perde più niente.
+    again, lost = delta_to_markdown(json.dumps({"ops": rewritten}))
+    assert lost is False
+    assert _ops(again) == rewritten
+
+
+# criterio: 25-C06
+def test_saved_link_whose_text_is_the_address_is_read_as_lost() -> None:
+    text, lost = delta_to_markdown({"ops": [_link(_JS), _NL]})
+    assert lost is True
+    assert _ops(text) == [{"insert": f"<{_JS}>\n"}]
+
+
+# criterio: 25-C06
+def test_emphasis_next_to_a_forbidden_link_leaves_no_asterisks() -> None:
+    """Un'enfasi che il Markdown non regge si toglie anche nella riga di un link non ammesso."""
+    ops = [
+        {"insert": "a"},
+        {"insert": "(b)", "attributes": _BOLD},
+        {"insert": "c "},
+        _link("x", _JS),
+        _NL,
+    ]
+    text, lost = delta_to_markdown({"ops": ops})
+    assert lost is True
+    assert "*" not in text
+    assert _text(_ops(text)) == f"a(b)c [x]({_JS})\n"
+
+
+# criterio: 25-C07
+def test_saved_link_to_www_is_read_without_loss_and_rewritten_with_https() -> None:
+    text, lost = delta_to_markdown({"ops": [_link("x", "www.esempio.it"), _NL]})
+    assert (text, lost) == ("[x](www.esempio.it)", False)
+    assert _ops(text) == [_link("x", "https://www.esempio.it"), _NL]

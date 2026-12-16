@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import functools
 import html
+import itertools
 import json
 import re
 from collections.abc import Callable
@@ -468,6 +469,8 @@ class _Reader:
     def _inline(self, attributes: Attributes) -> Attributes:
         if set(attributes) - _INLINE_KEYS - _LINE_KEYS:
             self.lost = True
+        if "link" in attributes and not _allowed_link(str(attributes["link"])):
+            self.lost = True  # riscritto, sarà testo letterale (spec 25)
         return {
             key: str(value) if key == "link" else True
             for key, value in attributes.items()
@@ -578,12 +581,30 @@ def _reads_back(markdown: str, runs: list[Run]) -> bool:
     """Dice se ``markdown``, riletto come paragrafo, dà di nuovo ``runs``.
 
     Gli indirizzi nudi si confrontano come testo: che alla riscrittura diventino link non è
-    formattazione persa (spec 23).
+    formattazione persa (spec 23). I link si confrontano come la scrittura li produce (spec 25).
     """
-    expected = _DeltaBuilder()
-    for text, attributes in runs:
-        expected.insert(text, attributes)
-    return _flat(_build(markdown).ops) == _flat(expected.ops)
+    return _flat(_build(markdown).ops) == _flat(_as_written(runs))
+
+
+def _as_written(runs: list[Run]) -> list[Op]:
+    """Le operazioni che la scrittura produce per ``runs``, con i link non ammessi come testo."""
+    builder = _DeltaBuilder()
+    emphasis = ("bold", "italic")
+    for (url, *_), group in itertools.groupby(
+        runs, key=lambda run: tuple(run[1].get(key) for key in ("link", *emphasis))
+    ):
+        items = list(group)
+        if url and not _allowed_link(url):
+            outer = {key: items[0][1].get(key) for key in emphasis}
+            before, after = _literal_link("".join(text for text, _ in items), url)
+            builder.insert(before, outer)
+            for text, attributes in items:
+                builder.insert(text, {**attributes, "link": None})
+            builder.insert(after, outer)
+            continue
+        for text, attributes in items:
+            builder.insert(text, {**attributes, "link": _link_url(url)} if url else attributes)
+    return builder.ops
 
 
 def _lstrip(runs: list[Run]) -> list[Run]:
@@ -727,6 +748,7 @@ def delta_to_markdown(delta: Any) -> tuple[str, bool]:
     Accetta ``{"ops": [...]}`` o la lista nuda, come stringa JSON o già letti. Ciò che il
     sottoinsieme non rappresenta (sottolineato, colori, titoli dal terzo livello, menzioni,
     immagini, ...) si perde e il secondo valore è ``True``; un delta illeggibile dà testo vuoto.
+    Un link con uno schema non ammesso torna intero, ma conta come formattazione persa.
     """
     if delta is None or delta == "":
         return "", False

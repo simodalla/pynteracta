@@ -15,7 +15,7 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
   2. Aggiungere il controllo dello schema e `https://` davanti a `www.`.
   3. Scrivere il testo letterale per i link non ammessi.
 
-### [ ] T02 – Lettura dei link non ammessi
+### [x] T02 – Lettura dei link non ammessi
 
 - Criteri: 25-C06, 25-C07
 - Dipende da: T01
