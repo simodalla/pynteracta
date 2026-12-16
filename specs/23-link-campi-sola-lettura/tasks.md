@@ -106,7 +106,7 @@ soli test, `docs:` per i soli documenti. Nei test solo indirizzi e dati finti (`
   3. aggiornare l'aiuto dei due comandi e gli snapshot;
   4. commit `fix(cli): posts edit non rimanda i campi di sola lettura (23-T07)`.
 
-### [ ] T08 – `posts copy` e avviso
+### [x] T08 – `posts copy` e avviso
 
 - Criteri: 23-C13; 23-C11 e 23-C12 per la copia
 - Dipende da: T07

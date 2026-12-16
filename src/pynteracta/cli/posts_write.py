@@ -225,6 +225,40 @@ def _writable_base(
     return drop_readonly(base, readonly_fields(client.communities.post_definition(community_id)))
 
 
+def _copy_readonly(
+    client: InteractaClient, base: dict[str, Any], post_id: int
+) -> dict[int, str | None]:
+    """I campi ``readonly`` della community del post da copiare.
+
+    ``post-data-for-copy`` non dice la community: si legge dal dettaglio del post, e solo se ci
+    sono campi custom da controllare.
+    """
+    if not base.get("customData"):
+        return {}
+    community_id = client.posts.get(post_id).community_id
+    if community_id is None:
+        return {}
+    return readonly_fields(client.communities.post_definition(community_id))
+
+
+def _warn_not_copied(
+    base: dict[str, Any], sent: dict[str, Any], readonly: dict[int, str | None]
+) -> None:
+    """Avvisa, sullo standard error, dei campi ``readonly`` compilati che la copia non ha.
+
+    Solo id ed etichetta: il valore non si ripete.
+    """
+    read: dict[str, Any] = base.get("customData") or {}
+    given: dict[str, Any] = sent.get("customData") or {}
+    names = [
+        f"{field_id} ({label})" if label else str(field_id)
+        for field_id, label in readonly.items()
+        if read.get(str(field_id)) not in (None, "", []) and str(field_id) not in given
+    ]
+    if names:
+        typer.echo(f"Read-only fields not copied: {', '.join(names)}.", err=True)
+
+
 def _merge_screen_data(
     base: dict[str, Any], json_part: dict[str, Any], flags: dict[str, Any]
 ) -> dict[str, Any]:
@@ -826,9 +860,11 @@ def posts_copy(  # noqa: PLR0913
     """Copy a custom post into a new one, changing the fields you mention.
 
     The post is read first (post-data-for-copy); title, description, custom data, visibility
-    and announcement are copied unless a flag or --json overrides them. --attach uploads files
-    and adds them to the copy (a failed upload exits with code 11 and nothing is copied). The
-    result shows the new post. A 409 exits with code 9 and is never retried.
+    and announcement are copied unless a flag or --json overrides them. Custom fields the
+    community declares read-only are not copied, unless you give them: a warning on stderr
+    names the ones that had a value. --attach uploads files and adds them to the copy (a
+    failed upload exits with code 11 and nothing is copied). The result shows the new post. A
+    409 exits with code 9 and is never retried.
     """
     state: CliState = ctx.obj
     console = make_console(state)
@@ -843,8 +879,10 @@ def posts_copy(  # noqa: PLR0913
         with build_client(state) as client:
             form = client.posts.get_for_copy(post_id)
             token = _token_or_exit(occ_token if occ_token is not None else form.occ_token, post_id)
+            base = copy_base(form)
+            readonly = _copy_readonly(client, base, post_id)
             merged = _patch_body(
-                copy_base(form),
+                drop_readonly(base, readonly),
                 json_part,
                 custom_flags,
                 description=description,
@@ -872,6 +910,8 @@ def posts_copy(  # noqa: PLR0913
             export_format=export_format,
             console=console,
         )
+        if not state.quiet:
+            _warn_not_copied(base, merged, readonly)
         raise typer.Exit(EXIT_SUCCESS)
     except InteractaError as exc:
         raise handle_error(exc, console=console, resource=f"Post {post_id}") from exc
