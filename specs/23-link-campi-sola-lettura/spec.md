@@ -1,6 +1,6 @@
 # 23 – Indirizzi nudi come link e campi di sola lettura
 
-Stato: approvata
+Stato: chiusa
 Branch: `m47_link_campi_sola_lettura`
 Requisiti del PRD: RF-021b, RF-027b, RF-031b, RF-031c, RF-031d
 Dipende da: 03, 15, 17
