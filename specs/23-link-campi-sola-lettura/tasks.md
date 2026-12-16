@@ -157,7 +157,7 @@ soli test, `docs:` per i soli documenti. Nei test solo indirizzi e dati finti (`
      lo omette: da provare se una community ne dichiara uno;
   4. fatto: il 24531 è eliminato (alla rilettura `404`).
 
-### [ ] T11 – Chiusura: PRD
+### [x] T11 – Chiusura: PRD
 
 - Criteri: nessuno nuovo (porta nel PRD le precisazioni della spec)
 - Dipende da: T09

@@ -206,7 +206,12 @@ più `*_raw`, comando CLI, test unit e contract).
   - RF-021b. `posts edit`, `posts edit-custom-data` e `posts copy` in CLI sono patch: rileggono i
     dati propedeutici e rimandano i campi non indicati; `--custom-data` e `--screen-data`
     sovrascrivono chiave per chiave; `--occ-token` e `--screen-occ-token` impongono solo il token.
-    *(Spec 03.)*
+    *(Spec 03.)* I campi custom che la definizione dei post dichiara `readonly` non si rimandano,
+    perché Interacta rifiuta la scrittura che ne contiene uno (`400 READONLY_FIELD`); un valore
+    dato con `--custom-data` o `--json` parte comunque. La definizione si legge prima di upload e
+    scrittura, solo se ci sono campi custom riletti: se la lettura fallisce non si scrive nulla.
+    `posts copy` avvisa sullo standard error, con id ed etichetta e senza il valore, dei campi
+    `readonly` compilati che la copia non ha. *(Precisato dalla spec 23, 2026-12-16.)*
   - RF-021c. `edit_attachments` e gli `attachments` di `create`, `edit`, `copy`, `add_comment`
     accettano riferimenti già noti al server e, dalla spec 04, i file appena caricati
     (`UploadedAttachment`, RF-024); `posts edit-attachments` in CLI è arrivato con la spec 04
@@ -467,7 +472,9 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     `deleted` quando Interacta li dà, senza altri metadati del workflow né link. *(Precisato
     dalla spec 17, 2026-12-05.)* `get_post_definition` restituisce anche
     `workflow_screen_fields`: id, etichetta e tipo di ogni campo delle schermate del workflow
-    (RF-007b), una lista vuota senza workflow. *(Precisato dalla spec 20, 2026-12-13.)*
+    (RF-007b), una lista vuota senza workflow. *(Precisato dalla spec 20, 2026-12-13.)* Ogni campo custom
+    di `get_post_definition` porta `readonly`, vero o falso. *(Precisato dalla spec 23,
+    2026-12-16.)*
   - RF-027c. Scritture dei task solo con `--enable-task-writes`, mai da variabile d'ambiente o
     profilo: `create_task` (titolo, scadenza con fuso e assegnatario obbligatori),
     `edit_task` come patch con rilettura e token di concorrenza del modello, `delete_task`
@@ -630,7 +637,10 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     effetto anche con i soli task accesi; l'allowlist resta facoltativa con i soli task.
     *(Precisato da [ADR 0008](adr/0008-scritture-dei-task-nel-tetto-del-server-mcp.md),
     2026-12-07; realizzato dalla spec 18, 2026-12-07: le descrizioni di `create_task`,
-    `edit_task` e `delete_task` nominano il limite.)*
+    `edit_task` e `delete_task` nominano il limite.)* Un valore, anche `null`, per un campo
+    custom `readonly` è rifiutato prima dell'invio, e un obbligatorio `readonly` vuoto non blocca
+    la scrittura; gli screen del workflow non guardano `readonly`. *(Precisato dalla spec 23,
+    2026-12-16.)*
   - RF-031c. Strumenti: `get_post_capabilities` sempre attivo; `add_comment`; `create_post`
     (titolo, descrizione, campi custom, bozza; visibilità, annuncio e stato iniziale quelli
     predefiniti di Interacta), `edit_post` come patch con rilettura e token del modello, che non
@@ -638,7 +648,8 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     `execute_workflow_operation` sulle sole transizioni permesse, `edit_workflow_screen` come
     patch, `get_workflow_screen`. `client_uid` generato dal server per post e commenti. Una
     forma d'ingresso unica dei campi, quella restituita dalle letture per la modifica. *(Spec
-    15, 2026-12-02.)*
+    15, 2026-12-02.)* `edit_post` non rimanda i campi custom `readonly` riletti, e
+    `get_post_for_edit` dice per ogni campo se lo è. *(Precisato dalla spec 23, 2026-12-16.)*
   - RF-031d. Testo in Markdown per descrizioni dei post, commenti e campi `DELTA_AREA`,
     convertito nel delta di Interacta per il sottoinsieme della spec 15 (paragrafi, a capo,
     grassetto, corsivo, link, elenchi su due livelli, titoli di primo e secondo livello,
@@ -650,7 +661,10 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     [ADR 0007](adr/0007-titoli-markdown-delle-scritture-mcp-in-grassetto.md), 2026-12-05.)* Un
     titolo dentro una voce di elenco o una citazione resta nella voce o nella citazione; una
     riga di cui la lettura toglie il rientro iniziale dà `formatting_lost`. *(Precisato dalla
-    spec 17, 2026-12-05.)*
+    spec 17, 2026-12-05.)* Un indirizzo nudo `http://`, `https://` o `www.` (con `https://`
+    davanti) diventa un link, senza la punteggiatura finale; restano testo quelli in codice,
+    immagini ed email. Un indirizzo letto come testo non dà `formatting_lost`. *(Precisato dalla
+    spec 23, 2026-12-16.)*
   - RF-031e. Errori delle scritture a gruppi: `write_not_allowed`, `write_limit_reached`, mai
     esito sconosciuto; suggerimenti di `conflict` e `unknown_outcome` propri di ogni
     strumento, con il `client_uid` dove c'è. *(Spec 15, 2026-12-02.)*
@@ -1045,3 +1059,5 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
 - 2026-12-15: [spec 22](22-sito-zensical/spec.md) (sito della documentazione con Zensical):
   RNF-006 realizzato nella parte di ADR 0009. Le pagine italiane prendono l'ancora inglese
   anche sul titolo di livello 1. Nessun requisito nuovo.
+- 2026-12-16: [spec 23](23-link-campi-sola-lettura/spec.md) (indirizzi nudi come link e campi di
+  sola lettura): RF-021b, RF-027b, RF-031b, RF-031c e RF-031d precisati. Nessun requisito nuovo.
