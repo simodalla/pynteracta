@@ -67,8 +67,9 @@ EDIT_SCREEN_PATH = (
 MARKDOWN = (
     "Text is Markdown: blank lines and line breaks, **bold**, *italic*, [links](url), bullet "
     "and numbered lists (also nested), `>` quotes and `inline code` are converted; bare "
-    "`http://`, `https://` and `www.` addresses become links; `#` headings of any level become "
-    "bold lines; anything else stays literal text."
+    "`http://`, `https://` and `www.` addresses become links; only `http`, `https` and `mailto` "
+    "links, or links without a scheme, are kept as links; `#` headings of any level become bold "
+    "lines; anything else stays literal text."
 )
 CONFIRM = "Ask the person to confirm before writing."
 

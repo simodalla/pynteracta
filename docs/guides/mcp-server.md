@@ -236,6 +236,12 @@ the link, and an address inside code stays text. Addresses separated by `,`, `;`
 spaces become separate links. An address with a pair of `*` or backticks in it is read as
 formatting: write it as `<https://…>` to keep it whole.
 
+A link, written as `[text](url)` or `<url>`, stays a link only with the `http`, `https` or `mailto`
+scheme, or without a scheme (`/post/1`); `[text](www.…)` gets `https://` in front. A link with any
+other scheme, such as `javascript:`, `data:` or `tel:`, is sent as literal text: the post shows both
+the text and the address, and nothing to click. An address with a port needs its scheme:
+`https://example.com:8080`, not `example.com:8080`.
+
 Everything else (code blocks, tables, images, strikethrough, HTML) stays as literal text. The
 web interface of Interacta shows a quote as a normal paragraph. Task descriptions stay plain
 text.
@@ -244,7 +250,8 @@ Text read back for editing comes as Markdown. When it had formatting Markdown ca
 (underline, colours, mentions, images…) the tools answer `formatting_lost: true`: writing that
 text back loses that formatting. `edit_post` without a description keeps the description as it
 is. An address that was plain text does not count as lost formatting; it becomes a link if you
-write that text back.
+write that text back. A saved link with a scheme that is not allowed comes back whole, with
+`formatting_lost: true`: writing it back turns it into literal text.
 
 ### Who is notified
 

@@ -667,7 +667,11 @@ ogni spec che li realizza ne precisa i dettagli e aggiunge i sottorequisiti.
     spec 23, 2026-12-16.)* La punteggiatura finale comprende le virgolette tipografiche di chiusura
     e i puntini; `|` chiude l'indirizzo, e `,` o `;` attaccati a un altro indirizzo separano due
     link; un `_` seguito da punteggiatura può chiudere l'enfasi. *(Precisato dalla revisione della
-    spec 23, 2026-12-16, branch `bugfix_indirizzi_link`.)*
+    spec 23, 2026-12-16, branch `bugfix_indirizzi_link`.)* Un link scritto (`[testo](url)`, `<url>`,
+    per riferimento) resta un link solo con schema `http`, `https` o `mailto`, o senza schema, e
+    `www.` prende `https://`; con ogni altro schema, come `javascript:`, è testo letterale. In
+    lettura un link già salvato con uno schema non ammesso torna intero, con `formatting_lost`.
+    *(Precisato dalla spec 25, 2026-12-16.)*
   - RF-031e. Errori delle scritture a gruppi: `write_not_allowed`, `write_limit_reached`, mai
     esito sconosciuto; suggerimenti di `conflict` e `unknown_outcome` propri di ogni
     strumento, con il `client_uid` dove c'è. *(Spec 15, 2026-12-02.)*
@@ -1075,3 +1079,5 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   sezioni): RNF-006 realizzato nella parte di ADR 0010. Nessun requisito nuovo.
 - 2026-12-16: revisione della spec 23 (branch `bugfix_indirizzi_link`): RF-031d precisato sulla
   fine degli indirizzi nudi. Nessun requisito nuovo.
+- 2026-12-16: [spec 25](25-schemi-link/spec.md) (schemi ammessi nei link Markdown): RF-031d
+  precisato. Nessun requisito nuovo.
