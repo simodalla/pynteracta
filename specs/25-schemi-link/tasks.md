@@ -24,7 +24,7 @@ Spec: [spec.md](spec.md) · Piano: [plan.md](plan.md)
   1. Scrivere i test; quelli di 25-C06 si eseguono anche sul codice precedente a T01.
   2. Segnare `formatting_lost` e adeguare il confronto della rilettura.
 
-### [ ] T03 – Strumenti e descrizioni
+### [x] T03 – Strumenti e descrizioni
 
 - Criteri: 25-C08, 25-C09
 - Dipende da: T01
