@@ -1,11 +1,25 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.22.6] - 2026-12-17
+
+### Documentation
+
+- Aggiornamento del CHANGELOG per v0.22.5
+- Numero delle ancore della CLI corretto in PROGRESS
+- Release v0.22.6, riga di ROADMAP a shipped
+
+### Fixes
+
+- **cli**: Config set scrive nel profilo corrente
+- Errori leggibili e senza valori per i profili incompleti
+
 ## [0.22.5] - 2026-12-16
 
 ### Documentation
 
 - Aggiornamento del CHANGELOG per v0.22.4
+- Pagina della CLI divisa in sezioni, con esempi e ricette
 - Spec 25, schemi ammessi nei link Markdown
 - Piano della spec 25, schemi ammessi nei link Markdown
 - Task della spec 25, schemi ammessi nei link Markdown
