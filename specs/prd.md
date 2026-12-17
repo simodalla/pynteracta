@@ -167,6 +167,10 @@ toccano.
     account) lavora sul profilo corrente di `config.toml`; un `InteractaClient` che risolve da
     sé il profilo usa il nome del profilo corrente per la sessione Google e per la chiave della
     cache del token. *(Spec 10, 2026-11-21.)*
+  - RF-016c. Senza `--profile`, `config set` scrive nel profilo corrente di `config.toml`, lo
+    stesso che legge `config get`; senza `current_profile` nel file vale `default`. Funziona
+    anche su un file che non supera la convalida, così lo si può riparare. *(Deciso dal
+    maintainer il 2026-12-17, branch `bugfix_config_set_profilo`.)*
   - RF-016d. Un problema di configurazione (file illeggibile, profilo mancante, senza `base_url` o
     con un valore non valido) è in CLI un messaggio che nomina profilo e campi, mai i valori, con
     exit code `2` (`1` per `auth logout`); se manca `base_url` il messaggio dà il comando per
@@ -1089,6 +1093,7 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   fine degli indirizzi nudi. Nessun requisito nuovo.
 - 2026-12-16: [spec 25](25-schemi-link/spec.md) (schemi ammessi nei link Markdown): RF-031d
   precisato. Nessun requisito nuovo.
+- 2026-12-17: correzione di `config set` senza una spec (branch `bugfix_config_set_profilo`):
+  nuovo RF-016c, il profilo su cui scrive senza `--profile`.
 - 2026-12-17: profili incompleti senza una spec (branch `bugfix_profilo_incompleto`): nuovo
-  RF-016d, errori di configurazione leggibili e limitati al profilo in uso. RF-016c è della
-  correzione di `config set`, su un altro branch.
+  RF-016d, errori di configurazione leggibili e limitati al profilo in uso.
