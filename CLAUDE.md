@@ -148,7 +148,7 @@ uv run python scripts/docs_site.py serve  # docs site: build, then serve on 127.
 
 | Module | Role |
 |---|---|
-| `config.py` | `Profile` + `Config` pydantic models; `load_config()` / `resolve_profile()` with 4-level precedence: defaults < file < env < CLI overrides; `resolve_profile_name()` (current profile as default), `write_profile_fields()` (tomlkit) |
+| `config.py` | `Profile` + `Config` pydantic models; `load_config()` / `resolve_profile()` with 4-level precedence: defaults < file < env < CLI overrides; `resolve_profile_name()` (current profile as default), `write_profile_fields()` (tomlkit); only the profile in use is validated (`load_config()` validates them all), and `checked_profile()` turns every configuration problem into a `ConfigurationError` without values |
 | `urls.py` | `build_api_base()` normalization + `WebUrls` helper for deep-link URLs |
 | `exceptions.py` | Error hierarchy rooted at `InteractaError`; every exception carries `status_code`, `request_method`, `request_url`, `response_body`, `request_id` |
 | `auth.py` | `ServiceAccountKey`, `TokenManager`, `GoogleOAuth2TokenManager`, `FileTokenCache` / `MemoryTokenCache`; `clear_cached_token()` used by logout and login |

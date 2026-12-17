@@ -907,6 +907,34 @@ class TestAuthLoginGoogleBrowser:
         assert memory_keychain.entries[client_secret_entry(CLIENT_ID)] == CLIENT_SECRET
         assert CLIENT_SECRET not in result.output
 
+    @respx.mock
+    def test_incomplete_profile_takes_the_current_connection(
+        self,
+        runner: CliRunner,
+        tmp_path: Path,
+        memory_keychain: MemoryKeychain,
+        fake_browser: FakeBrowser,
+    ) -> None:
+        """RF-016d: un profilo senza ``base_url`` è trattato come uno nuovo."""
+        _mock_browser_login()
+        config_file = _browser_config(tmp_path, extra='\n[profiles.broken]\nlog_level = "DEBUG"\n')
+        result = _login(
+            runner,
+            config_file,
+            "--profile",
+            "broken",
+            "--google-client-id",
+            CLIENT_ID,
+            "--client-secret-stdin",
+            stdin=CLIENT_SECRET + "\n",
+        )
+        fake_browser.join()
+        assert result.exit_code == 0, result.output
+        profile = load_config(config_file).profiles["broken"]
+        assert str(profile.base_url) == "https://api.example.com/"
+        assert profile.log_level == "DEBUG"
+        assert session_entry(_API_BASE, "broken") in memory_keychain.entries
+
     # criterio: 10-C02
     @respx.mock
     def test_browser_failure_prints_url(

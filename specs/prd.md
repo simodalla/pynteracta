@@ -167,6 +167,14 @@ toccano.
     account) lavora sul profilo corrente di `config.toml`; un `InteractaClient` che risolve da
     sé il profilo usa il nome del profilo corrente per la sessione Google e per la chiave della
     cache del token. *(Spec 10, 2026-11-21.)*
+  - RF-016d. Un problema di configurazione (file illeggibile, profilo mancante, senza `base_url` o
+    con un valore non valido) è in CLI un messaggio che nomina profilo e campi, mai i valori, con
+    exit code `2` (`1` per `auth logout`); se manca `base_url` il messaggio dà il comando per
+    impostarlo. Si convalida solo il profilo in uso, dopo variabili d'ambiente e flag, che lo
+    possono completare: un altro profilo non valido non ferma i comandi né il server MCP.
+    `auth login` usa la connessione del profilo su cui lavora; a uno nuovo o senza `base_url` dà
+    quella del profilo corrente. *(Deciso dal maintainer il 2026-12-17, branch
+    `bugfix_profilo_incompleto`.)*
 - RF-017. Audit log opzionale delle chiamate API (`audit_log`), su console o su file JSON lines
   rotante (`audit_log_file`, `audit_log_max_bytes`, `audit_log_backups`); i body sono registrati
   solo con `audit_log_bodies`; `audit_log_raw` disattiva la redazione sul solo canale di logging,
@@ -1081,3 +1089,6 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   fine degli indirizzi nudi. Nessun requisito nuovo.
 - 2026-12-16: [spec 25](25-schemi-link/spec.md) (schemi ammessi nei link Markdown): RF-031d
   precisato. Nessun requisito nuovo.
+- 2026-12-17: profili incompleti senza una spec (branch `bugfix_profilo_incompleto`): nuovo
+  RF-016d, errori di configurazione leggibili e limitati al profilo in uso. RF-016c è della
+  correzione di `config set`, su un altro branch.

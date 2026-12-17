@@ -8,6 +8,7 @@ CLI-flag overrides are applied in M6 via the ``overrides`` dict of
 from __future__ import annotations
 
 import os
+import shlex
 import sys
 import tomllib
 from collections.abc import Mapping
@@ -16,12 +17,17 @@ from typing import Any, Literal
 
 import platformdirs
 import tomlkit
-from pydantic import BaseModel, HttpUrl, field_validator
+from pydantic import BaseModel, ConfigDict, HttpUrl, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from pynteracta.exceptions import ConfigurationError
 
 
 class Profile(BaseModel):
     """Active connection profile."""
+
+    # I valori in ingresso possono essere segreti (``google_oauth2_token``): mai negli errori.
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     base_url: HttpUrl
     base_path: str = "/portal"
@@ -56,10 +62,25 @@ class Profile(BaseModel):
 class Config(BaseModel):
     """Top-level config; maps profile names to :class:`Profile` objects."""
 
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     current_profile: str = "default"
     profiles: dict[str, Profile] = {}
     # Tabella ``[mcp_server]`` del server MCP di rete, conservata così com'è: la convalida
     # solo l'avvio in rete, così una chiave sbagliata non rompe gli altri comandi (spec 14).
+    mcp_server: dict[str, Any] = {}
+
+
+class ConfigFile(BaseModel):
+    """``config.toml`` con i profili così come sono scritti, senza convalidarli.
+
+    Serve a chi lavora su un solo profilo: gli altri possono essere incompleti (RF-016d).
+    """
+
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    current_profile: str = "default"
+    profiles: dict[str, dict[str, Any]] = {}
     mcp_server: dict[str, Any] = {}
 
 
@@ -71,7 +92,9 @@ class _EnvSettings(BaseSettings):
     ``PYNTERACTA_<FIELD_NAME_UPPER>`` pattern with ``env_prefix``.
     """
 
-    model_config = SettingsConfigDict(env_prefix="PYNTERACTA_", env_ignore_empty=True)
+    model_config = SettingsConfigDict(
+        env_prefix="PYNTERACTA_", env_ignore_empty=True, hide_input_in_errors=True
+    )
 
     base_url: str | None = None
     base_path: str | None = None
@@ -163,15 +186,20 @@ def write_profile_fields(
 def load_config(config_file: Path | None = None) -> Config:
     """Load :class:`Config` from a TOML file.
 
-    Falls back to an empty config (no profiles) if the file does not exist.
+    Falls back to an empty config (no profiles) if the file does not exist. Every profile is
+    validated: use :func:`resolve_profile` to work on a single one.
     """
+    return Config.model_validate(_read_toml(config_file))
+
+
+def _read_toml(config_file: Path | None) -> dict[str, Any]:
     path = config_file_path(config_file)
+    return tomllib.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
-    if not path.exists():
-        return Config()
 
-    raw = tomllib.loads(path.read_text(encoding="utf-8"))
-    return Config.model_validate(raw)
+def read_config_file(config_file: Path | None = None) -> ConfigFile:
+    """``config.toml`` senza convalidare i profili; vuoto se il file non esiste."""
+    return ConfigFile.model_validate(_read_toml(config_file))
 
 
 def resolve_profile_name(profile_name: str | None, config_file: Path | None = None) -> str:
@@ -181,7 +209,7 @@ def resolve_profile_name(profile_name: str | None, config_file: Path | None = No
     risolve da sé il profilo, così sessione e cache finiscono dove i comandi le cercano
     (RF-016b).
     """
-    return profile_name or load_config(config_file).current_profile
+    return profile_name or read_config_file(config_file).current_profile
 
 
 def resolve_profile(
@@ -192,6 +220,9 @@ def resolve_profile(
 ) -> Profile:
     """Resolve the active :class:`Profile` with precedence: defaults < file < env < overrides.
 
+    Only the requested profile is validated, after env and overrides are applied: they can
+    complete it, and the other profiles of the file do not matter.
+
     Args:
         profile_name: Profile to load; defaults to ``config.current_profile``.
         config_file: Path to ``config.toml``; None uses the platform default or
@@ -199,16 +230,13 @@ def resolve_profile(
         overrides: Explicit field overrides (highest precedence; used by CLI flags in M6).
 
     Raises:
-        KeyError: If ``profile_name`` is not found in the config and no ``base_url`` can
-            be resolved from env or overrides.
-        pydantic.ValidationError: If the merged data does not satisfy :class:`Profile`.
+        pydantic.ValidationError: If the merged data does not satisfy :class:`Profile`, for
+            example when no ``base_url`` comes from the file, env or overrides.
     """
-    config = load_config(config_file)
+    config = read_config_file(config_file)
     name = profile_name or config.current_profile
 
-    profile_data: dict[str, Any] = {}
-    if name in config.profiles:
-        profile_data = config.profiles[name].model_dump(exclude_none=True)
+    profile_data: dict[str, Any] = dict(config.profiles.get(name, {}))
 
     env = _EnvSettings()
     profile_data.update(env.to_profile_overrides())
@@ -217,3 +245,67 @@ def resolve_profile(
         profile_data.update({k: v for k, v in overrides.items() if v is not None})
 
     return Profile.model_validate(profile_data)
+
+
+def checked_config_file(config_file: Path | None = None) -> ConfigFile:
+    """Come :func:`read_config_file`, ma ogni problema diventa :class:`ConfigurationError`."""
+    path = config_file_path(config_file)
+    try:
+        return read_config_file(config_file)
+    except tomllib.TOMLDecodeError as exc:
+        # Il messaggio di tomllib dice il tipo di errore e la posizione, non i valori.
+        msg = f"Cannot read the configuration file {path}: {exc}."
+    except (OSError, UnicodeDecodeError) as exc:
+        msg = f"Cannot read the configuration file {path}: {type(exc).__name__}."
+    except ValidationError as exc:
+        msg = f"Invalid configuration file {path}: {_validation_summary(exc)}."
+    raise ConfigurationError(msg)
+
+
+def checked_profile(
+    profile_name: str | None = None,
+    config_file: Path | None = None,
+    *,
+    overrides: dict[str, Any] | None = None,
+) -> tuple[str, Profile]:
+    """Nome e profilo come :func:`resolve_profile`, con errori leggibili (RF-016d).
+
+    Raises:
+        ConfigurationError: file illeggibile, oppure profilo mancante, incompleto o non valido.
+            Il messaggio nomina profilo e campi, mai i valori, e dice come rimediare a un
+            ``base_url`` mancante.
+    """
+    config = checked_config_file(config_file)
+    name = profile_name or config.current_profile
+    try:
+        return name, resolve_profile(name, config_file, overrides=overrides)
+    except ValidationError as exc:
+        if any((e["loc"], e["type"]) == (("base_url",), "missing") for e in exc.errors()):
+            msg = _missing_base_url(name, config_file, in_file=name in config.profiles)
+        elif exc.title == _EnvSettings.__name__:
+            msg = f"Invalid environment variable PYNTERACTA_*: {_validation_summary(exc)}."
+        else:
+            msg = f"Invalid profile '{name}': {_validation_summary(exc)}."
+    raise ConfigurationError(msg)
+
+
+def _missing_base_url(name: str, config_file: Path | None, *, in_file: bool) -> str:
+    command = "pynteracta"
+    if config_file is not None:
+        command += f" --config-file {shlex.quote(str(config_file))}"
+    if in_file:
+        return (
+            f"Profile '{name}' has no base_url. Set it with: "
+            f"{command} config set base_url URL --profile {shlex.quote(name)}"
+        )
+    return (
+        f"Profile '{name}' not found in {config_file_path(config_file)} and no base_url given. "
+        f"Add it with: {command} config add-profile {shlex.quote(name)} --base-url URL"
+    )
+
+
+def _validation_summary(exc: ValidationError) -> str:
+    """Campi e motivi di un errore di validazione, senza i valori (possono essere segreti)."""
+    return "; ".join(
+        f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}" for error in exc.errors()
+    )

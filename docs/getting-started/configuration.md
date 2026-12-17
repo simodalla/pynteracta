@@ -51,6 +51,10 @@ pynteracta config set service_account_key ~/.config/pynteracta/sa-staging.json
 pynteracta config list
 ```
 
+Every profile needs a `base_url`, from the file, `PYNTERACTA_BASE_URL` or `--base-url`. Without
+one, a command that uses the profile stops with exit code `2` and shows the command that sets it.
+A profile that is incomplete or has a wrong value stops only the commands that use it.
+
 ## Environment variables
 
 | Variable | Profile field |

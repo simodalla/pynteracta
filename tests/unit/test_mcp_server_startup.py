@@ -84,6 +84,12 @@ class TestStartup:
         with pytest.raises(ConfigurationError, match="base_url"):
             mcp_server.build_server("empty", config_file=config_file)
 
+    def test_other_incomplete_profile_does_not_stop_the_server(self, tmp_path: Path) -> None:
+        """RF-016d: conta solo il profilo del server."""
+        config_file = write_config(tmp_path, extra='\n[profiles.empty]\ntoken_cache = "memory"\n')
+        server = mcp_server.build_server(SA_PROFILE, config_file=config_file)
+        assert server.name == "interacta"
+
     def test_unreadable_config_is_a_configuration_error(self, tmp_path: Path) -> None:
         config_file = tmp_path / "config.toml"
         config_file.write_text("this is = not [valid toml", encoding="utf-8")
