@@ -2917,5 +2917,37 @@ Patch al prossimo rilascio.
 
 ### Follow-up
 
-- Su un file nuovo, `config set` di una chiave diversa da `base_url` crea ancora un profilo senza
-  `base_url`, e la CLI mostra il `ValidationError` con la traccia invece di un messaggio leggibile.
+- ~~Su un file nuovo, `config set` di una chiave diversa da `base_url` crea ancora un profilo senza
+  `base_url`, e la CLI mostra il `ValidationError` con la traccia invece di un messaggio
+  leggibile.~~ Il messaggio è ora leggibile (sezione seguente).
+
+## Bugfix — Profili incompleti in `config.toml` — completata 2026-12-17
+
+Branch `bugfix_profilo_incompleto`. Nessuna spec, per decisione del maintainer. Nuovo RF-016d.
+Patch al prossimo rilascio.
+
+### Fatto
+
+- Un profilo senza `base_url`, o con un valore non valido, dà un messaggio con profilo, campo e
+  comando per rimediare, exit code `2`, al posto della traccia di un `ValidationError`. Lo stesso
+  per un file TOML illeggibile e per una variabile `PYNTERACTA_*` non valida.
+- Si convalida solo il profilo in uso, dopo variabili e flag: un altro profilo incompleto non ferma
+  più la CLI, il client né `mcp serve`, e `--base-url` o `auth login` completano quello in uso.
+- **Sicurezza:** l'errore di convalida mostrava in chiaro il `google_oauth2_token` del profilo o
+  dell'ambiente quando mancava `base_url` (`auth login`, `auth logout` e ogni comando che crea il
+  client). I modelli della configurazione non mettono più i valori negli errori, anche per chi usa
+  la libreria.
+- `auth login --profile X` con token statico o service account usa la connessione di `X` se ha un
+  `base_url`. Prima usava sempre quella del profilo corrente: convalidava le credenziali sul
+  tenant sbagliato e si fermava se il profilo corrente era incompleto.
+- Unit test nuovi, visti fallire sul codice precedente; guida di configurazione e pagina della CLI
+  aggiornate nelle due lingue.
+
+### Decisioni
+
+- `load_config()` resta stretta su tutti i profili; `resolve_profile()` e `InteractaClient`
+  sollevano ancora il `ValidationError` di pydantic. Gli errori leggibili (`ConfigurationError`)
+  stanno in `checked_profile()`, usata da CLI, login Google e server MCP.
+- `auth logout` conserva l'exit code `1`, fissato da un test di caratterizzazione.
+- Nessun avviso da `config set` e `config add-profile`: comparirebbe durante una normale
+  configurazione a passi.

@@ -37,9 +37,8 @@ from pynteracta.cli._write import read_secret
 from pynteracta.client import InteractaClient
 from pynteracta.config import (
     Profile,
-    load_config,
-    resolve_profile,
-    resolve_profile_name,
+    checked_config_file,
+    checked_profile,
     write_profile_fields,
 )
 from pynteracta.exceptions import ConfigurationError, InteractaError
@@ -130,7 +129,6 @@ def login(  # noqa: PLR0913
     state: CliState = ctx.obj
     console = make_console(state)
     config_path = config_path_from_state(state)
-    effective_profile = profile or resolve_profile_name(state.profile, state.config_file)
 
     integrated = [
         name
@@ -167,18 +165,12 @@ def login(  # noqa: PLR0913
         typer.echo("--google-client-file cannot be combined with --client-secret-stdin.", err=True)
         raise typer.Exit(2)
 
-    # Resolve connection info BEFORE writing the partial profile (load_config validates
-    # profiles strictly — a half-written entry with only an auth field would fail).
-    base_overrides = _profile_overrides(state)
+    # Resolve connection info BEFORE writing the partial profile (a half-written entry with only
+    # an auth field would not be usable).
     try:
-        base_profile = resolve_profile(
-            profile_name=state.profile,
-            config_file=state.config_file,
-            overrides=base_overrides,
-        )
-    except Exception as exc:
-        typer.echo(f"Cannot resolve base profile for login: {exc}", err=True)
-        raise typer.Exit(2) from exc
+        effective_profile, base_profile = _login_profiles(state, profile)
+    except ConfigurationError as exc:
+        raise handle_error(exc, console=console) from exc
 
     if use_google and static_token:
         _login_google(
@@ -214,6 +206,27 @@ def login(  # noqa: PLR0913
         )
 
 
+def _login_profiles(state: CliState, profile: str | None) -> tuple[str, Profile]:
+    """Il nome del profilo del login e quello che gli dà la connessione.
+
+    Un profilo con il suo ``base_url`` usa la propria; uno nuovo o incompleto quella del profilo
+    corrente, se ne ha una (come :func:`write_profile_fields`). Un profilo corrente incompleto
+    non ferma il login su un altro (RF-016d).
+    """
+    config = checked_config_file(state.config_file)
+    current = state.profile or config.current_profile
+    target = profile or current
+    source = target
+    if "base_url" not in config.profiles.get(target, {}) and "base_url" in config.profiles.get(
+        current, {}
+    ):
+        source = current
+    _, base_profile = checked_profile(
+        source, state.config_file, overrides=_profile_overrides(state)
+    )
+    return target, base_profile
+
+
 @dataclass(frozen=True)
 class _BrowserLoginOptions:
     client_id: str | None
@@ -232,9 +245,10 @@ def _show_auth_url(url: str) -> None:
 def _browser_login_overrides(
     state: CliState, effective_profile: str, base_profile: Profile
 ) -> dict[str, Any]:
-    """I flag globali, più la connessione del profilo di partenza se il profilo è nuovo."""
+    """I flag globali, più la connessione di partenza se il profilo è nuovo o incompleto."""
     overrides: dict[str, Any] = dict(_profile_overrides(state))
-    if effective_profile not in load_config(state.config_file).profiles:
+    profiles = checked_config_file(state.config_file).profiles
+    if "base_url" not in profiles.get(effective_profile, {}):
         overrides.setdefault("base_url", str(base_profile.base_url))
         overrides.setdefault("base_path", base_profile.base_path)
         overrides.setdefault("api_version", base_profile.api_version)
@@ -279,7 +293,7 @@ def _login_google_browser(
             secret=None,
         )
     try:
-        target = resolve_profile(effective_profile, state.config_file, overrides=overrides)
+        _, target = checked_profile(effective_profile, state.config_file, overrides=overrides)
         client_id = options.client_id or target.google_client_id
         if not client_id:
             raise ConfigurationError(google_login.NO_CLIENT_ID)
@@ -566,16 +580,13 @@ def logout(
 
     try:
         overrides = _profile_overrides(state)
-        profile_obj = resolve_profile(
-            profile_name=state.profile,
-            config_file=state.config_file,
-            overrides=overrides,
+        profile_name, profile_obj = checked_profile(
+            state.profile, state.config_file, overrides=overrides
         )
-    except Exception as exc:
+    except ConfigurationError as exc:
         typer.echo(f"Cannot resolve profile: {exc}", err=True)
         raise typer.Exit(1) from exc
 
-    profile_name = resolve_profile_name(state.profile, state.config_file)
     api_base = build_api_base(
         str(profile_obj.base_url), profile_obj.base_path, profile_obj.api_version
     )

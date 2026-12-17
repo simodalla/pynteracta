@@ -15,7 +15,7 @@ from rich.table import Table
 
 from pynteracta.api._utils import snake_to_camel
 from pynteracta.client import InteractaClient
-from pynteracta.config import config_file_path, load_config, resolve_profile
+from pynteracta.config import checked_profile, config_file_path, resolve_profile
 from pynteracta.exceptions import (
     AuthenticationError,
     ConcurrencyError,
@@ -190,16 +190,16 @@ def resolve_log_level(state: CliState) -> str:
 
 
 def build_client(state: CliState) -> InteractaClient:
-    """Construct InteractaClient from resolved CliState (applying precedence overrides)."""
-    overrides = _profile_overrides(state)
-    profile = resolve_profile(
-        profile_name=state.profile,
-        config_file=state.config_file,
-        overrides=overrides,
+    """Construct InteractaClient from resolved CliState (applying precedence overrides).
+
+    Un problema di configurazione è un ``ConfigurationError``, che i comandi mostrano con
+    :func:`handle_error`.
+    """
+    # The effective profile name makes the Google-OAuth2 token cache key match the one used by
+    # `auth logout` (state.profile or current_profile).
+    name, profile = checked_profile(
+        state.profile, state.config_file, overrides=_profile_overrides(state)
     )
-    # Resolve the effective profile name so the Google-OAuth2 token cache key matches the one
-    # used by `auth logout` (state.profile or current_profile).
-    name = state.profile or load_config(state.config_file).current_profile
 
     # Wire audit settings from the resolved profile (merged CLI flags are already in overrides).
     setup_default_logging(

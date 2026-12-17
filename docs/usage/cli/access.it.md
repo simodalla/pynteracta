@@ -255,6 +255,8 @@ Aggiunge un profilo. Non diventa quello corrente.
 pynteracta config add-profile staging --base-url https://staging.interacta.example.it
 ```
 
+Senza `--base-url` il profilo è incompleto: imposta `base_url` prima di usarlo.
+
 ### `config remove-profile` { #config-remove-profile }
 
 Rimuove un profilo da `config.toml`.
