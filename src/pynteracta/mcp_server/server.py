@@ -12,21 +12,25 @@ import copy
 import dataclasses
 import logging
 import re
-import tomllib
 from collections.abc import Callable, Generator, Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TextIO, cast
 
-import pydantic
 import structlog
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 
 from pynteracta import __version__
 from pynteracta.client import InteractaClient
-from pynteracta.config import Config, Profile, config_file_path, load_config, resolve_profile
+from pynteracta.config import (
+    ConfigFile,
+    Profile,
+    checked_config_file,
+    checked_profile,
+    config_file_path,
+)
 from pynteracta.exceptions import ConfigurationError, InteractaError
 from pynteracta.logging import redact_string
 from pynteracta.mcp_server import trace
@@ -358,17 +362,9 @@ class ServerContext:
             raise unknown_outcome_error(write) from None
 
 
-def load_server_config(config_file: Path | None) -> Config:
+def load_server_config(config_file: Path | None) -> ConfigFile:
     """``config.toml`` senza rete; ogni problema diventa ``ConfigurationError``."""
-    path = config_file_path(config_file)
-    try:
-        return load_config(config_file)
-    except (tomllib.TOMLDecodeError, OSError) as exc:
-        msg = f"Cannot read the configuration file {path}: {type(exc).__name__}."
-        raise ConfigurationError(msg) from None
-    except pydantic.ValidationError as exc:
-        msg = f"Invalid configuration file {path}: {_validation_summary(exc)}."
-        raise ConfigurationError(msg) from None
+    return checked_config_file(config_file)
 
 
 def check_network_profile(profile_name: str, profile: Profile) -> None:
@@ -402,25 +398,11 @@ def resolve_server_profile(
     Un nome indicato esplicitamente deve esistere in ``config.toml``; senza nome vale il profilo
     corrente, che può anche venire dalle sole variabili d'ambiente.
     """
-    path = config_file_path(config_file)
     config = load_server_config(config_file)
     if profile_name is not None and profile_name not in config.profiles:
-        msg = f"Profile '{profile_name}' not found in {path}."
+        msg = f"Profile '{profile_name}' not found in {config_file_path(config_file)}."
         raise ConfigurationError(msg)
-    name = profile_name or config.current_profile
-    try:
-        profile = resolve_profile(profile_name=name, config_file=config_file, overrides=overrides)
-    except pydantic.ValidationError as exc:
-        msg = f"Invalid profile '{name}': {_validation_summary(exc)}."
-        raise ConfigurationError(msg) from None
-    return name, profile
-
-
-def _validation_summary(exc: pydantic.ValidationError) -> str:
-    """Campi e motivi di un errore di validazione, senza i valori (possono essere segreti)."""
-    return "; ".join(
-        f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}" for error in exc.errors()
-    )
+    return checked_profile(profile_name, config_file, overrides=overrides)
 
 
 def _identity_warnings(profile: Profile, policy: WritePolicy) -> tuple[str, ...]:

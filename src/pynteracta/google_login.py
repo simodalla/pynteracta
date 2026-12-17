@@ -16,15 +16,13 @@ from pathlib import Path
 from typing import Any
 
 import structlog
-from pydantic import ValidationError
 
 from pynteracta import google_oauth, google_session, keychain
 from pynteracta.auth import clear_cached_token
 from pynteracta.config import (
     Profile,
+    checked_profile,
     config_file_path,
-    resolve_profile,
-    resolve_profile_name,
     write_profile_fields,
 )
 from pynteracta.exceptions import AuthenticationError, ConfigurationError
@@ -120,18 +118,6 @@ _FILE_ID_MISMATCH = "--google-client-id does not match the client_id in --google
 _HTTP_401 = 401
 
 
-def _resolve(
-    profile_name: str | None, config_file: Path | None, overrides: dict[str, Any] | None
-) -> tuple[str, Profile]:
-    name = resolve_profile_name(profile_name, config_file)
-    try:
-        profile = resolve_profile(name, config_file, overrides=overrides)
-    except (KeyError, ValidationError) as exc:
-        msg = f"Cannot resolve profile '{name}': set base_url in the profile or pass it."
-        raise ConfigurationError(msg) from exc
-    return name, profile
-
-
 def _user_name(me: Any) -> str:
     ud = me.user_data_typed
     if ud is None:
@@ -214,7 +200,7 @@ def login(  # noqa: PLR0913
             token, client secret rifiutato, account non collegato a un utente Interacta.
         TransportError: timeout o errore di rete verso Google o Interacta.
     """
-    name, profile = _resolve(profile_name, config_file, overrides)
+    name, profile = checked_profile(profile_name, config_file, overrides=overrides)
     if client_file is not None:
         if client_secret is not None:
             raise ConfigurationError(_FILE_WITH_SECRET)
@@ -311,7 +297,7 @@ def status(
     overrides: dict[str, Any] | None = None,
 ) -> GoogleSessionStatus:
     """Lo stato del profilo (corrente, se ``profile_name`` manca) senza richieste di rete."""
-    name, profile = _resolve(profile_name, config_file, overrides)
+    name, profile = checked_profile(profile_name, config_file, overrides=overrides)
     client_id = profile.google_client_id
     keychain_state = KEYCHAIN_AVAILABLE
     session: google_session.GoogleSession | None = None
@@ -370,7 +356,7 @@ def logout(
     revoca. Il client secret resta, salvo ``forget_client_secret=True``. Senza portachiavi
     elimina solo la cache e lo riporta in ``keychain_error``.
     """
-    name, profile = _resolve(profile_name, config_file, overrides)
+    name, profile = checked_profile(profile_name, config_file, overrides=overrides)
     api_base = _api_base(profile)
     cache_cleared = clear_cached_token(profile, name, api_base)
     try:
