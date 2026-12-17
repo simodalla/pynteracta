@@ -214,8 +214,8 @@ una nota e termina comunque con `0`: controlla `--profile` se ti aspettavi una s
 
 ### `config set` { #config-set }
 
-Salva un'impostazione in un profilo. Senza `--profile` scrive nel profilo di nome `default`, anche
-quando quello corrente è un altro.
+Salva un'impostazione nel profilo corrente, o in quello indicato con `--profile`. L'output dice in
+quale profilo ha scritto.
 
 ```bash
 pynteracta config set base_url https://interacta.example.it

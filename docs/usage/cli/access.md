@@ -212,8 +212,8 @@ client secret, or a service-account profile) the command says so in a note and s
 
 ### `config set`
 
-Save a setting in a profile. Without `--profile` it writes to the profile named `default`, even
-when another one is the current profile.
+Save a setting in the current profile, or in the one given with `--profile`. The output names the
+profile it wrote to.
 
 ```bash
 pynteracta config set base_url https://interacta.example.it

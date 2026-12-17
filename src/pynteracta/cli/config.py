@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -37,6 +38,15 @@ def _ensure_profile_table(doc: Any, profile_name: str) -> Any:
     return profiles_table
 
 
+def _effective_profile(raw: Mapping[str, Any], profile: str | None, state: CliState) -> str:
+    """Il profilo su cui lavorano ``set`` e ``get``: ``--profile``, poi il profilo corrente.
+
+    ``current_profile`` si legge dal file così com'è, senza la convalida di ``load_config``:
+    ``config set`` deve poter completare o riparare un file non valido.
+    """
+    return profile or state.profile or str(raw.get("current_profile", "default"))
+
+
 @app.command("set")
 def config_set(
     ctx: typer.Context,
@@ -55,7 +65,7 @@ def config_set(
     if not existed:
         config_path.parent.mkdir(parents=True, exist_ok=True)
 
-    effective_profile = profile or state.profile or "default"
+    effective_profile = _effective_profile(doc, profile, state)
     profiles_table = _ensure_profile_table(doc, effective_profile)
     profiles_table[effective_profile][key] = value
     config_path.write_text(tomlkit.dumps(doc), encoding="utf-8")
@@ -84,8 +94,7 @@ def config_get(
         raise typer.Exit(1)
 
     raw: dict[str, Any] = tomllib.loads(config_path.read_text(encoding="utf-8"))
-    current_profile: str = str(raw.get("current_profile", "default"))
-    effective_profile = profile or state.profile or current_profile
+    effective_profile = _effective_profile(raw, profile, state)
     profiles: dict[str, Any] = raw.get("profiles", {})
     prof_data: dict[str, Any] = profiles.get(effective_profile, {})
 

@@ -2886,5 +2886,36 @@ Branch `feature_docs_cli`. Nessuna spec: sola documentazione, senza cambiamenti 
 
 ### Follow-up
 
-- `config set` senza `--profile` scrive nel profilo `default`, mentre `config get` legge quello
-  corrente. Documentato com'è; da decidere se è un difetto.
+- ~~`config set` senza `--profile` scrive nel profilo `default`, mentre `config get` legge quello
+  corrente. Documentato com'è; da decidere se è un difetto.~~ Era un difetto: corretto il
+  2026-12-17 (sezione seguente).
+
+## Bugfix — `config set` scrive nel profilo corrente — completata 2026-12-17
+
+Branch `bugfix_config_set_profilo`. Nessuna spec, per decisione del maintainer. Nuovo RF-016c.
+Patch al prossimo rilascio.
+
+### Fatto
+
+- `config set` senza `--profile` scrive nel profilo corrente, lo stesso di `config get`: i due
+  comandi condividono la scelta del profilo. Prima scriveva sempre in `default`; con la sequenza
+  della guida (`add-profile staging`, `use-profile staging`, `config set …`) su un file nuovo
+  creava un `default` senza `base_url`, e i comandi che convalidano la configurazione si fermavano
+  con un `ValidationError`.
+- Unit test nuovi; quelli sul difetto visti fallire sul codice precedente.
+- `docs/usage/cli/access.md` e traduzione aggiornati; l'help e la guida di configurazione
+  descrivevano già il comportamento corretto.
+
+### Decisioni
+
+- È un difetto e non una scelta: l'help parla del profilo attivo dalla prima versione, e la spec 10
+  aveva già corretto lo stesso caso in `auth login` (RF-016b).
+- `current_profile` si legge dal file senza convalida, non con `resolve_profile_name()`: altrimenti
+  `config set` non potrebbe riparare un file non valido.
+- Chi ha script che contano su `default` con un altro profilo corrente deve aggiungere
+  `--profile default`.
+
+### Follow-up
+
+- Su un file nuovo, `config set` di una chiave diversa da `base_url` crea ancora un profilo senza
+  `base_url`, e la CLI mostra il `ValidationError` con la traccia invece di un messaggio leggibile.

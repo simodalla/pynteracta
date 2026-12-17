@@ -167,6 +167,10 @@ toccano.
     account) lavora sul profilo corrente di `config.toml`; un `InteractaClient` che risolve da
     sé il profilo usa il nome del profilo corrente per la sessione Google e per la chiave della
     cache del token. *(Spec 10, 2026-11-21.)*
+  - RF-016c. Senza `--profile`, `config set` scrive nel profilo corrente di `config.toml`, lo
+    stesso che legge `config get`; senza `current_profile` nel file vale `default`. Funziona
+    anche su un file che non supera la convalida, così lo si può riparare. *(Deciso dal
+    maintainer il 2026-12-17, branch `bugfix_config_set_profilo`.)*
 - RF-017. Audit log opzionale delle chiamate API (`audit_log`), su console o su file JSON lines
   rotante (`audit_log_file`, `audit_log_max_bytes`, `audit_log_backups`); i body sono registrati
   solo con `audit_log_bodies`; `audit_log_raw` disattiva la redazione sul solo canale di logging,
@@ -1081,3 +1085,5 @@ Confermato dal maintainer il 2026-10-10 (spec 03), per la parte dei post; riconf
   fine degli indirizzi nudi. Nessun requisito nuovo.
 - 2026-12-16: [spec 25](25-schemi-link/spec.md) (schemi ammessi nei link Markdown): RF-031d
   precisato. Nessun requisito nuovo.
+- 2026-12-17: correzione di `config set` senza una spec (branch `bugfix_config_set_profilo`):
+  nuovo RF-016c, il profilo su cui scrive senza `--profile`.
