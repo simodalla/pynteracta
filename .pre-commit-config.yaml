@@ -16,7 +16,7 @@ repos:
         exclude: \.ambr$
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.7
+    rev: v0.17.8
     hooks:
       - id: ruff-check
         args: [--fix]
@@ -27,7 +27,7 @@ repos:
   # (ADR 0006). `uv check` risincronizza `.venv` dal lock: gli extra si recuperano con
   # `uv sync --all-extras`.
   - repo: https://github.com/astral-sh/ty-pre-commit
-    rev: v1.4.0
+    rev: v1.5.0
     hooks:
       - id: ty
 
