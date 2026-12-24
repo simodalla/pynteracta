@@ -4,6 +4,12 @@
       "mcp__interacta__delete_task",
       "mcp__interacta__create_task",
       "mcp__interacta__edit_task"
+    ],
+    "deny": [
+      "Bash(git push *--force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(git reset *--hard*)"
     ]
   },
   "hooks": {
@@ -24,7 +30,7 @@
       "source": {
         "source": "git",
         "url": "git@gitlab.unionerenolavinosamoggia.bo.it:ucrls/claude-plugins.git",
-        "ref": "v0.5.2"
+        "ref": "v0.6.0"
       }
     }
   },
